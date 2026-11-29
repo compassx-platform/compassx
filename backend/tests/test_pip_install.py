@@ -11,7 +11,8 @@ class PipInstallCommandTest(unittest.TestCase):
     def test_prefers_ipv4_and_waits_longer_than_the_default_timeout(self):
         command = pip_install("-r requirements.txt")
         self.assertIn("precedence ::ffff:0:0/96  100", command)
-        self.assertIn("pip install --no-cache-dir --timeout 60 --retries 5 -r requirements.txt", command)
+        self.assertIn("pip install --no-cache-dir --timeout 20 --retries 1 -r requirements.txt", command)
+        self.assertIn("--index-url https://mirrors.aliyun.com/pypi/simple/ -r requirements.txt", command)
         self.assertFalse(command.endswith("|| true)"))
 
     def test_optional_install_does_not_stop_startup(self):

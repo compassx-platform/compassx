@@ -8,12 +8,15 @@ PREFER_IPV4 = (
     "|| echo 'precedence ::ffff:0:0/96  100' >> /etc/gai.conf || true)"
 )
 
-PIP = "pip install --no-cache-dir --timeout 60 --retries 5"
+# Official PyPI is not reachable from every cluster. The mirror hosts the same files.
+MIRROR = "https://mirrors.aliyun.com/pypi/simple/"
+PRIMARY = "pip install --no-cache-dir --timeout 20 --retries 1"
+FALLBACK = f"pip install --no-cache-dir --timeout 60 --retries 3 --index-url {MIRROR}"
 
 
 def pip_install(args: str, tolerate_failure: bool = False) -> str:
-    """Return a shell command that prefers IPv4, then installs packages."""
-    command = f"{PREFER_IPV4} && {PIP} {args}"
+    """Prefer IPv4, try PyPI, then the mirror when PyPI does not answer."""
+    command = f"({PREFER_IPV4} && {PRIMARY} {args} || {FALLBACK} {args})"
     if tolerate_failure:
         return f"({command} || true)"
     return command
