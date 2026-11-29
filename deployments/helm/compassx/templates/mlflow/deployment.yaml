@@ -32,6 +32,17 @@ spec:
             - /bin/sh
             - -c
             - |
+              (grep -q 'precedence ::ffff:0:0/96' /etc/gai.conf 2>/dev/null || echo 'precedence ::ffff:0:0/96  100' >> /etc/gai.conf || true)
+              mkdir -p /tmp/custom_pylib
+              cat << 'EOF' > /tmp/custom_pylib/sitecustomize.py
+              import ssl
+              _orig_init = ssl.SSLContext.__init__
+              def _patched_init(self, *args, **kwargs):
+                  _orig_init(self)
+                  self.maximum_version = ssl.TLSVersion.TLSv1_2
+              ssl.SSLContext.__init__ = _patched_init
+              EOF
+              export PYTHONPATH="/tmp/custom_pylib:${PYTHONPATH}"
               pip install --no-cache-dir psycopg2-binary boto3
               exec mlflow server \
                 --host=0.0.0.0 \
@@ -66,14 +77,16 @@ spec:
             httpGet:
               path: /health
               port: {{ .Values.mlflow.service.targetPort | default 5000 }}
-            initialDelaySeconds: 30
+            initialDelaySeconds: 180
             periodSeconds: 15
+            failureThreshold: 5
           readinessProbe:
             httpGet:
               path: /health
               port: {{ .Values.mlflow.service.targetPort | default 5000 }}
-            initialDelaySeconds: 15
+            initialDelaySeconds: 60
             periodSeconds: 10
+            failureThreshold: 5
           resources:
             {{- toYaml .Values.mlflow.resources | nindent 12 }}
       nodeSelector:
