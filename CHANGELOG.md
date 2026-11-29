@@ -5,6 +5,21 @@ All notable changes to the CompassX Platform will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.17.4] - 2026-11-29
+
+### 🚀 Highlights
+
+CompassX `0.17.4` introduces **IPv4 Precedence & PyPI Installation Resilience for App Drivers**, resolving connection timeouts during in-pod package installations on clusters with IPv6 blackholing.
+
+### 🐛 Bug Fixes & Enhancements
+
+#### In-Pod App Drivers & Dependency Installation
+- **IPv4 Address Resolution Precedence ([`pip_install.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/app/services/drivers/pip_install.py), [`docker_driver.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/app/services/drivers/docker_driver.py), [`kubernetes_driver.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/app/services/drivers/kubernetes_driver.py))**: Configures `/etc/gai.conf` precedence for IPv4 addresses before executing pip installations in app containers. This avoids persistent timeouts on clusters that blackhole or fail to route outbound IPv6 traffic to PyPI.
+- **Extended Pip Timeouts and Retries ([`pip_install.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/app/services/drivers/pip_install.py))**: Injects `--timeout 60 --retries 5` into automated dependency installation commands for robust package fetching across intermittent upstream delays.
+- **Test Coverage ([`test_pip_install.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/tests/test_pip_install.py))**: Added unit tests validating pip command construction, network precedence flags, and failure tolerance options.
+
+---
+
 ## [0.17.3] - 2026-11-25
 
 ### 🚀 Highlights
