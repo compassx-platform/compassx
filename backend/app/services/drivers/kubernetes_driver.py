@@ -9,6 +9,7 @@ from typing import Dict, List, Optional, Any, Callable
 
 from app.config import settings
 from app.services.drivers.base import BaseAppDriver, BaseDevDriver
+from app.services.drivers.pip_install import pip_install
 from app.services.sandbox_credentials import gateway_api_key_for_app, sync_antigravity_for_app
 from app.services.ingress_service import ingress_service
 
@@ -299,8 +300,8 @@ class KubernetesAppDriver(BaseAppDriver):
                 f"    echo '[RUNTIME] Fullstack app detected (Frontend dist + Python Backend).' && "
                 f"    (cd \"$BACKEND_DIR\" && "
                 f"     export PYTHONPATH=\"$APP_ROOT:$APP_ROOT/backend:$BACKEND_DIR:/app_src:/app_src/backend:$PYTHONPATH\" PORT=8000 DASHBOARD_PORT=8000 && "
-                f"     (if [ -f requirements.txt ]; then pip install --no-cache-dir -r requirements.txt; fi) && "
-                f"     (pip install --no-cache-dir uvicorn fastapi asyncpg || true) && "
+                f"     (if [ -f requirements.txt ]; then {pip_install('-r requirements.txt')}; fi) && "
+                f"     {pip_install('uvicorn fastapi asyncpg', tolerate_failure=True)} && "
                 f"     ENTRY_FILE=\"\" && "
                 f"     for ef in main.py app.py server.py api.py; do if [ -f \"$ef\" ]; then ENTRY_FILE=\"$ef\"; break; fi; done && "
                 f"     if [ -n \"$ENTRY_FILE\" ]; then "
@@ -312,8 +313,8 @@ class KubernetesAppDriver(BaseAppDriver):
                 f"    echo '[RUNTIME] Backend-only app detected. Launching on port 8080.' && "
                 f"    cd \"$BACKEND_DIR\" && "
                 f"    export PYTHONPATH=\"$APP_ROOT:$APP_ROOT/backend:$BACKEND_DIR:/app_src:/app_src/backend:$PYTHONPATH\" PORT=8080 DASHBOARD_PORT=8080 && "
-                f"    (if [ -f requirements.txt ]; then pip install --no-cache-dir -r requirements.txt; fi) && "
-                f"    (pip install --no-cache-dir uvicorn fastapi streamlit asyncpg || true) && "
+                f"    (if [ -f requirements.txt ]; then {pip_install('-r requirements.txt')}; fi) && "
+                f"    {pip_install('uvicorn fastapi streamlit asyncpg', tolerate_failure=True)} && "
                 f"    ENTRY_FILE=\"\" && "
                 f"    for ef in main.py app.py server.py api.py; do if [ -f \"$ef\" ]; then ENTRY_FILE=\"$ef\"; break; fi; done && "
                 f"    if [ -n \"$ENTRY_FILE\" ]; then "
@@ -2860,10 +2861,10 @@ class KubernetesDevDriver(BaseDevDriver):
             '    log "  [2/3] Launching backend service on port $BACKEND_PORT ($B_FULL_DIR)..."\n'
             '    echo "[DEV-RUNNER] Starting backend on port $BACKEND_PORT: $BACKEND_CMD" >> /tmp/backend.log\n'
             '    if [ -f requirements.txt ] && [ ! -f /tmp/.reqs_installed ]; then\n'
-            '      pip install --no-cache-dir -r requirements.txt >> /tmp/backend.log 2>&1 || true\n'
+            f'      {pip_install("-r requirements.txt")} >> /tmp/backend.log 2>&1 || true\n'
             '      touch /tmp/.reqs_installed\n'
             '    fi\n'
-            '    pip install --no-cache-dir uvicorn fastapi >> /tmp/backend.log 2>&1 || true\n'
+            f'    {pip_install("uvicorn fastapi")} >> /tmp/backend.log 2>&1 || true\n'
             '    eval "$BACKEND_CMD" >> /tmp/backend.log 2>&1\n'
             '  ) &\n'
             'fi\n'

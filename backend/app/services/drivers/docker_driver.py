@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from typing import Dict, List, Optional, Any, Tuple
 
 from app.services.drivers.base import BaseAppDriver, BaseDevDriver
+from app.services.drivers.pip_install import pip_install
 from app.services.sandbox_credentials import gateway_api_key_for_app, gateway_base_url, sync_antigravity_for_app
 from app.services.ingress_service import ingress_service
 
@@ -549,8 +550,8 @@ class DockerDevDriver(BaseDevDriver):
             f"if [ -n \"$BACKEND_DIR\" ]; then "
             f"  (cd \"$BACKEND_DIR\" && "
             f"   export DASHBOARD_PORT=8000 PORT=8000 POSTGRES_DSN=\"postgresql://postgres:postgres@postgres:5432/autonomic\" REDIS_URL=\"redis://redis:6379/0\" JWT_SECRET=\"dev-jwt-secret-change-me-for-production-use-min-32-chars\"; "
-            f"   (if [ -f requirements.txt ]; then pip install --no-cache-dir -r requirements.txt; fi) && "
-            f"   (pip install --no-cache-dir uvicorn fastapi asyncpg || true) && "
+            f"   (if [ -f requirements.txt ]; then {pip_install('-r requirements.txt')}; fi) && "
+            f"   {pip_install('uvicorn fastapi asyncpg', tolerate_failure=True)} && "
             f"   (python3 -c '\n"
             f"import os, asyncpg, asyncio, glob\n"
             f"async def init_schema():\n"
