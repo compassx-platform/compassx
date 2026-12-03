@@ -5,6 +5,30 @@ All notable changes to the CompassX Platform will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.17.5] - 2026-12-03
+
+### 🚀 Highlights
+
+CompassX `0.17.5` consolidates all LLM and embedding routing on the **AI Gateway**, retires legacy app development sandboxes in favor of direct app deployments, isolates production vs. dev app Ingress hosts, and strengthens PyPI / MLflow startup resilience.
+
+### ✨ Features & Enhancements
+
+#### AI Gateway Consolidation
+- **Unified Model Resolution ([`gateway_llm.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/app/agents/services/gateway_llm.py), [`orchestrator.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/app/agents/services/agent/orchestrator.py), [`embedding_service.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/app/catalog/infrastructure/embedding_service.py))**: Consolidated agent chat, subagent execution, budget cost tracking, and catalog embeddings onto AI Gateway `AIProvider` and `AIModelEndpoint` records, removing legacy `llm_connections` routes, hooks, and UI pages.
+- **Database Cleanup Migrations ([`0006_drop_llm_connections.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/alembic_account/versions/0006_drop_llm_connections.py), [`0013_drop_agent_llm_connection.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/alembic_system/versions/0013_drop_agent_llm_connection.py))**: Safely drop the legacy `llm_connections` table, `llmprovider` enum, `workspaces.fallback_llm_connection_id`, and `ai.agents.llm_connection_id`.
+- **Optional Output Token Limits ([`llm_client.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/app/agents/services/llm_client.py), [`anthropic_adapter.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/app/ai_gateway/providers/anthropic_adapter.py))**: Only send `max_tokens`, `max_completion_tokens`, or `max_output_tokens` when explicitly configured rather than forcing a hardcoded default.
+
+#### App Lifecycle & Ingress Isolation
+- **Retired App Development Sandboxes ([`AppDetailPage.tsx`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/frontend/src/modules/apps/pages/AppDetailPage.tsx), [`omnigent_dev_service.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/app/services/omnigent_dev_service.py))**: Removed `AppBuildPage`, `app_dev_routes`, and legacy dev-sandbox UI panels across app detail and build routes.
+- **Dev vs. Prod Ingress Host Isolation ([`ingress_service.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/app/services/ingress_service.py), [`create_app.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/app/apps/record/application/create_app.py))**: Separated dev (`{slug}-dev.{base_domain}`) and production (`{slug}.{base_domain}`) Kubernetes Ingress resources so stopped dev sandboxes cannot shadow production traffic.
+
+### 🐛 Bug Fixes
+- **Mirror-First PyPI Installation ([`pip_install.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/app/services/drivers/pip_install.py))**: Prioritizes the PyPI mirror ahead of upstream PyPI with IPv4 precedence to avoid burning retries on TLS timeouts.
+- **MLflow Container TLS 1.2 & Probes ([`deployment.yaml`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/deployments/helm/compassx/templates/mlflow/deployment.yaml))**: Caps Python `SSLContext` at TLS 1.2 for `pip` during MLflow startup and extends liveness/readiness probe delays.
+- **Helm Release Tag Escaping ([`release.yml`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/.github/workflows/release.yml))**: Fixed Python `re.sub` quote escaping when updating `values.yaml` image tags during CI releases.
+
+---
+
 ## [0.17.4] - 2026-11-29
 
 ### 🚀 Highlights
