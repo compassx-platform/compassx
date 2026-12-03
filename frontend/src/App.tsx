@@ -37,7 +37,6 @@ import AgentRuntimePage from '@/modules/agents/pages/AgentRuntimePage';
 import OntologyPage from '@/modules/ontology/pages/OntologyPage';
 import ConnectionsPage from '@/modules/agents/pages/ConnectionsPage';
 import CreateConnectionPage from '@/modules/agents/pages/CreateConnectionPage';
-import LLMConnectionsPage from '@/modules/agents/pages/LLMConnectionsPage';
 import DBConnectionsPage from '@/modules/agents/pages/DBConnectionsPage';
 import GitConnectionsPage from '@/modules/agents/pages/GitConnectionsPage';
 import NotebookPage from '@/modules/notebooks/pages/NotebookPage';
@@ -59,7 +58,6 @@ import LogoShowcasePage from '@/pages/LogoShowcasePage';
 import DesignSystemShowcasePage from '@/pages/DesignSystemShowcasePage';
 import AppsHomePage from '@/modules/apps/pages/AppsHomePage';
 import AppDetailPage from '@/modules/apps/pages/AppDetailPage';
-import AppBuildPage from '@/modules/apps/pages/AppBuildPage';
 import PortalPage from '@/modules/portal/pages/PortalPage';
 import PortalSettingsPage from '@/modules/portal/pages/PortalSettingsPage';
 import WorkspaceSettingsPage from '@/pages/workspace/WorkspaceSettingsPage';
@@ -303,7 +301,7 @@ export default function App() {
                   <Route path="dashboard/:dashboardId" element={<PortalPage />} />
                   <Route path="apps" element={<AppsHomePage />} />
                   <Route path="apps/:applicationId" element={<AppDetailPage />} />
-                  <Route path="apps/:applicationId/build" element={<AppBuildPage />} />
+                  <Route path="apps/:applicationId/build" element={<Navigate to=".." relative="path" replace />} />
                   <Route path="data-catalog" element={<DataCatalog />} />
                   <Route path="data-catalog/:catalog" element={<DataCatalog />} />
                   <Route path="data-catalog/:catalog/:schema" element={<DataCatalog />} />
@@ -340,7 +338,7 @@ export default function App() {
                   <Route path="connections" element={<ConnectionsPage />} />
                   <Route path="connections/create" element={<CreateConnectionPage />} />
                   <Route path="connections/new" element={<CreateConnectionPage />} />
-                  <Route path="connections/llm-models" element={<LLMConnectionsPage />} />
+                  <Route path="connections/llm-models" element={<Navigate to="../ai-gateway" relative="path" replace />} />
                   <Route path="connections/databases" element={<DBConnectionsPage />} />
                   <Route path="connections/git-servers" element={<GitConnectionsPage />} />
                   <Route path="notebooks" element={<NotebooksListPage />} />

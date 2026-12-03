@@ -39,9 +39,7 @@ import {
   CheckCircle2,
   XCircle,
   History,
-  Square,
   ListTodo,
-  Hammer,
 } from 'lucide-react';
 import { useScopedNavigate } from '@/lib/appNavigation';
 import { useToast } from '@/lib/toast';
@@ -56,24 +54,14 @@ import {
   useStartApp,
   useStopApp,
   useDeleteApp,
-  useStartDevSession,
-  useDevStatus,
-  useStopDevSession,
-  useDevWorkspaces,
-  useDeleteDevWorkspace,
-  useAppManifest,
-  useUpdateAppManifest,
-  DevWorkspace,
   DeploymentItem,
   AppRuntimeStatus,
 } from '../hooks/useApps';
 import { useAppTasks } from '../hooks/useAppTasks';
 import { APP_TYPES } from '../components/CreateAppModal';
 import { AppTasksKanban } from '../components/tasks/AppTasksKanban';
-import { AppDevelopmentTab } from '../components/AppDevelopmentTab';
-import { AppBuildStudio } from '../components/build/AppBuildStudio';
 
-type DetailTab = 'overview' | 'build' | 'development' | 'deployments' | 'configuration' | 'environment' | 'logs' | 'tasks';
+type DetailTab = 'overview' | 'deployments' | 'configuration' | 'environment' | 'logs' | 'tasks';
 
 export default function AppDetailPage() {
   const params = useParams<{ applicationId?: string; appId?: string }>();
@@ -87,8 +75,6 @@ export default function AppDetailPage() {
 
   const tabParam = searchParams.get('tab') as DetailTab | null;
   const activeTab: DetailTab =
-    tabParam === 'build' ||
-    tabParam === 'development' ||
     tabParam === 'deployments' ||
     tabParam === 'configuration' ||
     tabParam === 'environment' ||
@@ -188,23 +174,6 @@ export default function AppDetailPage() {
   const [showConfigPat, setShowConfigPat] = useState(false);
   const [configDirty, setConfigDirty] = useState(false);
 
-  // Manifest & Port Mapping State (app.yaml)
-  const { data: manifestData, refetch: refetchManifest } = useAppManifest(resolvedAppId);
-  const updateManifestMutation = useUpdateAppManifest();
-  const [manifestFrontendCmd, setManifestFrontendCmd] = useState('');
-  const [manifestFrontendPort, setManifestFrontendPort] = useState<number | string>(4000);
-  const [manifestFrontendDir, setManifestFrontendDir] = useState('frontend');
-  const [manifestBackendCmd, setManifestBackendCmd] = useState('');
-  const [manifestBackendPort, setManifestBackendPort] = useState<number | string>(8000);
-  const [manifestBackendDir, setManifestBackendDir] = useState('.');
-  const [manifestInstallCmd, setManifestInstallCmd] = useState('');
-
-  // Dev Sandbox Lifecycle Settings State
-  const [autoSuspendEnabled, setAutoSuspendEnabled] = useState(true);
-  const [idleTimeoutMinutes, setIdleTimeoutMinutes] = useState(60);
-  const [autoReapEnabled, setAutoReapEnabled] = useState(true);
-  const [staleReapDays, setStaleReapDays] = useState(30);
-
   // Production App Runtime Lifecycle Settings State
   const [appAutoSuspendEnabled, setAppAutoSuspendEnabled] = useState(false);
   const [appIdleTimeoutMinutes, setAppIdleTimeoutMinutes] = useState(120);
@@ -234,113 +203,6 @@ export default function AppDetailPage() {
   const [copiedRoute, setCopiedRoute] = useState(false);
   const [isDeploying, setIsDeploying] = useState(false);
 
-  // Dev Studio / Omnigent State
-  const { data: devStatus, isFetching: devStatusFetching, refetch: refetchDevStatus } = useDevStatus(resolvedAppId);
-  const { data: devWorkspaces, refetch: refetchDevWorkspaces } = useDevWorkspaces(resolvedAppId);
-  const startDevMutation = useStartDevSession();
-  const stopDevMutation = useStopDevSession();
-  const deleteWorkspaceMutation = useDeleteDevWorkspace();
-  const [isStoppingDevPod, setIsStoppingDevPod] = useState<boolean>(false);
-  const [launchStep, setLaunchStep] = useState(0);
-  const [launchStatusText, setLaunchStatusText] = useState('');
-
-  const isDevPodStopping = isStoppingDevPod || stopDevMutation.isPending || devStatus?.status === 'stopping' || devStatus?.phase === 'Terminating';
-  const isDevPodStarting = startDevMutation.isPending || devStatus?.status === 'provisioning' || (launchStep > 0 && launchStep < 4);
-  const isDevPodRunning = (devStatus?.status === 'active' || devStatus?.phase === 'Running') && !isDevPodStopping;
-
-  async function handleStartDevPod(arg1?: string | boolean, arg2?: boolean) {
-    if (!resolvedAppId || !app) return;
-    let workspaceId: string | undefined = undefined;
-    let openStudio: boolean = false;
-    if (typeof arg1 === 'string') {
-      workspaceId = arg1;
-      openStudio = arg2 ?? true;
-    } else if (typeof arg1 === 'boolean') {
-      openStudio = arg1;
-    }
-    try {
-      setLaunchStep(1);
-      setLaunchStatusText('1. Probing Omnigent central server health and endpoints...');
-      await new Promise((r) => setTimeout(r, 400));
-
-      setLaunchStep(2);
-      setLaunchStatusText('2. Initializing isolated dev sandbox pod & cloning repository...');
-
-      const session = await startDevMutation.mutateAsync({ appId: resolvedAppId, workspaceId });
-
-      setLaunchStep(3);
-      setLaunchStatusText('3. Establishing WebSocket runner tunnel with Omnigent server...');
-      await new Promise((r) => setTimeout(r, 600));
-
-      setLaunchStep(4);
-      setLaunchStatusText('4. Dev pod is running and ready!');
-
-      if (openStudio) {
-        const rawUrl = session?.omnigent_server_url || session?.omnigent_session_url || 'https://devstudio.135.13.180.167.nip.io';
-        const targetUrl = rawUrl.replace(/\/s\/[^/?#]+/, '');
-        window.open(targetUrl, '_blank');
-        toast.success(`Omnigent Dev Studio ready and opened for ${app.name}`);
-      } else {
-        toast.success(`Dev sandbox pod started successfully for ${app.name}`);
-      }
-      refetchDevStatus();
-      refetchDevWorkspaces();
-    } catch (err: any) {
-      setLaunchStep(0);
-      setLaunchStatusText('');
-      toast.error(err?.response?.data?.detail || 'Failed to start dev pod session.');
-    }
-  }
-
-  const handleLaunchDevStudio = () => handleStartDevPod(undefined, true);
-  const handleLaunchWorkspace = (ws: DevWorkspace) => handleStartDevPod(ws.id, true);
-  const handleNewWorkspace = () => handleStartDevPod(undefined, true);
-
-  async function handleDeleteWorkspace(ws: DevWorkspace) {
-    if (!resolvedAppId) return;
-    if (!confirm(`Delete workspace "${ws.name}"? The folder and all its files will be removed.`)) return;
-    try {
-      await deleteWorkspaceMutation.mutateAsync({ appId: resolvedAppId, workspaceId: ws.id });
-      toast.success(`Workspace "${ws.name}" deleted.`);
-    } catch {
-      toast.error('Failed to delete workspace.');
-    }
-  }
-
-
-  async function handleStopDevPod() {
-    if (!resolvedAppId || !app) return;
-    if (!confirm(`Stop the development sandbox pod for "${app.name}"? This will terminate the dev container and release cluster resources.`)) {
-      return;
-    }
-    setIsStoppingDevPod(true);
-    setLaunchStep(0);
-    setLaunchStatusText('Shutting down dev container and releasing cluster resources...');
-    try {
-      toast.info(`Shutting down dev pod for "${app.name}"...`);
-      await stopDevMutation.mutateAsync(resolvedAppId);
-      
-      // Poll every 1.5s until the pod is completely removed from Kubernetes
-      const maxAttempts = 10;
-      for (let i = 0; i < maxAttempts; i++) {
-        await new Promise((r) => setTimeout(r, 1500));
-        const res = await refetchDevStatus();
-        const curStatus = res.data?.status;
-        const curPhase = res.data?.phase;
-        if (!curStatus || curStatus === 'stopped' || curStatus === 'inactive' || curStatus === 'not_found' || curPhase === 'NotFound' || curPhase === 'Unknown') {
-          break;
-        }
-      }
-      
-      setLaunchStatusText('');
-      toast.success('Dev sandbox pod shut down successfully.');
-      refetchDevStatus();
-    } catch (err: any) {
-      toast.error(err?.response?.data?.detail || 'Failed to stop dev pod.');
-    } finally {
-      setIsStoppingDevPod(false);
-    }
-  }
 
   useEffect(() => {
     if (app) {
@@ -373,33 +235,12 @@ export default function AppDetailPage() {
       if (app.config?.resources?.memory) setMemoryLimit(app.config.resources.memory);
       if (app.config?.resources?.replicas) setReplicas(app.config.resources.replicas);
 
-      const devCfg = app.config?.dev_sandbox || app.config?.lifecycle?.dev_sandbox || {};
-      setAutoSuspendEnabled(devCfg.auto_suspend_enabled !== false);
-      setIdleTimeoutMinutes(devCfg.idle_timeout_minutes ?? 60);
-      setAutoReapEnabled(devCfg.auto_reap_enabled !== false);
-      setStaleReapDays(devCfg.stale_reap_days ?? 30);
-
       const appRuntimeCfg = app.config?.app_runtime || app.config?.lifecycle?.app_runtime || {};
       setAppAutoSuspendEnabled(Boolean(appRuntimeCfg.auto_suspend_enabled));
       setAppIdleTimeoutMinutes(appRuntimeCfg.idle_timeout_minutes ?? 120);
     }
   }, [app]);
 
-  useEffect(() => {
-    if (manifestData?.run_config) {
-      const rc = manifestData.run_config;
-      if (rc.frontend_command !== undefined) setManifestFrontendCmd(rc.frontend_command || '');
-      if (rc.frontend_port !== undefined) setManifestFrontendPort(rc.frontend_port || 4000);
-      if (rc.frontend_dir !== undefined) setManifestFrontendDir(rc.frontend_dir || 'frontend');
-      if (rc.backend_command !== undefined) setManifestBackendCmd(rc.backend_command || '');
-      if (rc.backend_port !== undefined) setManifestBackendPort(rc.backend_port || 8000);
-      if (rc.backend_dir !== undefined) setManifestBackendDir(rc.backend_dir || '.');
-    }
-    if (manifestData?.manifest?.install) {
-      const inst = manifestData.manifest.install;
-      setManifestInstallCmd(Array.isArray(inst) ? inst.join(' && ') : String(inst));
-    }
-  }, [manifestData]);
 
   useEffect(() => {
     if (autoScroll && logTerminalRef.current) {
@@ -505,24 +346,12 @@ export default function AppDetailPage() {
       const currentConfig = app?.config || {};
       const updatedConfig = {
         ...currentConfig,
-        dev_sandbox: {
-          auto_suspend_enabled: autoSuspendEnabled,
-          idle_timeout_minutes: Number(idleTimeoutMinutes),
-          auto_reap_enabled: autoReapEnabled,
-          stale_reap_days: Number(staleReapDays),
-        },
         app_runtime: {
           auto_suspend_enabled: appAutoSuspendEnabled,
           idle_timeout_minutes: Number(appIdleTimeoutMinutes),
         },
         lifecycle: {
           ...(currentConfig.lifecycle || {}),
-          dev_sandbox: {
-            auto_suspend_enabled: autoSuspendEnabled,
-            idle_timeout_minutes: Number(idleTimeoutMinutes),
-            auto_reap_enabled: autoReapEnabled,
-            stale_reap_days: Number(staleReapDays),
-          },
           app_runtime: {
             auto_suspend_enabled: appAutoSuspendEnabled,
             idle_timeout_minutes: Number(appIdleTimeoutMinutes),
@@ -550,28 +379,9 @@ export default function AppDetailPage() {
         },
       });
 
-      if (manifestFrontendCmd || manifestBackendCmd || manifestFrontendPort || manifestBackendPort || manifestInstallCmd) {
-        try {
-          await updateManifestMutation.mutateAsync({
-            appId: resolvedAppId,
-            payload: {
-              frontend_command: manifestFrontendCmd.trim() || undefined,
-              frontend_port: Number(manifestFrontendPort) || 4000,
-              frontend_dir: manifestFrontendDir.trim() || 'frontend',
-              backend_command: manifestBackendCmd.trim() || undefined,
-              backend_port: Number(manifestBackendPort) || 8000,
-              backend_dir: manifestBackendDir.trim() || '.',
-              install_command: manifestInstallCmd.trim() || undefined,
-            },
-          });
-        } catch (mErr) {
-          console.warn('App manifest update error:', mErr);
-        }
-      }
-
       setConfigPat('');
       setConfigDirty(false);
-      toast.success('App configuration and app.yaml updated successfully.');
+      toast.success('App configuration updated.');
     } catch (err: any) {
       toast.error(err?.response?.data?.detail || 'Failed to update configuration.');
     }
@@ -1113,91 +923,6 @@ export default function AppDetailPage() {
 
         {/* Action Controls */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          {isDevPodStopping ? (
-            <button
-              className="btn btn-outline"
-              style={{
-                borderColor: '#fca5a5',
-                color: '#dc2626',
-                background: '#fff1f2',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-                padding: '6px 12px',
-                fontWeight: 500,
-                cursor: 'not-allowed',
-              }}
-              disabled={true}
-              title="Development sandbox pod is shutting down..."
-            >
-              <Loader2 size={14} className="spin" color="#dc2626" />
-              <span>Shutting down Dev Pod...</span>
-            </button>
-          ) : isDevPodRunning ? (
-            <button
-              className="btn btn-outline"
-              style={{
-                borderColor: '#fca5a5',
-                color: '#dc2626',
-                background: '#fff1f2',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-                padding: '6px 12px',
-                fontWeight: 500,
-                cursor: 'pointer',
-              }}
-              onClick={handleStopDevPod}
-              disabled={isDevPodStarting}
-              title="Stop development sandbox pod to release cluster resources"
-            >
-              <Square size={13} />
-              <span>Stop Dev Pod</span>
-            </button>
-          ) : (
-            <button
-              className="btn btn-outline"
-              style={{
-                borderColor: '#c7d2fe',
-                color: '#4f46e5',
-                background: '#f5f3ff',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-                padding: '6px 12px',
-                fontWeight: 500,
-                cursor: isDevPodStarting ? 'not-allowed' : 'pointer',
-              }}
-              onClick={() => handleStartDevPod(false)}
-              disabled={isDevPodStarting}
-              title="Start development sandbox pod in background"
-            >
-              {isDevPodStarting ? <Loader2 size={14} className="spin" /> : <Play size={13} />}
-              <span>{isDevPodStarting ? 'Starting Dev Pod...' : 'Start Dev Pod'}</span>
-            </button>
-          )}
-
-          <button
-            className="btn"
-            style={{
-              background: 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)',
-              color: '#ffffff',
-              border: 'none',
-              fontWeight: 600,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              boxShadow: '0 2px 6px rgba(99, 102, 241, 0.3)',
-              cursor: 'pointer',
-              padding: '6px 14px',
-            }}
-            onClick={() => navigate(`/apps/${resolvedAppId}/build`)}
-            title="Open dedicated full-page Build Studio with live preview & Omnigent AI"
-          >
-            <Hammer size={14} />
-            <span>Build</span>
-          </button>
-
           {isAppStopping ? (
             <button
               className="btn btn-outline"
@@ -1444,74 +1169,6 @@ export default function AppDetailPage() {
         </button>
 
         <button
-          onClick={() => navigate(`/apps/${resolvedAppId}/build`)}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-            padding: '10px 4px',
-            border: 'none',
-            background: 'none',
-            fontSize: '0.875rem',
-            fontWeight: 600,
-            color: '#4f46e5',
-            borderBottom: activeTab === 'build' ? '2px solid var(--color-primary)' : '2px solid transparent',
-            cursor: 'pointer',
-            transition: 'all 0.15s ease',
-          }}
-          title="Open full-page App Build Studio with live preview & Omnigent AI"
-        >
-          <Sparkles size={16} color="#8b5cf6" />
-          <span>Build Studio</span>
-          <span
-            style={{
-              fontSize: '0.68rem',
-              fontWeight: 700,
-              padding: '1px 6px',
-              borderRadius: 10,
-              background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.15) 0%, rgba(139, 92, 246, 0.15) 100%)',
-              color: '#6366f1',
-              border: '1px solid rgba(99, 102, 241, 0.3)',
-            }}
-          >
-            Full Page
-          </span>
-        </button>
-
-        <button
-          onClick={() => handleTabChange('development')}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-            padding: '10px 4px',
-            border: 'none',
-            background: 'none',
-            fontSize: '0.875rem',
-            fontWeight: activeTab === 'development' ? 600 : 500,
-            color: activeTab === 'development' ? 'var(--color-primary)' : 'var(--color-text-muted)',
-            borderBottom: activeTab === 'development' ? '2px solid var(--color-primary)' : '2px solid transparent',
-            cursor: 'pointer',
-            transition: 'all 0.15s ease',
-          }}
-        >
-          <Sparkles size={16} />
-          <span>Development</span>
-          {isDevPodRunning && (
-            <span
-              style={{
-                width: 6,
-                height: 6,
-                borderRadius: '50%',
-                background: '#22c55e',
-                marginLeft: -2,
-              }}
-              title="Dev Pod Running"
-            />
-          )}
-        </button>
-
-        <button
           onClick={() => handleTabChange('deployments')}
           style={{
             display: 'flex',
@@ -1716,116 +1373,6 @@ export default function AppDetailPage() {
                   <div style={{ fontSize: '0.85rem', marginTop: 2, color: 'var(--color-text)' }}>
                     <code>{app.entrypoint || (app.app_type.includes('Streamlit') ? 'app.py' : 'main.py / npm run dev')}</code>
                   </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Development Sandbox Summary Card */}
-            <div
-              style={{
-                background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.05) 0%, rgba(168, 85, 247, 0.05) 100%)',
-                border: '1px solid rgba(99, 102, 241, 0.25)',
-                borderRadius: 'var(--radius-lg, 8px)',
-                padding: '18px 20px',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 14,
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                  <div
-                    style={{
-                      width: 40,
-                      height: 40,
-                      borderRadius: 10,
-                      background: 'linear-gradient(135deg, #6366f1 0%, #a855f7 100%)',
-                      color: '#fff',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      flexShrink: 0,
-                      boxShadow: '0 2px 8px rgba(99, 102, 241, 0.25)',
-                    }}
-                  >
-                    <Sparkles size={20} />
-                  </div>
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span style={{ fontWeight: 650, fontSize: '0.95rem', color: 'var(--color-text)' }}>
-                        Development Sandbox
-                      </span>
-                      <span
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 4,
-                          padding: '2px 8px',
-                          borderRadius: 10,
-                          fontSize: '0.72rem',
-                          fontWeight: 600,
-                          color: isDevPodRunning ? '#15803d' : '#4b5563',
-                          background: isDevPodRunning ? '#dcfce7' : '#f3f4f6',
-                          border: isDevPodRunning ? '1px solid #bbf7d0' : '1px solid #e5e7eb',
-                        }}
-                      >
-                        <span
-                          style={{
-                            width: 6,
-                            height: 6,
-                            borderRadius: '50%',
-                            background: isDevPodRunning ? '#22c55e' : '#9ca3af',
-                          }}
-                        />
-                        {isDevPodRunning ? 'Dev Pod: Running' : 'Dev Pod: Stopped'}
-                      </span>
-                    </div>
-                    <div style={{ fontSize: '0.78rem', color: 'var(--color-text-muted)', marginTop: 2 }}>
-                      {devWorkspaces && devWorkspaces.length > 0
-                        ? `${devWorkspaces.length} workspace${devWorkspaces.length > 1 ? 's' : ''} available • Live hot-reload and AI pair programming`
-                        : 'Interactive dev container with live hot-reload and AI pair programming'}
-                    </div>
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <button
-                    className="btn btn-outline"
-                    style={{ fontSize: '0.78rem', padding: '6px 12px', borderColor: '#6366f1', color: '#4f46e5' }}
-                    onClick={() => handleTabChange('development')}
-                  >
-                    <Code2 size={13} />
-                    <span>Open Development Tab</span>
-                  </button>
-                  {isDevPodRunning ? (
-                    <button
-                      className="btn"
-                      style={{
-                        background: 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)',
-                        color: '#fff',
-                        border: 'none',
-                        fontSize: '0.78rem',
-                        fontWeight: 600,
-                        padding: '6px 14px',
-                        borderRadius: 6,
-                        cursor: 'pointer',
-                      }}
-                      onClick={() => handleStartDevPod(undefined, true)}
-                    >
-                      <ExternalLink size={13} />
-                      <span>Launch Studio</span>
-                    </button>
-                  ) : (
-                    <button
-                      className="btn btn-primary"
-                      style={{ fontSize: '0.78rem', padding: '6px 12px' }}
-                      onClick={() => handleStartDevPod(undefined, false)}
-                      disabled={isDevPodStarting}
-                    >
-                      {isDevPodStarting ? <Loader2 size={13} className="spin" /> : <Play size={13} />}
-                      <span>Start Sandbox</span>
-                    </button>
-                  )}
                 </div>
               </div>
             </div>
@@ -2363,16 +1910,6 @@ export default function AppDetailPage() {
             </div>
           </div>
         </div>
-      )}
-
-      {/* TAB: BUILD (Side-by-Side Live App Preview & Omnigent AI Chat) */}
-      {activeTab === 'build' && app && (
-        <AppBuildStudio app={app} resolvedAppId={resolvedAppId!} />
-      )}
-
-      {/* TAB: DEVELOPMENT (Interactive Sandbox, Workspaces, Preview & Logs) */}
-      {activeTab === 'development' && app && (
-        <AppDevelopmentTab app={app} resolvedAppId={resolvedAppId!} />
       )}
 
       {/* TAB: DEPLOYMENTS (Live Pipeline, History & Logs) */}
@@ -3295,382 +2832,6 @@ export default function AppDetailPage() {
                   </label>
                 </div>
               )}
-            </div>
-          </div>
-
-          {/* Runtime Commands & Port Mapping (app.yaml) */}
-          <div
-            style={{
-              padding: '18px 20px',
-              border: '1px solid var(--color-border)',
-              borderRadius: 'var(--radius-md, 6px)',
-              background: 'var(--color-bg-subtle, rgba(255,255,255,0.02))',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 16,
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-              <div>
-                <h4 style={{ margin: '0 0 4px', fontSize: '0.92rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <Terminal size={16} color="var(--color-primary)" />
-                  <span>Runtime Commands & Port Mapping (<code>app.yaml</code>)</span>
-                  <span
-                    style={{
-                      fontSize: '0.7rem',
-                      padding: '2px 8px',
-                      borderRadius: 12,
-                      background: 'rgba(59,130,246,0.12)',
-                      color: 'var(--color-primary)',
-                      fontWeight: 500,
-                    }}
-                  >
-                    In-Pod Gateway
-                  </span>
-                </h4>
-                <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
-                  Configure frontend/backend startup commands and ports. An internal reverse proxy (Caddy / Python) on port <code>8080</code> automatically routes Ingress traffic to your internal services without CORS hurdles.
-                </p>
-              </div>
-            </div>
-
-            {/* Architecture Banner */}
-            <div
-              style={{
-                padding: '10px 14px',
-                borderRadius: 6,
-                background: 'rgba(59,130,246,0.06)',
-                border: '1px solid rgba(59,130,246,0.2)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                fontSize: '0.78rem',
-                color: 'var(--color-text)',
-                gap: 12,
-                flexWrap: 'wrap',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Globe size={14} color="var(--color-primary)" />
-                <span>Ingress / Docker (<strong>Port 8080</strong>)</span>
-              </div>
-              <span style={{ color: 'var(--color-text-muted)' }}>➔ Reverse Proxy ➔</span>
-              <div style={{ display: 'flex', gap: 16 }}>
-                <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                  <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#3b82f6' }} />
-                  <strong>/*</strong> ➔ Frontend (:<strong>{manifestFrontendPort || 4000}</strong>)
-                </span>
-                <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                  <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#10b981' }} />
-                  <strong>/api/*, /ws/*</strong> ➔ Backend (:<strong>{manifestBackendPort || 8000}</strong>)
-                </span>
-              </div>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-              {/* Frontend Service */}
-              <div
-                style={{
-                  padding: '14px 16px',
-                  borderRadius: 6,
-                  border: '1px solid var(--color-border)',
-                  background: 'var(--color-surface)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 12,
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <Code2 size={15} color="var(--color-primary)" />
-                  <span style={{ fontSize: '0.85rem', fontWeight: 600 }}>Frontend Service (UI)</span>
-                </div>
-
-                <label className="uc-field" style={{ marginBottom: 0 }}>
-                  <span className="uc-field-label">Startup Command</span>
-                  <input
-                    type="text"
-                    placeholder="e.g. npm run dev -- --port 4000 --host 0.0.0.0"
-                    value={manifestFrontendCmd}
-                    onChange={(e) => {
-                      setManifestFrontendCmd(e.target.value);
-                      setConfigDirty(true);
-                    }}
-                    className="input-field"
-                    style={{ fontFamily: 'monospace', fontSize: '0.8rem' }}
-                  />
-                </label>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                  <label className="uc-field" style={{ marginBottom: 0 }}>
-                    <span className="uc-field-label">Internal Port</span>
-                    <input
-                      type="number"
-                      placeholder="4000"
-                      value={manifestFrontendPort}
-                      onChange={(e) => {
-                        setManifestFrontendPort(e.target.value);
-                        setConfigDirty(true);
-                      }}
-                      className="input-field"
-                    />
-                  </label>
-                  <label className="uc-field" style={{ marginBottom: 0 }}>
-                    <span className="uc-field-label">Working Directory</span>
-                    <input
-                      type="text"
-                      placeholder="frontend"
-                      value={manifestFrontendDir}
-                      onChange={(e) => {
-                        setManifestFrontendDir(e.target.value);
-                        setConfigDirty(true);
-                      }}
-                      className="input-field"
-                      style={{ fontFamily: 'monospace', fontSize: '0.8rem' }}
-                    />
-                  </label>
-                </div>
-              </div>
-
-              {/* Backend Service */}
-              <div
-                style={{
-                  padding: '14px 16px',
-                  borderRadius: 6,
-                  border: '1px solid var(--color-border)',
-                  background: 'var(--color-surface)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 12,
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <Server size={15} color="#10b981" />
-                  <span style={{ fontSize: '0.85rem', fontWeight: 600 }}>Backend Service (API)</span>
-                </div>
-
-                <label className="uc-field" style={{ marginBottom: 0 }}>
-                  <span className="uc-field-label">Startup Command</span>
-                  <input
-                    type="text"
-                    placeholder="e.g. uvicorn main:app --host 0.0.0.0 --port 8000"
-                    value={manifestBackendCmd}
-                    onChange={(e) => {
-                      setManifestBackendCmd(e.target.value);
-                      setConfigDirty(true);
-                    }}
-                    className="input-field"
-                    style={{ fontFamily: 'monospace', fontSize: '0.8rem' }}
-                  />
-                </label>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                  <label className="uc-field" style={{ marginBottom: 0 }}>
-                    <span className="uc-field-label">Internal Port</span>
-                    <input
-                      type="number"
-                      placeholder="8000"
-                      value={manifestBackendPort}
-                      onChange={(e) => {
-                        setManifestBackendPort(e.target.value);
-                        setConfigDirty(true);
-                      }}
-                      className="input-field"
-                    />
-                  </label>
-                  <label className="uc-field" style={{ marginBottom: 0 }}>
-                    <span className="uc-field-label">Working Directory</span>
-                    <input
-                      type="text"
-                      placeholder="."
-                      value={manifestBackendDir}
-                      onChange={(e) => {
-                        setManifestBackendDir(e.target.value);
-                        setConfigDirty(true);
-                      }}
-                      className="input-field"
-                      style={{ fontFamily: 'monospace', fontSize: '0.8rem' }}
-                    />
-                  </label>
-                </div>
-              </div>
-            </div>
-
-            {/* Custom Dependency Install Command */}
-            <div
-              style={{
-                padding: '14px 16px',
-                borderRadius: 6,
-                border: '1px solid var(--color-border)',
-                background: 'var(--color-surface)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 10,
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <Layers size={15} color="var(--color-primary)" />
-                  <span style={{ fontSize: '0.85rem', fontWeight: 600 }}>Custom Dependency Install Command (Optional)</span>
-                </div>
-                <span style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>
-                  Runs during container startup before service execution
-                </span>
-              </div>
-              <input
-                type="text"
-                placeholder="e.g. pip install -r requirements.txt && cd frontend && npm install"
-                value={manifestInstallCmd}
-                onChange={(e) => {
-                  setManifestInstallCmd(e.target.value);
-                  setConfigDirty(true);
-                }}
-                className="input-field"
-                style={{ fontFamily: 'monospace', fontSize: '0.8rem' }}
-              />
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
-              <ShieldCheck size={14} color="#10b981" />
-              <span>
-                Saving updates <code>app.yaml</code> in the app workspace root and synchronizes runtime ports automatically across both Docker & Kubernetes sandboxes.
-              </span>
-            </div>
-          </div>
-
-          {/* Dev Sandbox Lifecycle & Idle Settings (Reaper) */}
-          <div
-            style={{
-              padding: '18px 20px',
-              border: '1px solid var(--color-border)',
-              borderRadius: 'var(--radius-md, 6px)',
-              background: 'var(--color-bg-subtle, rgba(255,255,255,0.02))',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 16,
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-              <div>
-                <h4 style={{ margin: '0 0 4px', fontSize: '0.92rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <Cpu size={16} color="var(--color-primary)" />
-                  <span>Dev Sandbox Lifecycle & Auto-Suspend (Reaper)</span>
-                </h4>
-                <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
-                  Control automatic scale-to-zero compute suspension for idle sandboxes and stale workspace storage reclaim.
-                </p>
-              </div>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-              {/* Auto Suspend Toggle & Timeout */}
-              <div
-                style={{
-                  padding: '14px 16px',
-                  borderRadius: 6,
-                  border: '1px solid var(--color-border)',
-                  background: 'var(--color-surface)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 12,
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div>
-                    <span style={{ fontSize: '0.85rem', fontWeight: 600 }}>Auto-Suspend Idle Sandboxes</span>
-                    <p style={{ margin: '2px 0 0', fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
-                      Scale dev pod to 0 replicas when completely inactive.
-                    </p>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={autoSuspendEnabled}
-                    onChange={(e) => {
-                      setAutoSuspendEnabled(e.target.checked);
-                      setConfigDirty(true);
-                    }}
-                    style={{ width: 18, height: 18, cursor: 'pointer' }}
-                  />
-                </div>
-
-                {autoSuspendEnabled && (
-                  <label className="uc-field" style={{ marginBottom: 0 }}>
-                    <span className="uc-field-label">Idle Inactivity Timeout</span>
-                    <select
-                      value={idleTimeoutMinutes}
-                      onChange={(e) => {
-                        setIdleTimeoutMinutes(Number(e.target.value));
-                        setConfigDirty(true);
-                      }}
-                      className="input-field"
-                    >
-                      <option value={15}>15 Minutes</option>
-                      <option value={30}>30 Minutes</option>
-                      <option value={60}>1 Hour (60 mins)</option>
-                      <option value={120}>2 Hours (120 mins) — Recommended</option>
-                      <option value={240}>4 Hours (240 mins)</option>
-                      <option value={480}>8 Hours (480 mins)</option>
-                    </select>
-                  </label>
-                )}
-              </div>
-
-              {/* Auto Reap Stale Workspaces */}
-              <div
-                style={{
-                  padding: '14px 16px',
-                  borderRadius: 6,
-                  border: '1px solid var(--color-border)',
-                  background: 'var(--color-surface)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 12,
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div>
-                    <span style={{ fontSize: '0.85rem', fontWeight: 600 }}>Auto-Reap Stale Workspaces</span>
-                    <p style={{ margin: '2px 0 0', fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
-                      Archive and delete abandoned workspace files from PVC.
-                    </p>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={autoReapEnabled}
-                    onChange={(e) => {
-                      setAutoReapEnabled(e.target.checked);
-                      setConfigDirty(true);
-                    }}
-                    style={{ width: 18, height: 18, cursor: 'pointer' }}
-                  />
-                </div>
-
-                {autoReapEnabled && (
-                  <label className="uc-field" style={{ marginBottom: 0 }}>
-                    <span className="uc-field-label">Stale Threshold</span>
-                    <select
-                      value={staleReapDays}
-                      onChange={(e) => {
-                        setStaleReapDays(Number(e.target.value));
-                        setConfigDirty(true);
-                      }}
-                      className="input-field"
-                    >
-                      <option value={7}>7 Days</option>
-                      <option value={14}>14 Days</option>
-                      <option value={30}>30 Days — Default</option>
-                      <option value={60}>60 Days</option>
-                      <option value={90}>90 Days</option>
-                    </select>
-                  </label>
-                )}
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
-              <ShieldCheck size={14} color="#10b981" />
-              <span>
-                Active work protection enabled: Live Omnigent AI sessions, terminal connections, and recent file changes automatically prevent suspension.
-              </span>
             </div>
           </div>
 

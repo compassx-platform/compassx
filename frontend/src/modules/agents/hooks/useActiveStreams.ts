@@ -10,7 +10,6 @@ export interface ActiveStream {
   agent_id?: number | null;
   session_id?: number | null;
   user_id?: string | null;
-  llm_connection_id?: number | null;
   context_type?: string | null;
   detail?: string | null;
   event_count: number;

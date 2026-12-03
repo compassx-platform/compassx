@@ -4,10 +4,9 @@ import { ContextUsageBadge } from '../ContextUsageBadge';
 import { SessionChangesDock } from '../SessionChangesDock';
 import { ChangeRecord } from '../DiffSummaryCard';
 
-interface LLMConnection {
-  id: number;
-  name: string;
-  is_fallback?: boolean;
+interface GatewayModelOption {
+  id: string;
+  label?: string;
 }
 
 interface ChatComposerProps {
@@ -22,9 +21,9 @@ interface ChatComposerProps {
   agentId?: number | null;
   sessionId?: number | null;
   messagesCount?: number;
-  selectedLlmConnectionId: number | null;
-  onSelectLlmConnectionId: (id: number | null) => void;
-  llmConnections: LLMConnection[];
+  selectedModel: string;
+  onSelectModel: (model: string) => void;
+  models: GatewayModelOption[];
   dockedPlanElement?: React.ReactNode;
   onOpenDiff?: (record: ChangeRecord) => void;
   onStatusChange?: (changeId: string, newStatus: 'accepted' | 'rejected') => void;
@@ -42,9 +41,9 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   agentId,
   sessionId,
   messagesCount = 0,
-  selectedLlmConnectionId,
-  onSelectLlmConnectionId,
-  llmConnections,
+  selectedModel,
+  onSelectModel,
+  models,
   dockedPlanElement,
   onOpenDiff,
   onStatusChange,
@@ -291,12 +290,10 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
               )}
 
               <select
-                value={selectedLlmConnectionId ?? ''}
-                onChange={(e) =>
-                  onSelectLlmConnectionId(e.target.value ? Number(e.target.value) : null)
-                }
-                disabled={isStreaming || llmConnections.length === 0}
-                title="LLM Connection"
+                value={selectedModel}
+                onChange={(e) => onSelectModel(e.target.value)}
+                disabled={isStreaming || models.length === 0}
+                title="AI Gateway model"
                 style={{
                   border: 'none',
                   background: 'transparent',
@@ -307,11 +304,10 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
                   fontWeight: 500,
                 }}
               >
-                {llmConnections.length === 0 && <option value="">No LLM connections</option>}
-                {llmConnections.map((connection) => (
-                  <option key={connection.id} value={connection.id}>
-                    {connection.name}
-                    {connection.is_fallback ? ' (default)' : ''}
+                {models.length === 0 && <option value="">No gateway models</option>}
+                {models.map((model) => (
+                  <option key={model.id} value={model.id}>
+                    {model.label || model.id}
                   </option>
                 ))}
               </select>

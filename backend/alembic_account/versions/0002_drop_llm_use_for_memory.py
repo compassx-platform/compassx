@@ -17,7 +17,7 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    op.execute("ALTER TABLE llm_connections DROP COLUMN IF EXISTS use_for_memory")
+    op.execute("ALTER TABLE IF EXISTS llm_connections DROP COLUMN IF EXISTS use_for_memory")
 
 
 def downgrade() -> None:

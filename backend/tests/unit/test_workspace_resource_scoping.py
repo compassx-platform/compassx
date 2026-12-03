@@ -5,16 +5,15 @@ from fastapi import Request
 from sqlalchemy.orm import Session
 
 from app.workspace.models import Workspace, Account, Principal
-from app.models.agents import LLMConnection, Agent
+from app.models.agents import Agent
 from app.models.compute_resources import ComputeResource
 from app.sql_warehouse.models import SqlWarehouse
-from app.agents.routes.llm_connection_routes import create_llm_connection, list_llm_connections
 from app.agents.routes.agent_routes import create_agent, list_agents
 from app.compute.routes.router import create_compute_resource, list_compute_resources
 from app.compute.schemas import ComputeResourceRequest, RuntimeType, ComputeProfileId
 from app.sql_warehouse.routes import create_wh, list_wh
 from app.sql_warehouse.schemas import WarehouseCreate
-from app.schemas.agents import LLMConnectionCreate, LLMProvider, AgentCreate
+from app.schemas.agents import AgentCreate
 
 
 def _mock_request(workspace_id: str, workspace_slug: str = "default") -> Request:
@@ -85,32 +84,10 @@ def test_resource_scoping_isolation(db_session: Session):
     db_session.add_all([ws1, ws2])
     db_session.commit()
 
-    # 1. Scope LLM Connections
     req1 = _mock_request(ws1.id)
     req2 = _mock_request(ws2.id)
 
-    body_llm = LLMConnectionCreate(
-        name="WS1 LLM",
-        provider=LLMProvider.openai,
-        model_name="gpt-4",
-        api_key="secret",
-    )
-    guard1 = _permissive_guard(principal.id)
-    guard1.workspace_id = ws1.id
-    create_llm_connection(req1, body_llm, db_session, guard=guard1)
-
-    # List connections under ws1 context
-    ws1_llms = list_llm_connections(req1, db_session, guard=guard1)
-    assert len(ws1_llms) == 1
-    assert ws1_llms[0].name == "WS1 LLM"
-
-    # List connections under ws2 context
-    guard2 = _permissive_guard(principal.id)
-    guard2.workspace_id = ws2.id
-    ws2_llms = list_llm_connections(req2, db_session, guard=guard2)
-    assert len(ws2_llms) == 0
-
-    # 2. Scope Agents
+    # Scope Agents
     body_agent = AgentCreate(
         name="WS1 Agent",
         description="Test Agent in WS1",

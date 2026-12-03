@@ -40,7 +40,6 @@ async def stream_chat(
         agent_id=agent_id,
         session_id=session_id,
         workspace_id=workspace_id,
-        llm_connection_id=body.llm_connection_id,
         detail="Agent stream started",
     )
 
@@ -52,7 +51,7 @@ async def stream_chat(
                 user_content=body.content,
                 db=bg_db,
                 sandbox=body.sandbox,
-                llm_connection_id=body.llm_connection_id,
+                gateway_model=body.gateway_model,
                 context=body.context,
                 user_id=user_id,
                 workspace_id=workspace_id,

@@ -15,6 +15,14 @@ import pytest
 from sqlalchemy.orm import Session
 
 
+@pytest.fixture(autouse=True)
+def _gateway_model(monkeypatch):
+    monkeypatch.setattr(
+        "app.agents.services.gateway_llm.connection_from_gateway_model",
+        lambda *args, **kwargs: MagicMock(name="gateway-model"),
+    )
+
+
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 def _make_session(session_id=10, workspace_id=1, agent_id=1):
@@ -37,6 +45,7 @@ def _make_agent(agent_id=99, name="SubAgent", workspace_id=1, color="#aabbcc"):
     a.db_connections = []
     a.git_connections = []
     a.llm_connection = MagicMock()
+    a.model = "gpt-5.4-mini"
     a.prompt = "You are a subagent."
     return a
 

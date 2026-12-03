@@ -188,18 +188,18 @@ class OmnigentDevService:
         # 2. Extract decrypted LLM credentials from CompassX database
         try:
             from app.database import AccountSessionLocal
-            from app.models.agents import LLMConnection
+            from app.ai_gateway.models.provider import AIProvider
             from app.services.encryption import decrypt_field
 
             with AccountSessionLocal() as db:
-                query = db.query(LLMConnection)
+                query = db.query(AIProvider).filter(AIProvider.is_active == True)  # noqa: E712
                 if workspace_id:
-                    query = query.filter(LLMConnection.workspace_id == workspace_id)
+                    query = query.filter(AIProvider.workspace_id == workspace_id)
                 connections = query.all()
 
                 for conn in connections:
                     key = decrypt_field(conn.api_key_enc) if conn.api_key_enc else ""
-                    provider_str = str(conn.provider).lower()
+                    provider_str = str(conn.provider_type).lower()
                     if "azure" in provider_str:
                         if key and "AZURE_OPENAI_API_KEY" not in env_vars:
                             env_vars["AZURE_OPENAI_API_KEY"] = key
@@ -654,7 +654,10 @@ class OmnigentDevService:
         workspace_name: Optional[str] = None,
         host_type: str = "compassx",
     ) -> Dict[str, Any]:
-        """Start or retrieve the development sandbox using active runtime driver."""
+        """Development sandboxes are not part of an application. Host the app by deploying it."""
+        raise RuntimeError(
+            "App development sandboxes are no longer available. Deploy the application to host it."
+        )
         repo_dir = self.get_repo_dir(app)
         expected_host_id, expected_host_name = self.get_app_host_identity(app)
         clean_app_id = _clean_id(app.id)

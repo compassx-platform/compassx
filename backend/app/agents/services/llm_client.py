@@ -49,6 +49,32 @@ def _uses_max_completion_tokens(model_name: str | None) -> bool:
     return (model_name or "").lower().startswith("gpt-5")
 
 
+def _requested_output_limit(conn) -> int | None:
+    """Return a caller-supplied reply cap.
+
+    CompassX does not invent one. When this is empty, the provider uses the
+    model's own output length, the same way a Databricks model service does.
+    """
+    value = getattr(conn, "max_tokens", None)
+    if value is None:
+        return None
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return None
+    return number if number > 0 else None
+
+
+def _apply_output_limit(payload: dict, conn, *, completion_field: bool = False) -> None:
+    limit = _requested_output_limit(conn)
+    if limit is None:
+        return
+    if completion_field:
+        payload["max_completion_tokens"] = limit
+    else:
+        payload["max_tokens"] = limit
+
+
 async def chat_stream(
     conn: LLMConnection,
     messages: list[dict],
@@ -187,19 +213,12 @@ async def save_llm_call_log(
     conn: LLMConnection | None = None,
     workspace_id: str | None = None,
 ):
-    from app.database import SystemSessionLocal as SessionLocal, AccountSessionLocal
+    from app.database import SystemSessionLocal as SessionLocal
     from app.agents.models.agents import LlmCallLog, AgentSkillAttachment
     from sqlalchemy import func
 
-    if conn is None and connection_id is not None:
-        acc_db = AccountSessionLocal()
-        try:
-            conn = acc_db.query(LLMConnection).filter(LLMConnection.id == connection_id).first()
-        finally:
-            acc_db.close()
-
     if conn is None:
-        logger.warning("No LLMConnection found for ID %s", connection_id)
+        logger.warning("No AI Gateway model was available to record call %s", connection_id)
         return
 
     db = SessionLocal()
@@ -301,10 +320,12 @@ async def save_llm_call_log(
 
         # 6. Model params
         model_params = {
-            "max_tokens": conn.max_tokens,
             "timeout_s": conn.timeout_s,
             "is_fallback": conn.is_fallback,
         }
+        output_limit = _requested_output_limit(conn)
+        if output_limit is not None:
+            model_params["max_tokens"] = output_limit
 
         valid_ws_id = None
         if workspace_id:
@@ -345,10 +366,11 @@ async def save_llm_call_log(
                     db=db,
                     scope_type="agent",
                     scope_id=str(agent_id),
-                    connection_id=connection_id,
                     input_tokens=input_tokens,
                     output_tokens=output_tokens,
                     workspace_id=workspace_id,
+                    input_cost_per_1k_tokens=getattr(conn, "input_cost_per_1k_tokens", None),
+                    output_cost_per_1k_tokens=getattr(conn, "output_cost_per_1k_tokens", None),
                 )
             except Exception as e:
                 logger.error(f"Failed to increment budget spent: {e}")
@@ -546,8 +568,8 @@ async def _anthropic_stream(
     kwargs: dict = {
         "model": conn.model_name,
         "messages": _convert_messages_to_anthropic(messages),
-        "max_tokens": conn.max_tokens,
     }
+    _apply_output_limit(kwargs, conn)
     if system_prompt:
         kwargs["system"] = system_prompt
     if anthropic_tools:
@@ -612,7 +634,7 @@ async def _azure_stream(
         "api_key_enc": None,
         "base_url": None,
         "model_name": cfg.get("deployment_name", conn.model_name),
-        "max_tokens": conn.max_tokens,
+        "max_tokens": _requested_output_limit(conn),
         "timeout_s": conn.timeout_s,
         "provider": LLMProvider.azure,
     })()
@@ -646,10 +668,11 @@ async def _openai_stream_with_client(
     if getattr(conn, "provider", None) in (LLMProvider.openai, LLMProvider.azure, LLMProvider.litellm):
         kwargs["stream_options"] = {"include_usage": True}
 
-    if _uses_max_completion_tokens(conn.model_name):
-        kwargs["max_completion_tokens"] = conn.max_tokens
-    else:
-        kwargs["max_tokens"] = conn.max_tokens
+    _apply_output_limit(
+        kwargs,
+        conn,
+        completion_field=_uses_max_completion_tokens(conn.model_name),
+    )
     if tools:
         kwargs["tools"] = tools
         kwargs["tool_choice"] = "auto"
@@ -757,10 +780,10 @@ async def _litellm_stream(
     kwargs: dict = {
         "model": conn.model_name,
         "messages": all_messages,
-        "max_tokens": conn.max_tokens,
         "stream": True,
         **cfg,  # forward extra provider params (aws_region_name, vertex_project, etc.)
     }
+    _apply_output_limit(kwargs, conn)
     if api_key:
         kwargs["api_key"] = api_key
     if conn.base_url:
@@ -857,11 +880,14 @@ async def _gemini_stream(
 
     gemini_contents = _build_gemini_contents(messages, types)
     gemini_tools = _build_gemini_tools(tools, types)
-    config = types.GenerateContentConfig(
-        system_instruction=system_prompt,
-        max_output_tokens=conn.max_tokens,
-        tools=gemini_tools or None,
-    )
+    gemini_config = {
+        "system_instruction": system_prompt,
+        "tools": gemini_tools or None,
+    }
+    output_limit = _requested_output_limit(conn)
+    if output_limit is not None:
+        gemini_config["max_output_tokens"] = output_limit
+    config = types.GenerateContentConfig(**gemini_config)
 
     response = await client.aio.models.generate_content(
         model=conn.model_name,

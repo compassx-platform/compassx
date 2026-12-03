@@ -14,7 +14,6 @@ def register_agent_routers(app: FastAPI) -> None:
         chat_routes,
         db_connection_routes,
         git_connection_routes,
-        llm_connection_routes,
         stream_routes,
         skill_routes,
         llm_call_routes,
@@ -25,7 +24,6 @@ def register_agent_routers(app: FastAPI) -> None:
     from app.nova.routes import attachment_routes
     app.include_router(agent_routes.router)
     app.include_router(agent_context_routes.router)
-    app.include_router(llm_connection_routes.router)
     app.include_router(db_connection_routes.router)
     app.include_router(git_connection_routes.router)
     app.include_router(skill_routes.router)

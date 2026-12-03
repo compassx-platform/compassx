@@ -229,6 +229,10 @@ class LocalDevDriver(BaseDevDriver):
         workspace_branch: str = "",
         **kwargs,
     ) -> Dict[str, Any]:
+        return {
+            "success": False,
+            "error": "App development sandboxes are no longer available. Deploy the application to host it.",
+        }
         host_id = uuid.uuid5(uuid.NAMESPACE_DNS, f"compassx-app-{app.id}").hex
         host_name = str(app.name or app.slug or app.id).strip()
         dev_port = find_free_tcp_port(9201, 9400)

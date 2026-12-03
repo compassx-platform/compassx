@@ -15,12 +15,6 @@ import { useScopedNavigate } from '@/lib/appNavigation';
 import { PageTabs } from '@/components/common/PageTabs';
 import { AppTable, type AppTableColumn } from '@/components/common/AppTable';
 import {
-  useDeleteLLMConnection,
-  useLLMConnections,
-  usePingLLMConnection,
-  type LLMConnection,
-} from '@/modules/agents/hooks/useLLMConnections';
-import {
   useDeleteGitConnection,
   useGitConnections,
   useTestGitConnection,
@@ -37,12 +31,11 @@ import {
 import { ProviderLogo } from '@/modules/agents/components/CreateConnectionWizard';
 import { useToast } from '@/lib/toast';
 
-type ConnectionsTab = 'all' | 'llm' | 'git';
+type ConnectionsTab = 'all' | 'git';
 type CategoryFilter = 'all' | 'database' | 'api' | 'observability';
 
 const CONNECTION_TABS = [
   { value: 'all', label: 'External Connections' },
-  { value: 'llm', label: 'LLM Models' },
   { value: 'git', label: 'Git Servers' },
 ] as const satisfies readonly { value: ConnectionsTab; label: string }[];
 
@@ -67,14 +60,14 @@ export default function ConnectionsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get('tab');
   const initialTab: ConnectionsTab =
-    tabParam === 'llm' || tabParam === 'git' || tabParam === 'all'
+    tabParam === 'git' || tabParam === 'all'
       ? tabParam
       : 'all';
   const [tab, setTab] = useState<ConnectionsTab>(initialTab);
 
   useEffect(() => {
     const t = searchParams.get('tab');
-    if (t === 'llm' || t === 'git' || t === 'all') {
+    if (t === 'git' || t === 'all') {
       setTab(t);
     } else if (!t) {
       setTab('all');
@@ -105,12 +98,9 @@ export default function ConnectionsPage() {
 
   // Queries
   const { data: catalogConnections = [], isLoading: isLoadingCatalog } = useCatalogConnections();
-  const { data: llmConnections = [], isLoading: isLoadingLlm } = useLLMConnections();
   const { data: gitConnections = [], isLoading: isLoadingGit } = useGitConnections();
 
-  const pingLlm = usePingLLMConnection();
   const testGit = useTestGitConnection();
-  const deleteLlm = useDeleteLLMConnection();
   const deleteGit = useDeleteGitConnection();
 
   const deleteCatalogConn = useDeleteCatalogConnection();
@@ -261,33 +251,6 @@ export default function ConnectionsPage() {
     },
   ];
 
-  // ── LLM Models Columns ─────────────────────────────────────────────────────
-  const llmColumns: AppTableColumn<LLMConnection>[] = [
-    { key: 'name', header: 'Name', render: (row) => <div style={{ fontWeight: 500, fontSize: '0.88rem' }}>{row.name}</div> },
-    { key: 'provider', header: 'Provider', className: 'app-table-muted', render: (row) => <span style={{ fontSize: '0.82rem' }}>{row.provider}</span> },
-    { key: 'model', header: 'Model', render: (row) => <code style={{ fontSize: '0.80rem' }}>{row.model_name}</code> },
-    { key: 'api_key', header: 'API Key', className: 'app-table-muted', render: (row) => <span style={{ fontSize: '0.80rem', fontFamily: 'monospace' }}>{row.api_key_masked ?? '—'}</span> },
-    {
-      key: 'actions',
-      header: 'Actions',
-      align: 'right',
-      className: 'app-table-actions',
-      render: (row) => (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 4 }}>
-          <button className="ghost-icon-btn" title="Ping" onClick={() => pingLlm.mutateAsync({ connId: row.id })}>
-            <Cable size={13} />
-          </button>
-          <button className="ghost-icon-btn" title="Edit" onClick={() => navigate(`/connections/llm-models?edit=${row.id}`)}>
-            <Edit2 size={13} />
-          </button>
-          <button className="ghost-icon-btn" title="Delete" onClick={() => confirmDelete(row.name, () => deleteLlm.mutateAsync({ connId: row.id }))}>
-            <Trash2 size={13} />
-          </button>
-        </div>
-      ),
-    },
-  ];
-
   // ── Git Servers Columns ────────────────────────────────────────────────────
   const gitColumns: AppTableColumn<GitConnection>[] = [
     { key: 'name', header: 'Name', render: (row) => <div style={{ fontWeight: 500, fontSize: '0.88rem' }}>{row.name}</div> },
@@ -330,9 +293,6 @@ export default function ConnectionsPage() {
     });
   }, [catalogConnections, search, categoryFilter]);
 
-  const filteredLlmConnections = llmConnections.filter((row) =>
-    !search.trim() || row.name.toLowerCase().includes(search.toLowerCase()) || row.provider.toLowerCase().includes(search.toLowerCase())
-  );
   const filteredGitConnections = gitConnections.filter((row) =>
     !search.trim() || row.name.toLowerCase().includes(search.toLowerCase()) || row.provider.toLowerCase().includes(search.toLowerCase())
   );
@@ -345,7 +305,7 @@ export default function ConnectionsPage() {
           Connections
         </h1>
         <p style={{ margin: '4px 0 0', color: 'var(--color-text-muted)', fontSize: '0.84rem' }}>
-          Manage external connections for databases, REST APIs, Loki, Git, and LLM providers.
+          Manage external connections for databases, REST APIs, Loki, and Git. Models are configured in the AI Gateway.
         </p>
       </div>
 
@@ -463,27 +423,11 @@ export default function ConnectionsPage() {
           </div>
 
           <div>
-            {tab === 'llm' ? (
-              <button className="btn btn-primary" onClick={() => navigate('/connections/llm-models')} style={{ fontSize: '0.82rem' }}>
-                <Plus size={14} /> Add LLM Model
-              </button>
-            ) : (
               <button className="btn btn-primary" onClick={() => navigate('/connections/git-servers')} style={{ fontSize: '0.82rem' }}>
                 <Plus size={14} /> Add Git Server
               </button>
-            )}
           </div>
         </div>
-      )}
-
-      {tab === 'llm' && (
-        <AppTable
-          columns={llmColumns}
-          rows={filteredLlmConnections}
-          rowKey={(row) => row.id}
-          emptyText="No LLM connections found."
-          isLoading={isLoadingLlm}
-        />
       )}
 
       {tab === 'git' && (

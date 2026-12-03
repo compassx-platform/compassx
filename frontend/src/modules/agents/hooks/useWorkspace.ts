@@ -5,7 +5,6 @@ export interface Workspace {
   id: number;
   name: string;
   description?: string;
-  fallback_llm_connection_id?: number;
   created_by?: string;
   created_at: string;
   updated_at: string;
@@ -63,7 +62,7 @@ export function useUpdateWorkspace() {
       payload,
     }: {
       workspaceId: number;
-      payload: { name?: string; description?: string; fallback_llm_connection_id?: number | null };
+      payload: { name?: string; description?: string };
     }) => {
       const { data } = await api.put<Workspace>(`/workspaces/${workspaceId}`, payload);
       return data;

@@ -1067,6 +1067,10 @@ class KubernetesDevDriver(BaseDevDriver):
                 return None
 
     def start_dev(self, app, repo_dir: str, omnigent_internal_url: str, workspace_folder: str = "", workspace_branch: str = "", host_type: str = "compassx", **kwargs) -> Dict[str, Any]:
+        return {
+            "success": False,
+            "error": "App development sandboxes are no longer available. Deploy the application to host it.",
+        }
         from kubernetes import client
         from kubernetes.client.exceptions import ApiException
 

@@ -36,7 +36,6 @@ export interface Agent {
   is_active: boolean;
   status: "active" | "paused";
   manifest?: Record<string, any>;
-  llm_connection_id?: number;
   created_by?: string;
   created_at: string;
   updated_at: string;
@@ -90,7 +89,6 @@ export function useCreateAgent() {
         is_orchestrator?: boolean;
         visibility?: string;
         manifest?: Record<string, any>;
-        llm_connection_id?: number;
         tools?: { tool_name: string }[];
         skills?: { skill_id: number; position: number }[];
       };
@@ -123,7 +121,6 @@ export function useUpdateAgent() {
         is_active?: boolean;
         status?: "active" | "paused";
         manifest?: Record<string, any>;
-        llm_connection_id?: number | null;
         tools?: { tool_name: string }[];
         skills?: { skill_id: number; position: number }[];
       };

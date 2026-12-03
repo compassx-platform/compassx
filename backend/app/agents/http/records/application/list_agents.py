@@ -26,7 +26,6 @@ def list_agents(
     return [
         AgentListResponse(
             id=a.id,
-            llm_connection_id=a.llm_connection_id,
             name=a.name,
             description=a.description,
             avatar=a.avatar,

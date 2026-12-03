@@ -23,7 +23,6 @@ class ActiveStream:
     session_id: int | None = None
     workspace_id: str | None = None
     user_id: str | None = None
-    llm_connection_id: int | None = None
     context_type: str | None = None
     detail: str | None = None
     event_count: int = 0
@@ -42,7 +41,6 @@ class ActiveStream:
             "session_id": self.session_id,
             "workspace_id": self.workspace_id,
             "user_id": self.user_id,
-            "llm_connection_id": self.llm_connection_id,
             "context_type": self.context_type,
             "detail": self.detail,
             "event_count": self.event_count,
@@ -63,7 +61,6 @@ class StreamRegistry:
         session_id: int | None = None,
         workspace_id: str | None = None,
         user_id: str | None = None,
-        llm_connection_id: int | None = None,
         context_type: str | None = None,
         detail: str | None = None,
         metadata: dict[str, Any] | None = None,
@@ -80,7 +77,6 @@ class StreamRegistry:
             session_id=session_id,
             workspace_id=workspace_id,
             user_id=user_id,
-            llm_connection_id=llm_connection_id,
             context_type=context_type,
             detail=detail,
             metadata=metadata or {},

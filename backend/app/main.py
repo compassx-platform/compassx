@@ -85,7 +85,6 @@ from app.agents.routes import (  # noqa: E402
     chat_routes,
     db_connection_routes,
     git_connection_routes,
-    llm_connection_routes,
     stream_routes,
     skill_routes,
     llm_call_routes,
@@ -105,7 +104,6 @@ from app.workspace import auth_routes as workspace_auth_routes  # noqa: E402
 from app.workspace import account_routes as workspace_account_routes  # noqa: E402
 from app.workspace import workspace_routes as workspace_ws_routes  # noqa: E402
 from app.routes import app_routes  # noqa: E402
-from app.routes import app_dev_routes  # noqa: E402
 from app.routes import app_task_routes  # noqa: E402
 from app.routes import portal_routes  # noqa: E402
 from app.routes import lifecycle_routes  # noqa: E402
@@ -637,7 +635,6 @@ from app.catalog.registered_models.routes import router as registered_model_rout
 app.include_router(registered_model_routes)
 app.include_router(storage_router_module.router)
 
-app.include_router(llm_connection_routes.router)
 app.include_router(db_connection_routes.router)
 app.include_router(git_connection_routes.router)
 app.include_router(agent_routes.router)
@@ -667,7 +664,6 @@ app.include_router(dashboard_routes.router)
 app.include_router(monitoring_routes.router)
 app.include_router(sql_warehouse_routes.router)
 app.include_router(app_routes.router)
-app.include_router(app_dev_routes.router)
 app.include_router(app_task_routes.router)
 app.include_router(portal_routes.router)
 app.include_router(lifecycle_routes.router)

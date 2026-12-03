@@ -123,9 +123,10 @@ class AnthropicAdapter(BaseProviderAdapter):
         payload: dict[str, Any] = {
             "model": upstream_model,
             "messages": messages,
-            "max_tokens": request.max_tokens or 4096,
             "stream": True,
         }
+        if request.max_tokens is not None:
+            payload["max_tokens"] = request.max_tokens
         if system_prompt:
             payload["system"] = system_prompt
         if tools:
@@ -248,9 +249,10 @@ class AnthropicAdapter(BaseProviderAdapter):
         payload: dict[str, Any] = {
             "model": upstream_model,
             "messages": messages,
-            "max_tokens": request.max_tokens or 4096,
             "stream": False,
         }
+        if request.max_tokens is not None:
+            payload["max_tokens"] = request.max_tokens
         if system_prompt:
             payload["system"] = system_prompt
         if tools:

@@ -10,7 +10,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field, field_validator
 
-from app.models.agents import LLMProvider, TriggerType, TaskStatus, MessageType
+from app.models.agents import TriggerType, TaskStatus, MessageType
 
 GIT_PROVIDERS = {"github", "azure_devops"}
 
@@ -25,14 +25,12 @@ class WorkspaceCreate(BaseModel):
 class WorkspaceUpdate(BaseModel):
     name: str | None = None
     description: str | None = None
-    fallback_llm_connection_id: int | None = None
 
 
 class WorkspaceResponse(BaseModel):
     id: int
     name: str
     description: str | None
-    fallback_llm_connection_id: int | None
     created_by: str | None
     created_at: datetime
     updated_at: datetime
@@ -58,62 +56,6 @@ class WorkspaceMemberResponse(BaseModel):
     user_id: str
     role: str
     created_at: datetime
-
-    model_config = {"from_attributes": True}
-
-
-# ── LLM Connections ───────────────────────────────────────────────────────────
-
-class LLMConnectionCreate(BaseModel):
-    name: str = Field(..., min_length=1, max_length=200)
-    provider: LLMProvider
-    model_name: str
-    api_key: str | None = None          # plain text; encrypted before saving
-    base_url: str | None = None
-    timeout_s: int = 120
-    max_tokens: int = 4096
-    config: dict[str, Any] = {}
-    is_fallback: bool = False
-    use_for_embedding: bool = False
-    input_cost_per_1k_tokens: float | None = None
-    output_cost_per_1k_tokens: float | None = None
-    cost_currency: str | None = "USD"
-
-
-class LLMConnectionUpdate(BaseModel):
-    name: str | None = None
-    model_name: str | None = None
-    api_key: str | None = None          # plain text; re-encrypt if provided
-    base_url: str | None = None
-    timeout_s: int | None = None
-    max_tokens: int | None = None
-    config: dict[str, Any] | None = None
-    is_fallback: bool | None = None
-    use_for_embedding: bool | None = None
-    input_cost_per_1k_tokens: float | None = None
-    output_cost_per_1k_tokens: float | None = None
-    cost_currency: str | None = None
-
-
-class LLMConnectionResponse(BaseModel):
-    id: int
-    name: str
-    provider: LLMProvider
-    model_name: str
-    api_key_masked: str | None = None   # "***...abcd"
-    base_url: str | None
-    timeout_s: int
-    max_tokens: int
-    config: dict[str, Any]
-    is_fallback: bool
-    use_for_embedding: bool
-    input_cost_per_1k_tokens: float | None = None
-    output_cost_per_1k_tokens: float | None = None
-    cost_currency: str | None = None
-    cost_configured_at: datetime | None = None
-    cost_configured_by: str | None = None
-    created_at: datetime
-    updated_at: datetime
 
     model_config = {"from_attributes": True}
 
@@ -297,7 +239,6 @@ class AgentCreate(BaseModel):
     description: str | None = None
     avatar: str | None = None           # emoji or image URL
     color: str | None = None            # hex colour for UI
-    llm_connection_id: int | None = None
     prompt: str | None = None           # full system prompt written by admin
     model: str = "claude-sonnet-4-6"
     max_tokens: int = 8096
@@ -316,7 +257,6 @@ class AgentUpdate(BaseModel):
     description: str | None = None
     avatar: str | None = None
     color: str | None = None
-    llm_connection_id: int | None = None
     prompt: str | None = None
     model: str | None = None
     max_tokens: int | None = None
@@ -355,7 +295,6 @@ class AgentGitConnectionResponse(BaseModel):
 
 class AgentResponse(BaseModel):
     id: int
-    llm_connection_id: int | None
     name: str
     description: str | None
     avatar: str | None
@@ -382,7 +321,6 @@ class AgentResponse(BaseModel):
 class AgentListResponse(BaseModel):
     """Lightweight list item — no tools/db_connections details."""
     id: int
-    llm_connection_id: int | None
     name: str
     description: str | None
     avatar: str | None
@@ -587,7 +525,7 @@ class ChatMessageResponse(BaseModel):
 class SendMessageRequest(BaseModel):
     content: str = Field(..., min_length=1)
     sandbox: bool = False   # True = don't persist, used by AgentBuilder test chat
-    llm_connection_id: int | None = None
+    gateway_model: str | None = None
     context: dict[str, Any] | None = None
 
 

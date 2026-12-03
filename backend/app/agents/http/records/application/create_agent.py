@@ -25,7 +25,6 @@ def create_agent(
     workspace_id = guard.workspace_id
     agent = Agent(
         workspace_id=workspace_id,
-        llm_connection_id=body.llm_connection_id,
         name=body.name,
         description=body.description,
         avatar=body.avatar,

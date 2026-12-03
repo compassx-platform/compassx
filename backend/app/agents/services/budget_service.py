@@ -6,7 +6,7 @@ from decimal import Decimal
 
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import SQLAlchemyError
-from app.models.agents import Agent, LLMConnection, Budget, BudgetStatus
+from app.models.agents import Agent, Budget, BudgetStatus
 
 logger = logging.getLogger(__name__)
 
@@ -195,34 +195,18 @@ def increment_spent(
     db: Session,
     scope_type: str,
     scope_id: str,
-    connection_id: Optional[int],
     input_tokens: int,
     output_tokens: int,
-    workspace_id: Optional[str] = None
+    workspace_id: Optional[str] = None,
+    input_cost_per_1k_tokens: float | None = None,
+    output_cost_per_1k_tokens: float | None = None,
 ):
-    """Calculate LLM connection cost and increment running budget spent counter atomically."""
-    if not connection_id:
+    """Add the gateway model's token cost to the running budget."""
+    if input_cost_per_1k_tokens is None or output_cost_per_1k_tokens is None:
         return
 
-    from app.database import AccountSessionLocal
-    sys_db = AccountSessionLocal()
-    try:
-        connection = sys_db.query(LLMConnection).filter(LLMConnection.id == connection_id).first()
-        if connection:
-            sys_db.expunge(connection)
-    finally:
-        sys_db.close()
-    if not connection:
-        logger.warning(f"LLMConnection with ID {connection_id} not found. Skipping cost increment.")
-        return
-
-    if connection.input_cost_per_1k_tokens is None or connection.output_cost_per_1k_tokens is None:
-        logger.info(f"LLMConnection '{connection.name}' has no cost configured. Skipping cost increment.")
-        return
-
-    # Calculate call cost
-    input_cost = (input_tokens / 1000.0) * float(connection.input_cost_per_1k_tokens)
-    output_cost = (output_tokens / 1000.0) * float(connection.output_cost_per_1k_tokens)
+    input_cost = (input_tokens / 1000.0) * float(input_cost_per_1k_tokens)
+    output_cost = (output_tokens / 1000.0) * float(output_cost_per_1k_tokens)
     cost = Decimal(str(input_cost + output_cost))
 
     if cost <= Decimal("0.0000"):

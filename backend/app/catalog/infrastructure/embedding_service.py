@@ -13,7 +13,7 @@ Supported providers and their embedding endpoints:
   - anthropic:                    ❌ not supported (Anthropic has no embeddings API)
 
 Configure in the UI:
-  Agents → Connections → LLM Connections → ✓ "Use for Embeddings"
+  AI Gateway → mark one model endpoint with use_for_embedding
 
 Dimension note:
   The vector_db.assets.embedding column is vector(1536).
@@ -57,25 +57,40 @@ def compose_embedding_text(
 
 
 def _get_embedding_connection():
-    """Return the AIModelEndpoint or legacy LLMConnection marked use_for_embedding, or None."""
+    """Return an in-memory connection for the AI Gateway model marked for embeddings."""
     try:
+        from sqlalchemy.orm import joinedload
+
         from app.database import AccountSessionLocal
         from app.ai_gateway.models.provider import AIModelEndpoint
+        from app.models.agents import LLMConnection, LLMProvider
 
         db = AccountSessionLocal()
         try:
-            ep = db.query(AIModelEndpoint).filter(
-                AIModelEndpoint.use_for_embedding == True,  # noqa: E712
-                AIModelEndpoint.is_active == True,  # noqa: E712
-            ).first()
-            if ep:
-                return ep
-
-            # Fallback to legacy LLMConnection
-            from app.models.agents import LLMConnection
-            return db.query(LLMConnection).filter(
-                LLMConnection.use_for_embedding == True  # noqa: E712
-            ).first()
+            ep = (
+                db.query(AIModelEndpoint)
+                .options(joinedload(AIModelEndpoint.provider))
+                .filter(
+                    AIModelEndpoint.use_for_embedding == True,  # noqa: E712
+                    AIModelEndpoint.is_active == True,  # noqa: E712
+                )
+                .first()
+            )
+            if ep is None or ep.provider is None:
+                return None
+            raw_type = getattr(ep.provider.provider_type, "value", ep.provider.provider_type) or "compatible"
+            try:
+                llm_provider = LLMProvider(str(raw_type))
+            except ValueError:
+                llm_provider = LLMProvider.compatible
+            return LLMConnection(
+                name=ep.name,
+                provider=llm_provider,
+                model_name=ep.upstream_model_name or ep.name,
+                api_key_enc=ep.provider.api_key_enc,
+                base_url=ep.provider.base_url,
+                timeout_s=ep.timeout_s or 120,
+            )
         finally:
             db.close()
     except Exception as exc:
@@ -198,9 +213,8 @@ def get_embedding(text: str) -> Optional[list[float]]:
     conn = _get_embedding_connection()
     if conn is None:
         logger.warning(
-            "No LLM connection is marked 'use_for_embedding'. "
-            "Go to Agents → Connections → LLM Connections and tick "
-            "'Use for Embeddings' on an embedding-capable connection."
+            "No AI Gateway model is marked for embeddings. "
+            "Open the AI Gateway and mark an embedding model."
         )
         return None
 

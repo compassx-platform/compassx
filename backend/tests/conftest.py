@@ -291,7 +291,7 @@ def _make_test_app(db: Session) -> FastAPI:
     Avoids importing app.main (which runs Alembic migrations at import time).
     """
     from fastapi import FastAPI
-    from app.routes import data_catalog_routes, workspace_routes, llm_connection_routes
+    from app.routes import data_catalog_routes, workspace_routes
     from app.catalog import routes as catalog_routes
     from app.database import get_db, get_system_db, get_account_db
     from app.dependencies import get_current_user
@@ -341,7 +341,6 @@ def _make_test_app(db: Session) -> FastAPI:
     from app.catalog.registered_models.routes import router as registered_model_routes
     app.include_router(registered_model_routes)
     app.include_router(workspace_routes.router)
-    app.include_router(llm_connection_routes.router)
 
     from app.agents.routes import external_connection_routes, agent_tool_routes
     from app.catalog import tool_routes as catalog_tool_routes

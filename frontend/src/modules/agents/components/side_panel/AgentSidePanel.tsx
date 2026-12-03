@@ -25,7 +25,7 @@ import { getToken } from '@/lib/auth';
 import api from '@/lib/api';
 
 import { useAgents, type AgentListItem } from '@/modules/agents/hooks/useAgents';
-import { useLLMConnections } from '@/modules/agents/hooks/useLLMConnections';
+import { fetchAIGatewayModels } from '@/modules/ai_gateway/api';
 import {
   useChatSessions,
   useChatMessages,
@@ -64,7 +64,7 @@ export default function AgentSidePanel() {
 
   // Queries
   const { data: agents = [] } = useAgents();
-  const { data: llmConnections = [] } = useLLMConnections();
+  const [gatewayModels, setGatewayModels] = useState<{ id: string; label: string }[]>([]);
   const activeAgents = useMemo(() => agents.filter((a) => a.is_active), [agents]);
 
   // Ensure an agent is selected if none chosen
@@ -135,7 +135,28 @@ export default function AgentSidePanel() {
 
   // Form / Composer state
   const [input, setInput] = useState('');
-  const [selectedLlmConnectionId, setSelectedLlmConnectionId] = useState<number | null>(null);
+  const [selectedModel, setSelectedModel] = useState('');
+  useEffect(() => {
+    let cancelled = false;
+    fetchAIGatewayModels()
+      .then((models) => {
+        if (cancelled) return;
+        const options = (models || []).map((model) => ({ id: model.id, label: model.id, isDefault: Boolean(model.is_default) }));
+        setGatewayModels(options);
+        setSelectedModel((current) => {
+          if (current && options.some((item) => item.id === current)) return current;
+          const preferred = currentAgent?.model ? options.find((item) => item.id === currentAgent.model) : undefined;
+          const fallback = options.find((item) => item.isDefault) || options[0];
+          return preferred?.id || fallback?.id || '';
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setGatewayModels([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentAgent?.model]);
   const [optimisticUserMsg, setOptimisticUserMsg] = useState<{ sessionId: number; content: string } | null>(null);
 
   // File upload state
@@ -301,7 +322,7 @@ export default function AgentSidePanel() {
         body: JSON.stringify({
           content: textToSend,
           sandbox: false,
-          llm_connection_id: selectedLlmConnectionId ?? undefined,
+          gateway_model: selectedModel || undefined,
           context: pageContext,
           document_ids: uploadedDocIds.length > 0 ? uploadedDocIds : undefined,
         }),
@@ -1161,9 +1182,9 @@ export default function AgentSidePanel() {
           agentId={effectiveAgentId}
           sessionId={activeSessionId}
           messagesCount={messages.length}
-          selectedLlmConnectionId={selectedLlmConnectionId}
-          onSelectLlmConnectionId={setSelectedLlmConnectionId}
-          llmConnections={llmConnections}
+          selectedModel={selectedModel}
+          onSelectModel={setSelectedModel}
+          models={gatewayModels}
         />
       </div>
     </div>

@@ -237,62 +237,21 @@ def _tag_event(
 def _resolve_llm_connection(
     db: Session,
     agent: Agent,
-    override_llm_connection_id: int | None = None,
     gateway_model: str | None = None,
     workspace_id: str | None = None,
 ) -> LLMConnection | None:
-    """Resolve the chat-time LLM connection."""
-    if gateway_model:
-        from app.agents.services.gateway_llm import connection_from_gateway_model
+    """Resolve the chat model from the AI Gateway.
 
-        gateway_conn = connection_from_gateway_model(gateway_model, workspace_id)
-        if gateway_conn:
-            return gateway_conn
-    from app.database import AccountSessionLocal
-    sys_db = AccountSessionLocal()
-    try:
-        if isinstance(override_llm_connection_id, (int, str)):
-            conn = (
-                sys_db.query(LLMConnection)
-                .filter(LLMConnection.id == override_llm_connection_id)
-                .first()
-            )
-            if conn:
-                sys_db.expunge(conn)
-                return conn
+    The dropdown sends a gateway model name. When it does not, the agent's
+    saved model is used, then the workspace default gateway model.
+    """
+    from app.agents.services.gateway_llm import connection_from_gateway_model
 
-        agent_conn_id = getattr(agent, "llm_connection_id", None)
-        if isinstance(agent_conn_id, (int, str)):
-            conn = (
-                sys_db.query(LLMConnection)
-                .filter(LLMConnection.id == agent_conn_id)
-                .first()
-            )
-            if conn:
-                sys_db.expunge(conn)
-                return conn
-
-        fallback = (
-            sys_db.query(LLMConnection)
-            .filter(LLMConnection.is_fallback.is_(True))
-            .order_by(LLMConnection.id.asc())
-            .first()
-        )
-        if fallback:
-            sys_db.expunge(fallback)
-            return fallback
-
-        conn = sys_db.query(LLMConnection).order_by(LLMConnection.id.asc()).first()
-        if conn:
-            sys_db.expunge(conn)
-            return conn
-
-        # Fallback to direct agent.llm_connection attribute if present
-        direct_conn = getattr(agent, "llm_connection", None)
-        if direct_conn:
-            return direct_conn
-    finally:
-        sys_db.close()
+    chosen = (gateway_model or "").strip()
+    if not chosen:
+        saved = getattr(agent, "model", None)
+        chosen = saved.strip() if isinstance(saved, str) else ""
+    return connection_from_gateway_model(chosen or "default", workspace_id)
 
 
 def _resolve_runtime_context(context: dict | None) -> dict:
@@ -307,7 +266,6 @@ async def orchestrate_stream(
     user_content: str,
     db: Session,
     sandbox: bool = False,
-    llm_connection_id: int | None = None,
     context: dict | None = None,
     user_id: str = "default_user",
     workspace_id: str = "default",
@@ -410,7 +368,6 @@ async def orchestrate_stream(
         llm_connection = _resolve_llm_connection(
             db,
             agent,
-            llm_connection_id,
             gateway_model=gateway_model,
             workspace_id=workspace_id,
         )
@@ -422,7 +379,7 @@ async def orchestrate_stream(
         return
 
     if not llm_connection:
-        err_msg = "No LLM connection configured. Please assign a model connection in Agent Settings."
+        err_msg = "No AI Gateway model is configured. Add a model in the AI Gateway, then choose it for this chat."
         err_id = _record_error(err_msg)
         yield {"type": "error", "message": err_msg}
         yield {"type": "done", "usage": {}, "session_id": session_id, "message_id": err_id}
@@ -1049,10 +1006,11 @@ async def orchestrate_subagent_stream(
         yield {"type": "error", "message": f"Subagent {subagent_id} not found"}
         return
 
-    if not subagent.llm_connection:
+    subagent_model = getattr(subagent, "model", None)
+    if not (isinstance(subagent_model, str) and subagent_model.strip()):
         yield {
             "type": "error",
-            "message": f"Subagent '{subagent.name}' has no LLM connection configured",
+            "message": f"Subagent '{subagent.name}' has no AI Gateway model configured",
         }
         return
 
@@ -1064,7 +1022,12 @@ async def orchestrate_subagent_stream(
 
     # ── Build system prompt ───────────────────────────────────────────────────
     system_prompt = build_system_prompt(db, subagent)
-    subagent_llm_conn = _resolve_llm_connection(db, subagent)
+    subagent_llm_conn = _resolve_llm_connection(
+        db,
+        subagent,
+        gateway_model=subagent.model if isinstance(getattr(subagent, "model", None), str) else None,
+        workspace_id=workspace_id,
+    )
 
     # ── Subagent only sees the initial_prompt as its user turn ───────────────
     # (History was injected into the prompt by InvokeAgentTool.)

@@ -392,6 +392,10 @@ class DockerDevDriver(BaseDevDriver):
         return candidates[0]
 
     def start_dev(self, app, repo_dir: str, omnigent_internal_url: str, workspace_folder: str = "", workspace_branch: str = "", host_type: str = "compassx", **kwargs) -> Dict[str, Any]:
+        return {
+            "success": False,
+            "error": "App development sandboxes are no longer available. Deploy the application to host it.",
+        }
         import uuid
         dev_container_name = f"compassx-sandbox-dev-app-{app.id}"
         # Stop existing dev container for this app first so its port is released

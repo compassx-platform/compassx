@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import enum
+from dataclasses import dataclass
 from datetime import datetime, timezone
 
 import uuid
@@ -84,28 +85,27 @@ class MessageType(str, enum.Enum):
     system = "system"
 
 
-class LLMConnection(AccountBase):
-    __tablename__ = "llm_connections"
+@dataclass
+class LLMConnection:
+    """In-memory chat model resolved from an AI Gateway endpoint."""
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    workspace_id = Column(UUID(as_uuid=False), ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=True)
-    name = Column(Text, nullable=False)
-    provider = Column(Enum(LLMProvider), nullable=False)
-    model_name = Column(Text, nullable=False)
-    api_key_enc = Column(Text, nullable=True)
-    base_url = Column(Text, nullable=True)
-    timeout_s = Column(Integer, nullable=False, default=120)
-    max_tokens = Column(Integer, nullable=False, default=4096)
-    config = Column(JSONB, default=dict)
-    is_fallback = Column(Boolean, default=False)
-    use_for_embedding = Column(Boolean, default=False, nullable=False, server_default="false")
-    input_cost_per_1k_tokens = Column(Numeric(10, 4), nullable=True)
-    output_cost_per_1k_tokens = Column(Numeric(10, 4), nullable=True)
-    cost_currency = Column(String(3), server_default="USD", nullable=True)
-    cost_configured_at = Column(DateTime(timezone=True), nullable=True)
-    cost_configured_by = Column(String(255), nullable=True)
-    created_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
-    updated_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow)
+    name: str
+    provider: LLMProvider
+    model_name: str
+    api_key_enc: str | None = None
+    base_url: str | None = None
+    timeout_s: int = 120
+    max_tokens: int | None = None
+    config: dict | None = None
+    is_fallback: bool = False
+    input_cost_per_1k_tokens: float | None = None
+    output_cost_per_1k_tokens: float | None = None
+    cost_currency: str | None = "USD"
+    id: int | None = None
+
+    def __post_init__(self) -> None:
+        if self.config is None:
+            self.config = {}
 
 
 class DBConnection(AccountBase):
@@ -133,7 +133,6 @@ class Agent(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     workspace_id = Column(UUID(as_uuid=False), nullable=True)
-    llm_connection_id = Column(Integer, nullable=True)
     name = Column(Text, nullable=False)
     description = Column(Text, nullable=True)
     avatar = Column(Text, nullable=True)

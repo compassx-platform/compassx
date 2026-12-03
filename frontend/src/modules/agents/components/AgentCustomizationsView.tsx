@@ -29,7 +29,7 @@ import {
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useAgent, useCreateAgent, useUpdateAgent, type Agent } from "@/modules/agents/hooks/useAgents";
-import { useLLMConnections } from "@/modules/agents/hooks/useLLMConnections";
+import { fetchAIGatewayModels } from "@/modules/ai_gateway/api";
 import {
   useAgentContext,
   useCreateAgentContext,
@@ -82,7 +82,20 @@ export const AgentCustomizationsView: React.FC<AgentCustomizationsViewProps> = (
   const { data: agent, isLoading: isLoadingAgent } = useAgent(resolvedAgentId);
   const createMutation = useCreateAgent();
   const updateMutation = useUpdateAgent();
-  const { data: llmConnections = [] } = useLLMConnections();
+  const [gatewayModels, setGatewayModels] = useState<{ id: string; label: string }[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    fetchAIGatewayModels()
+      .then((models) => {
+        if (!cancelled) setGatewayModels((models || []).map((model) => ({ id: model.id, label: model.id })));
+      })
+      .catch(() => {
+        if (!cancelled) setGatewayModels([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const { data: allSkills = [] } = useSkills();
   const { data: remoteContextEntries = [] } = useAgentContext(resolvedAgentId);
   const createContextMutation = useCreateAgentContext();
@@ -106,7 +119,7 @@ export const AgentCustomizationsView: React.FC<AgentCustomizationsViewProps> = (
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [prompt, setPrompt] = useState("");
-  const [llmConnectionId, setLlmConnectionId] = useState<number | null>(null);
+  const [gatewayModel, setGatewayModel] = useState("");
   const [visibility, setVisibility] = useState<"shared" | "private">("shared");
   const [isOrchestrator, setIsOrchestrator] = useState(false);
   const [manifest, setManifest] = useState<AgentManifestData>({
@@ -140,7 +153,7 @@ export const AgentCustomizationsView: React.FC<AgentCustomizationsViewProps> = (
       setName(agent.name ?? "");
       setDescription(agent.description ?? "");
       setPrompt(agent.prompt ?? "");
-      setLlmConnectionId(agent.llm_connection_id ?? null);
+      setGatewayModel(agent.model || "");
       setVisibility(agent.visibility ?? "shared");
       setIsOrchestrator(agent.is_orchestrator ?? false);
       setManifest((agent.manifest as AgentManifestData) ?? {
@@ -184,7 +197,7 @@ export const AgentCustomizationsView: React.FC<AgentCustomizationsViewProps> = (
       name: name.trim(),
       description: description.trim() || undefined,
       prompt: prompt.trim() || undefined,
-      llm_connection_id: llmConnectionId ?? undefined,
+      model: gatewayModel || undefined,
       visibility,
       is_orchestrator: isOrchestrator,
       manifest: {
@@ -497,18 +510,18 @@ export const AgentCustomizationsView: React.FC<AgentCustomizationsViewProps> = (
 
                 <div className="form-group">
                   <label className="form-label" style={{ fontWeight: 600, fontSize: "0.82rem" }}>
-                    LLM Model Connection
+                    AI Gateway model
                   </label>
                   <select
                     className="form-select"
-                    value={llmConnectionId ?? ""}
-                    onChange={(e) => setLlmConnectionId(e.target.value ? Number(e.target.value) : null)}
+                    value={gatewayModel}
+                    onChange={(e) => setGatewayModel(e.target.value)}
                     style={{ fontSize: "0.85rem" }}
                   >
-                    <option value="">Default System Model</option>
-                    {llmConnections.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name} ({c.provider} · {c.model_name})
+                    <option value="">Workspace default</option>
+                    {gatewayModels.map((model) => (
+                      <option key={model.id} value={model.id}>
+                        {model.label}
                       </option>
                     ))}
                   </select>

@@ -6,7 +6,7 @@ from decimal import Decimal
 import pytest
 from sqlalchemy.orm import Session
 
-from app.models.agents import Agent, LLMConnection, Budget, BudgetStatus
+from app.models.agents import Agent, Budget, BudgetStatus
 from app.agents.services.budget_service import (
     get_period_boundaries,
     get_or_create_status,
@@ -159,18 +159,10 @@ def test_increment_spent_logic(db_session: Session):
         status="active"
     )
     db_session.add(agent)
-    
-    connection = LLMConnection(
-        name="Test Cost Connection",
-        provider="openai",
-        model_name="gpt-4",
-        input_cost_per_1k_tokens=Decimal("0.0100"),  # $10 per million -> $0.01 per 1k
-        output_cost_per_1k_tokens=Decimal("0.0300"), # $30 per million -> $0.03 per 1k
-        cost_currency="USD",
-        is_fallback=False
-    )
-    db_session.add(connection)
-    db_session.commit()
+    db_session.flush()
+
+    input_rate = Decimal("0.0100")
+    output_rate = Decimal("0.0300")
 
     budget = Budget(
         scope_type="agent",
@@ -189,9 +181,10 @@ def test_increment_spent_logic(db_session: Session):
         db=db_session,
         scope_type="agent",
         scope_id=str(agent.id),
-        connection_id=connection.id,
         input_tokens=10000,
-        output_tokens=20000
+        output_tokens=20000,
+        input_cost_per_1k_tokens=float(input_rate),
+        output_cost_per_1k_tokens=float(output_rate),
     )
 
     now = datetime.now(timezone.utc)
@@ -204,9 +197,10 @@ def test_increment_spent_logic(db_session: Session):
         db=db_session,
         scope_type="agent",
         scope_id=str(agent.id),
-        connection_id=connection.id,
         input_tokens=2000,
-        output_tokens=4000
+        output_tokens=4000,
+        input_cost_per_1k_tokens=float(input_rate),
+        output_cost_per_1k_tokens=float(output_rate),
     )
 
     db_session.refresh(status)
@@ -219,9 +213,10 @@ def test_increment_spent_logic(db_session: Session):
         db=db_session,
         scope_type="agent",
         scope_id=str(agent.id),
-        connection_id=connection.id,
         input_tokens=10000,
-        output_tokens=10000
+        output_tokens=10000,
+        input_cost_per_1k_tokens=float(input_rate),
+        output_cost_per_1k_tokens=float(output_rate),
     )
 
     db_session.refresh(status)

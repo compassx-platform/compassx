@@ -27,7 +27,6 @@ def clone_agent(
 
     clone = Agent(
         workspace_id=workspace_id,
-        llm_connection_id=source.llm_connection_id,
         name=f"{source.name} (copy)",
         description=source.description,
         avatar=source.avatar,

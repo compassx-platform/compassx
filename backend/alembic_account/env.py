@@ -3,7 +3,7 @@
 Tables in this DB (AccountBase):
   - accounts, principals, workspaces, workspace_memberships
   - workspace_catalogs, workspace_catalog_schemas, workspace_catalog_objects, workspace_catalog_permissions
-  - llm_connections, db_connections, git_connections
+  - db_connections, git_connections
   - catalog_v2_catalogs, catalog_v2_schemas, catalog_v2_tables, catalog_v2_columns
   - catalog_v2_volumes, catalog_v2_volume_files, catalog_v2_lineage, catalog_notebooks
   - catalog_v2_storage_backends
