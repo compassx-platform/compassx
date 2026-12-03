@@ -277,22 +277,13 @@ jobs:
           with open(values_file, "r") as f:
               c = f.read()
 
-          c = re.sub(
-              rf"(repository:\s*ghcr\.io/{re.escape(owner)}/backend\s*\n\s*pullPolicy:[^\n]+\n\s*tag:\s*)\"[^\"]+\"",
-              rf"\g<1>\"{tag}\"",
-              c
-          )
-          c = re.sub(
-              rf"(repository:\s*ghcr\.io/{re.escape(owner)}/frontend\s*\n\s*pullPolicy:[^\n]+\n\s*tag:\s*)\"[^\"]+\"",
-              rf"\g<1>\"{tag}\"",
-              c
-          )
+          services = ["backend", "frontend"]
           if build_eg == "true":
-              c = re.sub(
-                  rf"(repository:\s*ghcr\.io/{re.escape(owner)}/enterprise-gateway\s*\n\s*pullPolicy:[^\n]+\n\s*tag:\s*)\"[^\"]+\"",
-                  rf"\g<1>\"{tag}\"",
-                  c
-              )
+              services.append("enterprise-gateway")
+
+          for svc in services:
+              pattern = rf"(repository:\s*ghcr\.io/{re.escape(owner)}/{svc}\s*\n\s*pullPolicy:[^\n]+\n\s*tag:\s*)(?:\\?\x22[^\x22]+\\?\x22)"
+              c = re.sub(pattern, f"\\g<1>\"{tag}\"", c)
 
           with open(values_file, "w") as f:
               f.write(c)
