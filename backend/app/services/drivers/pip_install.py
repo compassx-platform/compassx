@@ -9,14 +9,16 @@ PREFER_IPV4 = (
 )
 
 # Official PyPI is not reachable from every cluster. The mirror hosts the same files.
+# Try the mirror first. A TLS failure to pypi.org otherwise burns every retry
+# before the app process is allowed to start.
 MIRROR = "https://mirrors.aliyun.com/pypi/simple/"
-PRIMARY = "pip install --no-cache-dir --timeout 20 --retries 1"
-FALLBACK = f"pip install --no-cache-dir --timeout 60 --retries 3 --index-url {MIRROR}"
+MIRROR_INSTALL = f"pip install --no-cache-dir --timeout 60 --retries 3 --index-url {MIRROR}"
+PYPI_INSTALL = "pip install --no-cache-dir --timeout 20 --retries 1"
 
 
 def pip_install(args: str, tolerate_failure: bool = False) -> str:
-    """Prefer IPv4, try PyPI, then the mirror when PyPI does not answer."""
-    command = f"({PREFER_IPV4} && {PRIMARY} {args} || {FALLBACK} {args})"
+    """Prefer IPv4, install from the mirror, and use PyPI only if the mirror does not answer."""
+    command = f"({PREFER_IPV4} && {MIRROR_INSTALL} {args} || {PYPI_INSTALL} {args})"
     if tolerate_failure:
         return f"({command} || true)"
     return command
