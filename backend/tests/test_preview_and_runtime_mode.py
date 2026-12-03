@@ -47,3 +47,41 @@ def test_preview_for_app_reads_sandbox_endpoints(monkeypatch):
     monkeypatch.setattr(settings, "APP_RUNNER_MODE", "docker")
     url = IngressService().preview_url_for_app(app)
     assert url == "http://localhost:44000/"
+
+
+def test_ensure_app_ingress_isolates_dev_and_prod_hosts(monkeypatch):
+    from unittest.mock import MagicMock
+
+    svc = IngressService()
+    svc.set_mode_override("kubernetes")
+    monkeypatch.setattr(settings, "APP_BASE_DOMAIN", "135.13.180.167.nip.io")
+    monkeypatch.setattr(settings, "APP_DOMAIN_TEMPLATE", "{slug}.{base_domain}")
+    monkeypatch.setattr(settings, "K8S_INGRESS_TLS_SECRET", "")
+    monkeypatch.setattr(settings, "K8S_ENABLE_AUTO_TLS", True)
+
+    captured = []
+    mock_net = MagicMock()
+    mock_net.replace_namespaced_ingress.side_effect = lambda name, namespace, body: captured.append((name, body))
+
+    mock_k8s = MagicMock()
+    mock_k8s.networking.return_value = mock_net
+    monkeypatch.setattr("app.compute.services.k8s_client.get_k8s_client", lambda: mock_k8s)
+
+    app = SimpleNamespace(id="app_aff69f10b78b40c2", slug="eam-test")
+
+    assert svc.ensure_app_ingress(app, service_port=8080, is_dev=True) is True
+    assert svc.ensure_app_ingress(app, service_port=80, is_dev=False) is True
+
+    assert len(captured) == 2
+    dev_name, dev_body = captured[0]
+    prod_name, prod_body = captured[1]
+
+    assert dev_name == "compassx-app-dev-app-aff69f10b78b40c2-ingress"
+    dev_hosts = [r.host for r in dev_body.spec.rules if r.host]
+    assert dev_hosts == ["eam-test-dev.135.13.180.167.nip.io"]
+    assert dev_body.spec.tls[0].hosts == ["eam-test-dev.135.13.180.167.nip.io"]
+
+    assert prod_name == "compassx-app-app-aff69f10b78b40c2-ingress"
+    prod_hosts = [r.host for r in prod_body.spec.rules if r.host]
+    assert prod_hosts == ["eam-test.135.13.180.167.nip.io"]
+    assert prod_body.spec.tls[0].hosts == ["eam-test.135.13.180.167.nip.io"]

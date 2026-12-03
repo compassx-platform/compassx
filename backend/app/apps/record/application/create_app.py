@@ -77,7 +77,8 @@ def create_app(
     # Automatically provision Ingress with Let's Encrypt TLS so certificates are generated immediately
     try:
         from app.services.ingress_service import ingress_service
-        ingress_service.ensure_app_ingress(app)
+        ingress_service.ensure_app_ingress(app, service_port=80, is_dev=False)
+        ingress_service.ensure_app_ingress(app, service_port=8080, is_dev=True)
     except Exception as ing_err:
         logger.warning("Non-fatal app ingress initialization error for %s: %s", app.slug, ing_err)
 

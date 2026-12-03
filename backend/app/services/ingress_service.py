@@ -241,9 +241,10 @@ class IngressService:
         is_dev: bool = True,
     ) -> bool:
         """Ensure Kubernetes Ingress resource with Let's Encrypt TLS exists for an app.
-        
-        Configures both main app ({slug}.{base_domain}) and dev app ({slug}-dev.{base_domain})
-        with automatic TLS certificates managed by cert-manager.
+
+        Dev ingresses strictly own ``{slug}-dev.{base_domain}`` and prod ingresses
+        strictly own ``{slug}.{base_domain}`` so a stopped dev sandbox never shadows
+        the production domain in ingress-nginx.
         """
         if not self.is_kubernetes():
             return False
@@ -264,38 +265,21 @@ class IngressService:
             if not slug:
                 slug = clean_id
 
-            app_domain = self.get_app_domain(app)
-            dev_domain = self.get_app_dev_domain(app)
-
-            # Determine target service name
+            domain = self.get_app_dev_domain(app) if is_dev else self.get_app_domain(app)
+            path_slug = f"{slug}-dev" if is_dev else slug
             target_svc = service_name or (f"compassx-sb-dev-app-{clean_id}" if is_dev else f"compassx-app-{clean_id}")
             ingress_name = f"compassx-app-dev-{clean_id}-ingress" if is_dev else f"compassx-app-{clean_id}-ingress"
 
-            tls_secret_main = f"{slug}-tls"
-            tls_secret_dev = f"{slug}-dev-tls"
-
-            tls_list = [
-                client.V1IngressTLS(hosts=[app_domain], secret_name=tls_secret_main),
-                client.V1IngressTLS(hosts=[dev_domain], secret_name=tls_secret_dev),
-            ]
+            tls_secret = settings.K8S_INGRESS_TLS_SECRET or (f"{path_slug}-tls" if settings.K8S_ENABLE_AUTO_TLS else "")
+            tls_list = [client.V1IngressTLS(hosts=[domain], secret_name=tls_secret)] if tls_secret else None
 
             rules = [
                 client.V1IngressRule(
-                    host=app_domain,
+                    host=domain,
                     http=client.V1HTTPIngressRuleValue(
                         paths=[
                             client.V1HTTPIngressPath(
                                 path="/()(.*)",
-                                path_type="ImplementationSpecific",
-                                backend=client.V1IngressBackend(
-                                    service=client.V1IngressServiceBackend(
-                                        name=target_svc,
-                                        port=client.V1ServiceBackendPort(number=service_port),
-                                    )
-                                ),
-                            ),
-                            client.V1HTTPIngressPath(
-                                path=f"/apps/{slug}(/|$)(.*)",
                                 path_type="ImplementationSpecific",
                                 backend=client.V1IngressBackend(
                                     service=client.V1IngressServiceBackend(
@@ -308,21 +292,10 @@ class IngressService:
                     ),
                 ),
                 client.V1IngressRule(
-                    host=dev_domain,
                     http=client.V1HTTPIngressRuleValue(
                         paths=[
                             client.V1HTTPIngressPath(
-                                path="/()(.*)",
-                                path_type="ImplementationSpecific",
-                                backend=client.V1IngressBackend(
-                                    service=client.V1IngressServiceBackend(
-                                        name=target_svc,
-                                        port=client.V1ServiceBackendPort(number=service_port),
-                                    )
-                                ),
-                            ),
-                            client.V1HTTPIngressPath(
-                                path=f"/apps/{slug}-dev(/|$)(.*)",
+                                path=f"/apps/{path_slug}(/|$)(.*)",
                                 path_type="ImplementationSpecific",
                                 backend=client.V1IngressBackend(
                                     service=client.V1IngressServiceBackend(
@@ -357,6 +330,7 @@ class IngressService:
                         "app.kubernetes.io/instance": slug,
                         "compassx/app-id": clean_id,
                         "compassx/managed": "true",
+                        "compassx/role": "dev" if is_dev else "prod",
                     },
                     annotations=annotations,
                 ),
@@ -369,11 +343,11 @@ class IngressService:
 
             try:
                 k8s.networking().replace_namespaced_ingress(name=ingress_name, namespace=ns, body=ingress_body)
-                logger.info("Updated Ingress %s with TLS for app %s (%s)", ingress_name, slug, app_domain)
+                logger.info("Updated Ingress %s with TLS for app %s (%s)", ingress_name, slug, domain)
             except ApiException as exc:
                 if exc.status == 404:
                     k8s.networking().create_namespaced_ingress(namespace=ns, body=ingress_body)
-                    logger.info("Created Ingress %s with TLS for app %s (%s)", ingress_name, slug, app_domain)
+                    logger.info("Created Ingress %s with TLS for app %s (%s)", ingress_name, slug, domain)
                 else:
                     raise
             return True
