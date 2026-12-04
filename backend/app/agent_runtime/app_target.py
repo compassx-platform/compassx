@@ -135,12 +135,13 @@ def preview_hmr_hint(preview: str) -> str:
             f" and VITE_HMR_PROTOCOL={protocol}, and allow the preview host"
             " so a saved file updates that preview immediately."
         )
-    if port not in (80, 8080):
-        return (
-            f" If it uses Vite, start it with VITE_HMR_CLIENT_PORT={port}"
-            " so a saved file updates that preview immediately."
-        )
-    return ""
+    # Port 80 is omitted from the page URL, so the dev server must be told explicitly.
+    if port == 8080:
+        return ""
+    return (
+        f" If it uses Vite, start it with VITE_HMR_CLIENT_PORT={port}"
+        " so a saved file updates that preview immediately."
+    )
 
 
 def prepare_build_workspace(service, sandbox_id: str, app) -> str:
@@ -265,7 +266,8 @@ def first_prompt_context(session) -> str:
         return (
             f"This session builds {name}. The repository is already in /workspace"
             f" on ref {view.get('git_ref') or 'main'}. Install what it needs and run it"
-            f" so it listens on port 8080. The preview at {preview} is the live app."
+            f" so it listens on 0.0.0.0 port 8080. The preview at {preview} reaches the sandbox"
+            " through the cluster, so a server bound only to localhost stays invisible."
             f"{published}"
             " Commit and push when asked. Leave the deployed container alone."
         )

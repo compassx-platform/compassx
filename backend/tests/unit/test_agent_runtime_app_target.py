@@ -68,7 +68,7 @@ class PreviewUrlTests(unittest.TestCase):
             )
             self.assertEqual(
                 preview_url_for(instance),
-                "https://sb-24a043e1df.135.13.180.167.nip.io",
+                "http://sb-24a043e1df.135.13.180.167.nip.io",
             )
         finally:
             settings.APP_BASE_DOMAIN = previous
@@ -83,6 +83,10 @@ class PreviewUrlTests(unittest.TestCase):
         hint = preview_hmr_hint("http://localhost:52039")
         self.assertIn("VITE_HMR_CLIENT_PORT=52039", hint)
         self.assertNotIn("wss", hint)
+
+    def test_http_preview_tells_vite_port_80(self):
+        hint = preview_hmr_hint("http://sb-24a043e1df.135.13.180.167.nip.io")
+        self.assertIn("VITE_HMR_CLIENT_PORT=80", hint)
 
 
 class CloneScriptTests(unittest.TestCase):

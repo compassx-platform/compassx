@@ -89,9 +89,8 @@ def test_ensure_app_ingress_isolates_dev_and_prod_hosts(monkeypatch):
 
 def test_sandbox_preview_uses_its_own_host(monkeypatch):
     monkeypatch.setattr(settings, "APP_BASE_DOMAIN", "135.13.180.167.nip.io")
-    monkeypatch.setattr(settings, "K8S_USE_HTTPS", True)
     url = IngressService().sandbox_preview_url("sb-24a043e1df")
-    assert url == "https://sb-24a043e1df.135.13.180.167.nip.io"
+    assert url == "http://sb-24a043e1df.135.13.180.167.nip.io"
 
 
 def test_sandbox_ingress_keeps_the_app_at_the_root(monkeypatch):
@@ -122,4 +121,4 @@ def test_sandbox_ingress_keeps_the_app_at_the_root(monkeypatch):
     assert path.backend.service.name == "compassx-sb-sb-24a043e1df"
     assert path.backend.service.port.number == 8080
     assert "nginx.ingress.kubernetes.io/rewrite-target" not in body.metadata.annotations
-    assert body.spec.tls[0].hosts == ["sb-24a043e1df.135.13.180.167.nip.io"]
+    assert body.spec.tls is None

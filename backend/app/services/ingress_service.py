@@ -244,9 +244,13 @@ class IngressService:
         return f"{label}.{base}"
 
     def sandbox_preview_url(self, sandbox_id: str) -> str:
-        """Browser URL for a sandbox preview. The host is the sandbox, and the app stays at /."""
-        scheme = "https" if getattr(settings, "K8S_USE_HTTPS", True) else "http"
-        return f"{scheme}://{self.sandbox_preview_host(sandbox_id)}"
+        """Browser URL for a sandbox preview.
+
+        The host is created with the sandbox. The platform certificate only
+        covers the main site, so the preview is served over HTTP. The ingress
+        does not redirect that host to HTTPS.
+        """
+        return f"http://{self.sandbox_preview_host(sandbox_id)}"
 
     def sandbox_service_name(self, sandbox_id: str) -> str:
         from app.sandbox.drivers.k8s_driver import _sanitize_k8s_name
@@ -278,8 +282,6 @@ class IngressService:
             ns = namespace or settings.K8S_NAMESPACE or "compassx"
             target_svc = service_name or self.sandbox_service_name(sandbox_id)
             ingress_name = f"cx-pv-{label}"[:63]
-            tls_secret = settings.K8S_INGRESS_TLS_SECRET or (f"{label}-tls" if settings.K8S_ENABLE_AUTO_TLS else "")
-            tls_list = [client.V1IngressTLS(hosts=[host], secret_name=tls_secret)] if tls_secret else None
 
             annotations = {
                 "nginx.ingress.kubernetes.io/ssl-redirect": "false",
@@ -288,8 +290,6 @@ class IngressService:
                 "nginx.ingress.kubernetes.io/proxy-read-timeout": "3600",
                 "nginx.ingress.kubernetes.io/proxy-send-timeout": "3600",
             }
-            if getattr(settings, "K8S_INGRESS_CLUSTER_ISSUER", None) and settings.K8S_ENABLE_AUTO_TLS and not settings.K8S_INGRESS_TLS_SECRET:
-                annotations["cert-manager.io/cluster-issuer"] = settings.K8S_INGRESS_CLUSTER_ISSUER
 
             ingress_body = client.V1Ingress(
                 api_version="networking.k8s.io/v1",
@@ -306,7 +306,6 @@ class IngressService:
                 ),
                 spec=client.V1IngressSpec(
                     ingress_class_name=settings.K8S_INGRESS_CLASS,
-                    tls=tls_list,
                     rules=[
                         client.V1IngressRule(
                             host=host,
