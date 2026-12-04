@@ -5,6 +5,20 @@ All notable changes to the CompassX Platform will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.17.7] - 2026-12-04
+
+### ✨ Features & Enhancements
+
+#### Agent Runtime App Targeting & Preview Ingress
+- **App-Targeted Agent Sessions ([`app_target.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/app/agent_runtime/app_target.py), [`AgentRuntimeAppPanel.tsx`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/frontend/src/modules/agents/components/AgentRuntimeAppPanel.tsx), [`AgentRuntimePage.tsx`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/frontend/src/modules/agents/pages/AgentRuntimePage.tsx))**: Bind Agent Runtime sessions to configured CompassX applications (`app_id`, `intent`, `preview_url`), enabling build cloning in the sandbox and live container troubleshooting context.
+- **Database Migration ([`0014_agent_runtime_app_target.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/alembic_system/versions/0014_agent_runtime_app_target.py))**: Adds `app_id`, `intent`, and `preview_url` columns to `agent_runtime_sessions`.
+- **Sandbox Live Preview Ingress ([`ingress_service.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/app/services/ingress_service.py), [`k8s_driver.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/app/sandbox/drivers/k8s_driver.py))**: Automatically provisions and cleans up dedicated wildcard/nip.io preview Ingress hosts for active Agent Runtime sandboxes without path rewriting.
+
+#### Connections UI Alignment
+- **Standard Header & Provider Marks ([`ConnectionsPage.tsx`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/frontend/src/modules/agents/pages/ConnectionsPage.tsx), [`CreateConnectionPage.tsx`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/frontend/src/modules/agents/pages/CreateConnectionPage.tsx), [`CreateConnectionWizard.tsx`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/frontend/src/modules/agents/components/CreateConnectionWizard.tsx))**: Aligned the Connections pages with the shared page header, tabs, provider marks, and horizontally scrollable connector bar.
+
+---
+
 ## [0.17.6] - 2026-12-04
 
 ### ✨ Features & Enhancements
