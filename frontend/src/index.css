@@ -311,6 +311,11 @@ body {
   background: var(--color-primary-bg);
 }
 .btn-outline:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-outline.is-active {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+  background: var(--color-primary-bg);
+}
 
 /* Danger button */
 .btn-danger {
@@ -2269,6 +2274,60 @@ html {
   box-sizing: border-box;
   padding: 24px 32px 80px;
   background: var(--color-surface);
+}
+
+.connections-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.connections-toolbar-filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.connections-connectors {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+  margin-bottom: 14px;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.connections-connectors::-webkit-scrollbar {
+  height: 6px;
+}
+
+.connections-connectors::-webkit-scrollbar-thumb {
+  background: transparent;
+}
+
+.connections-connectors:hover {
+  scrollbar-color: var(--color-border) transparent;
+}
+
+.connections-connectors:hover::-webkit-scrollbar-thumb {
+  background: var(--color-border);
+}
+
+.connections-connectors::-webkit-scrollbar-thumb:hover {
+  background: var(--color-text-subtle);
+}
+
+.connections-connectors .btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .ai-gateway-page .section-help,

@@ -7,14 +7,11 @@ import {
   Loader2,
   ChevronRight,
   ChevronLeft,
-  Sparkles,
-  Database,
-  Globe,
-  Activity,
   Server,
   Key,
-  ShieldCheck,
   Zap,
+  Link2,
+  Webhook,
 } from "lucide-react";
 import {
   useConnectionProviders,
@@ -24,6 +21,7 @@ import {
   type ProviderMetadata,
 } from "@/modules/agents/hooks/useCatalogConnections";
 import { useToast } from "@/lib/toast";
+import { PROVIDER_MARKS } from "@/modules/agents/components/providerMarks";
 
 interface CreateConnectionWizardProps {
   isOpen: boolean;
@@ -33,166 +31,17 @@ interface CreateConnectionWizardProps {
   defaultSchema?: string;
 }
 
-// Authentic Brand SVG Logos
 export function ProviderLogo({ typeId, size = 24 }: { typeId: string; size?: number }) {
-  switch (typeId) {
-    case "postgres":
-      return (
-        <svg viewBox="0 0 128 128" width={size} height={size} style={{ flexShrink: 0 }}>
-          <path
-            fill="#336791"
-            d="M64 5.5C31.7 5.5 5.5 31.7 5.5 64s26.2 58.5 58.5 58.5 58.5-26.2 58.5-58.5S96.3 5.5 64 5.5z"
-          />
-          <path
-            fill="#FFFFFF"
-            d="M87.2 41.5c-1.8-3.9-5-6.8-9.1-8.3-5.2-1.9-11.4-1.2-16.8 1.1-6.1 2.6-11.5 7.4-15.1 13.3-2.7 4.5-4.4 9.7-5.1 14.9-.7 5.2-.2 10.5 1.5 15.4 1.4 4.1 3.9 7.8 7.3 10.4 4.1 3.1 9.4 4.5 14.5 4.1 5.8-.5 11.2-3.4 15.3-7.6 3.6-3.7 6.1-8.4 7.2-13.5.9-4.3.7-8.8-.6-13-1.1-4.4-3.5-8.4-6.8-11.6l7.7-5.2zm-22.1 41c-3.1.2-6.2-.9-8.4-3-2.3-2.1-3.6-5.1-3.7-8.2-.1-3.7 1.3-7.4 3.7-10.2 2.7-3.1 6.6-5.2 10.7-5.7 3.3-.4 6.7.4 9.3 2.4 2.4 1.8 4 4.6 4.4 7.6.4 3.5-.6 7.1-2.8 9.9-2.9 3.5-7.8 5.7-13.2 7.2z"
-          />
-          <path
-            fill="#336791"
-            d="M62.5 59.2c-2.4.3-4.6 1.6-6.1 3.5-1.5 1.9-2.2 4.4-2.1 6.8.1 2.1 1 4.1 2.5 5.5 1.5 1.4 3.6 2.1 5.6 2 3.6-1 6.8-2.5 8.7-4.8 1.4-1.8 2.1-4.1 1.8-6.4-.3-2-1.3-3.8-2.9-5-1.9-1.3-4.4-1.8-7.5-1.6z"
-          />
-        </svg>
-      );
-    case "mysql":
-      return (
-        <svg viewBox="0 0 128 128" width={size} height={size} style={{ flexShrink: 0 }}>
-          <rect width="128" height="128" rx="20" fill="#00618A" />
-          <path
-            fill="#E48E00"
-            d="M98.6 78.4c-4.2-12.8-15.5-22.4-28.8-24.8 1.4-4.8 4.7-8.8 9.2-11.2-8.3 1.1-15.4 6.2-19.1 13.6-7.8 1.5-14.8 5.8-19.8 12-4.9 6.2-7.2 14.1-6.5 22 8.7 1.6 17.8.2 25.7-4 7.9-4.2 14.2-10.9 17.8-19.1 7.2 2.6 13.3 7.8 17.2 14.5 1.6.9 3.3 1.4 5.1 1.4 3.1 0 6.1-1.6 7.8-4.1.8-.1 1.2-.2 1.4-.3z"
-          />
-          <path
-            fill="#FFFFFF"
-            d="M32 94c3.8-6.1 9.4-11 16.1-14 6.7-3 14.3-3.8 21.6-2.2-4.1 6.6-9.9 11.9-16.8 15.3-6.9 3.4-14.8 4.3-22.2 2.5.4-.5.9-1.1 1.3-1.6z"
-          />
-        </svg>
-      );
-    case "mssql":
-      return (
-        <svg viewBox="0 0 128 128" width={size} height={size} style={{ flexShrink: 0 }}>
-          <rect width="128" height="128" rx="20" fill="#CC292B" />
-          <path
-            fill="#FFFFFF"
-            d="M64 26C45.2 26 30 31.4 30 38v52c0 6.6 15.2 12 34 12s34-5.4 34-12V38c0-6.6-15.2-12-34-12zm0 8c14.6 0 26 3.6 26 6s-11.4 6-26 6-26-3.6-26-6 11.4-6 26-6zm0 22c14.6 0 26 3.6 26 6s-11.4 6-26 6-26-3.6-26-6 11.4-6 26-6zm0 22c14.6 0 26 3.6 26 6s-11.4 6-26 6-26-3.6-26-6 11.4-6 26-6z"
-          />
-        </svg>
-      );
-    case "snowflake":
-      return (
-        <svg viewBox="0 0 128 128" width={size} height={size} style={{ flexShrink: 0 }}>
-          <rect width="128" height="128" rx="20" fill="#29B5E8" />
-          <g fill="#FFFFFF">
-            <path d="M64 16v96M16 64h96M30 30l68 68M30 98l68-68" stroke="#FFFFFF" strokeWidth="8" strokeLinecap="round" />
-            <circle cx="64" cy="64" r="10" />
-            <circle cx="64" cy="22" r="5" />
-            <circle cx="64" cy="106" r="5" />
-            <circle cx="22" cy="64" r="5" />
-            <circle cx="106" cy="64" r="5" />
-            <circle cx="34" cy="34" r="5" />
-            <circle cx="94" cy="94" r="5" />
-            <circle cx="34" cy="94" r="5" />
-            <circle cx="94" cy="34" r="5" />
-          </g>
-        </svg>
-      );
-    case "sqlite":
-      return (
-        <svg viewBox="0 0 128 128" width={size} height={size} style={{ flexShrink: 0 }}>
-          <rect width="128" height="128" rx="20" fill="#003B57" />
-          <path
-            fill="#00ADEF"
-            d="M96 32c-16 0-32 12-42 26-10 14-18 32-26 50 14-8 28-18 38-30s18-26 30-46z"
-          />
-          <path
-            fill="#FFFFFF"
-            d="M48 64c-8 12-14 26-20 40 10-6 20-14 28-24 6-8 12-18 16-28-8 3-16 7-24 12z"
-          />
-        </svg>
-      );
-    case "oracle":
-      return (
-        <svg viewBox="0 0 128 128" width={size} height={size} style={{ flexShrink: 0 }}>
-          <rect width="128" height="128" rx="20" fill="#F80000" />
-          <path
-            fill="#FFFFFF"
-            d="M48 40h32c13.3 0 24 10.7 24 24s-10.7 24-24 24H48c-13.3 0-24-10.7-24-24s10.7-24 24-24zm0 12c-6.6 0-12 5.4-12 12s5.4 12 12 12h32c6.6 0 12-5.4 12-12s-5.4-12-12-12H48z"
-          />
-        </svg>
-      );
-    case "bigquery":
-      return (
-        <svg viewBox="0 0 128 128" width={size} height={size} style={{ flexShrink: 0 }}>
-          <rect width="128" height="128" rx="20" fill="#4285F4" />
-          <g fill="#FFFFFF">
-            <circle cx="58" cy="58" r="30" fill="none" stroke="#FFFFFF" strokeWidth="10" />
-            <path d="M80 80l24 24" stroke="#FFFFFF" strokeWidth="12" strokeLinecap="round" />
-            <rect x="44" y="44" width="8" height="20" rx="2" />
-            <rect x="54" y="38" width="8" height="26" rx="2" />
-            <rect x="64" y="50" width="8" height="14" rx="2" />
-          </g>
-        </svg>
-      );
-    case "databricks":
-      return (
-        <svg viewBox="0 0 128 128" width={size} height={size} style={{ flexShrink: 0 }}>
-          <rect width="128" height="128" rx="20" fill="#FF3621" />
-          <path
-            fill="#FFFFFF"
-            d="M64 24l36 20-36 20-36-20 36-20zm0 28l36 20-36 20-36-20 36-20zm0 28l36 20-36 20-36-20 36-20z"
-          />
-        </svg>
-      );
-    case "rest_api":
-      return (
-        <svg viewBox="0 0 128 128" width={size} height={size} style={{ flexShrink: 0 }}>
-          <rect width="128" height="128" rx="20" fill="#10B981" />
-          <path
-            fill="none"
-            stroke="#FFFFFF"
-            strokeWidth="8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            d="M52 44H40a20 20 0 000 40h12m24 0h12a20 20 0 000-40H76m-32 20h40"
-          />
-        </svg>
-      );
-    case "loki":
-      return (
-        <svg viewBox="0 0 128 128" width={size} height={size} style={{ flexShrink: 0 }}>
-          <rect width="128" height="128" rx="20" fill="#F46800" />
-          <path
-            fill="#FFFFFF"
-            d="M36 32h56v14H36zm0 25h56v14H36zm0 25h40v14H36z"
-            rx="4"
-          />
-          <circle cx="88" cy="89" r="7" fill="#FFFFFF" />
-        </svg>
-      );
-    case "prometheus":
-      return (
-        <svg viewBox="0 0 128 128" width={size} height={size} style={{ flexShrink: 0 }}>
-          <rect width="128" height="128" rx="20" fill="#E6522C" />
-          <path
-            fill="#FFFFFF"
-            d="M64 24c-12 18-20 28-20 44 0 11 9 20 20 20s20-9 20-20c0-16-8-26-20-44zm0 50c-3.3 0-6-2.7-6-6 0-5.3 4-10.3 6-15 2 4.7 6 9.7 6 15 0 3.3-2.7 6-6 6zm-28 22h56v8H36z"
-          />
-        </svg>
-      );
-    default:
-      return (
-        <svg viewBox="0 0 128 128" width={size} height={size} style={{ flexShrink: 0 }}>
-          <rect width="128" height="128" rx="20" fill="#64748B" />
-          <path
-            fill="none"
-            stroke="#FFFFFF"
-            strokeWidth="8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            d="M32 44h64v20H32zm0 28h64v20H32zm16-38v-8m32 8v-8"
-          />
-        </svg>
-      );
+  const mark = PROVIDER_MARKS[typeId];
+  if (mark) {
+    return (
+      <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" style={{ flexShrink: 0, display: "block" }}>
+        <path fill={mark.color} d={mark.d} />
+      </svg>
+    );
   }
+  const Icon = typeId === "rest_api" ? Link2 : Webhook;
+  return <Icon size={size} strokeWidth={1.75} color="var(--color-text-muted)" style={{ flexShrink: 0 }} />;
 }
 
 export function CreateConnectionWizard({

@@ -7,12 +7,12 @@ import {
   XCircle,
   Loader2,
   ChevronDown,
-  ChevronRight,
   Eye,
   EyeOff,
   Zap,
 } from 'lucide-react';
 import { useScopedNavigate } from '@/lib/appNavigation';
+import { PageTabs } from '@/components/common/PageTabs';
 import {
   useConnectionProviders,
   useCreateCatalogConnection,
@@ -196,168 +196,46 @@ export default function CreateConnectionPage() {
 
   const displayScope = catalogName && schemaName ? `${catalogName}.${schemaName}.${connName || 'name'}` : (connName || 'name');
 
+  const stepValue = String(step) as '1' | '2' | '3';
+
   return (
-    <div style={{ maxWidth: 760, margin: '20px auto', padding: '0 16px 60px' }}>
-      {/* Back Button */}
-      <button
-        type="button"
-        className="btn btn-secondary"
-        onClick={() => navigate('/connections')}
-        style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: 6,
-          marginBottom: 16,
-          fontSize: '0.82rem',
-          padding: '5px 10px',
-          color: 'var(--color-text-muted)',
-        }}
-      >
-        <ArrowLeft size={13} /> Back to Connections
-      </button>
-
-      {/* Stepper Progress Bar */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          padding: '10px 18px',
-          background: 'var(--color-surface)',
-          borderRadius: 6,
-          border: '1px solid var(--color-border)',
-          marginBottom: 16,
-        }}
-      >
-        <div
-          onClick={() => setStep(1)}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-            cursor: 'pointer',
-            color: step === 1 ? 'var(--color-text)' : 'var(--color-text-muted)',
-            fontWeight: step === 1 ? 550 : 450,
-            fontSize: '0.82rem',
-          }}
-        >
-          <span
-            style={{
-              width: 20,
-              height: 20,
-              borderRadius: '50%',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: '0.72rem',
-              fontWeight: 600,
-              background: step === 1 ? 'var(--color-surface-hover)' : 'transparent',
-              color: 'var(--color-text)',
-              border: '1px solid var(--color-border)',
-            }}
-          >
-            {step > 1 ? '✓' : '1'}
-          </span>
-          <span>1. Details</span>
+    <div className="page-section connections-page">
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">Create Connection</h1>
+          <p className="page-subtitle">
+            {step === 1 && 'Name the connection and choose what it connects to.'}
+            {step === 2 && 'Enter the address and credentials for this connection.'}
+            {step === 3 && 'Review the details and test the connection before saving.'}
+          </p>
         </div>
-
-        <ChevronRight size={13} style={{ color: 'var(--color-text-muted)', opacity: 0.4 }} />
-
-        <div
-          onClick={() => {
-            if (connName.trim() && selectedTypeId) setStep(2);
-          }}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-            cursor: connName.trim() && selectedTypeId ? 'pointer' : 'default',
-            color: step === 2 ? 'var(--color-text)' : 'var(--color-text-muted)',
-            fontWeight: step === 2 ? 550 : 450,
-            fontSize: '0.82rem',
-          }}
-        >
-          <span
-            style={{
-              width: 20,
-              height: 20,
-              borderRadius: '50%',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: '0.72rem',
-              fontWeight: 600,
-              background: step === 2 ? 'var(--color-surface-hover)' : 'transparent',
-              color: 'var(--color-text)',
-              border: '1px solid var(--color-border)',
-            }}
-          >
-            {step > 2 ? '✓' : '2'}
-          </span>
-          <span>2. Authentication</span>
-        </div>
-
-        <ChevronRight size={13} style={{ color: 'var(--color-text-muted)', opacity: 0.4 }} />
-
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-            color: step === 3 ? 'var(--color-text)' : 'var(--color-text-muted)',
-            fontWeight: step === 3 ? 550 : 450,
-            fontSize: '0.82rem',
-          }}
-        >
-          <span
-            style={{
-              width: 20,
-              height: 20,
-              borderRadius: '50%',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: '0.72rem',
-              fontWeight: 600,
-              background: step === 3 ? 'var(--color-surface-hover)' : 'transparent',
-              color: 'var(--color-text)',
-              border: '1px solid var(--color-border)',
-            }}
-          >
-            3
-          </span>
-          <span>3. Review & Test</span>
-        </div>
+        <button type="button" className="btn btn-outline" onClick={() => navigate('/connections')}>
+          <ArrowLeft size={15} /> Connections
+        </button>
       </div>
 
-      {/* Main Card */}
+      <PageTabs
+        tabs={[
+          { value: '1', label: 'Details' },
+          { value: '2', label: 'Authentication' },
+          { value: '3', label: 'Review' },
+        ]}
+        value={stepValue}
+        onChange={(next) => {
+          if (next === '1') setStep(1);
+          if (next === '2' && connName.trim() && selectedTypeId) setStep(2);
+          if (next === '3' && step >= 2 && connName.trim() && selectedTypeId) setStep(3);
+        }}
+      />
+
       <div
         style={{
           background: 'var(--color-surface)',
-          borderRadius: 6,
+          borderRadius: 8,
           border: '1px solid var(--color-border)',
           overflow: 'hidden',
         }}
       >
-        {/* Step Header Inside Card */}
-        <div
-          style={{
-            background: 'var(--color-surface)',
-            padding: '20px 24px 16px',
-            borderBottom: '1px solid var(--color-border)',
-          }}
-        >
-          <div style={{ fontSize: '0.78rem', fontWeight: 500, color: 'var(--color-text-muted)', marginBottom: 4 }}>
-            Step {step} of 3
-          </div>
-          <h2 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 600, color: 'var(--color-text)', letterSpacing: '-0.01em' }}>
-            {step === 1 && 'Connection Details'}
-            {step === 2 && 'Authentication & Configuration'}
-            {step === 3 && 'Review & Test Connection'}
-          </h2>
-        </div>
-
-        {/* Step Content */}
         <div style={{ padding: '24px' }}>
           {/* ── STEP 1: Details & Type ── */}
           {step === 1 && (
@@ -766,7 +644,7 @@ export default function CreateConnectionPage() {
                   </div>
                   <button
                     type="button"
-                    className="btn btn-secondary"
+                    className="btn btn-outline"
                     onClick={handleRunLiveTest}
                     disabled={testConn.isPending}
                     style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '5px 12px', fontSize: '0.80rem' }}
@@ -815,7 +693,7 @@ export default function CreateConnectionPage() {
             {step > 1 && (
               <button
                 type="button"
-                className="btn btn-secondary"
+                className="btn btn-outline"
                 onClick={() => setStep((s) => (s - 1) as any)}
                 style={{ fontSize: '0.82rem', padding: '6px 12px' }}
               >
@@ -827,7 +705,7 @@ export default function CreateConnectionPage() {
           <div style={{ display: 'flex', gap: 8 }}>
             <button
               type="button"
-              className="btn btn-secondary"
+              className="btn btn-outline"
               onClick={() => navigate('/connections')}
               style={{ fontSize: '0.82rem', padding: '6px 12px' }}
             >

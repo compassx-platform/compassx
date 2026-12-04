@@ -297,137 +297,84 @@ export default function ConnectionsPage() {
     !search.trim() || row.name.toLowerCase().includes(search.toLowerCase()) || row.provider.toLowerCase().includes(search.toLowerCase())
   );
 
+  const categoryFilters = [
+    { value: 'all', label: 'All' },
+    { value: 'database', label: 'Databases' },
+    { value: 'api', label: 'REST APIs' },
+    { value: 'observability', label: 'Observability' },
+  ] as const satisfies readonly { value: CategoryFilter; label: string }[];
+
   return (
     <div className="page-section connections-page">
-      {/* Header */}
-      <div style={{ marginBottom: 18 }}>
-        <h1 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 600, color: 'var(--color-text)', letterSpacing: '-0.01em' }}>
-          Connections
-        </h1>
-        <p style={{ margin: '4px 0 0', color: 'var(--color-text-muted)', fontSize: '0.84rem' }}>
-          Manage external connections for databases, REST APIs, Loki, and Git. Models are configured in the AI Gateway.
-        </p>
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">Connections</h1>
+          <p className="page-subtitle">
+            Manage external connections for databases, REST APIs, Loki, and Git. Models are configured in the AI Gateway.
+          </p>
+        </div>
+        {tab === 'all' ? (
+          <button className="btn btn-primary" onClick={() => navigate('/connections/create')}>
+            <Plus size={15} /> Create Connection
+          </button>
+        ) : (
+          <button className="btn btn-primary" onClick={() => navigate('/connections/git-servers')}>
+            <Plus size={15} /> Add Git Server
+          </button>
+        )}
       </div>
 
-      {/* Main Tabs */}
       <PageTabs tabs={CONNECTION_TABS} value={tab} onChange={handleTabChange} />
+
+      <div className="connections-toolbar">
+        <div className="search-bar-wrapper">
+          <Search size={14} className="search-icon" />
+          <input
+            className="search-input"
+            placeholder={tab === 'all' ? 'Search connections...' : 'Search git servers...'}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+        {tab === 'all' && (
+          <div className="connections-toolbar-filters">
+            {categoryFilters.map((cat) => (
+              <button
+                key={cat.value}
+                type="button"
+                className={categoryFilter === cat.value ? 'btn btn-outline is-active' : 'btn btn-outline'}
+                onClick={() => setCategoryFilter(cat.value)}
+              >
+                {cat.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
 
       {tab === 'all' && (
         <>
-          {/* Quick Connect Row */}
-          <div className="quick-connect-scroll-row" style={{ marginTop: 14, marginBottom: 14 }}>
+          <div className="connections-connectors">
             {POPULAR_CONNECTORS.map((pc) => (
               <button
                 key={pc.type_id}
                 type="button"
+                className="btn btn-outline"
                 onClick={() => navigate(`/connections/create?provider=${pc.type_id}`)}
-                style={{
-                  flex: '0 0 auto',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  padding: '4px 10px',
-                  borderRadius: 6,
-                  background: 'var(--color-surface)',
-                  border: '1px solid var(--color-border)',
-                  cursor: 'pointer',
-                  fontSize: '0.78rem',
-                  fontWeight: 450,
-                  color: 'var(--color-text)',
-                  transition: 'background 0.12s ease, border-color 0.12s ease',
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.borderColor = 'var(--color-border-strong, var(--color-border))';
-                  e.currentTarget.style.background = 'var(--color-surface-hover)';
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.borderColor = 'var(--color-border)';
-                  e.currentTarget.style.background = 'var(--color-surface)';
-                }}
               >
-                <ProviderLogo typeId={pc.type_id} size={15} />
-                <span style={{ whiteSpace: 'nowrap' }}>{pc.name}</span>
+                <ProviderLogo typeId={pc.type_id} size={16} />
+                {pc.name}
               </button>
             ))}
           </div>
-
-          {/* Search & Actions Bar */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 14, flexWrap: 'wrap' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <div className="search-bar-wrapper" style={{ width: 260 }}>
-                <Search size={14} className="search-icon" />
-                <input
-                  className="search-input"
-                  placeholder="Search connections..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-              </div>
-
-              <div style={{ display: 'flex', gap: 4 }}>
-                {(['all', 'database', 'api', 'observability'] as const).map((cat) => {
-                  const isActive = categoryFilter === cat;
-                  return (
-                    <button
-                      key={cat}
-                      type="button"
-                      onClick={() => setCategoryFilter(cat)}
-                      style={{
-                        padding: '4px 10px',
-                        borderRadius: 6,
-                        border: '1px solid',
-                        fontSize: '0.78rem',
-                        cursor: 'pointer',
-                        borderColor: isActive ? 'var(--color-border-strong, #94a3b8)' : 'var(--color-border)',
-                        background: isActive ? 'var(--color-surface-hover)' : 'transparent',
-                        color: isActive ? 'var(--color-text)' : 'var(--color-text-muted)',
-                        fontWeight: isActive ? 500 : 400,
-                        transition: 'all 0.12s ease',
-                      }}
-                    >
-                      {cat === 'all' ? 'All' : cat === 'database' ? 'Databases' : cat === 'api' ? 'REST APIs' : 'Observability'}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div>
-              <button className="btn btn-primary" onClick={() => navigate('/connections/create')} style={{ fontSize: '0.82rem' }}>
-                <Plus size={14} /> Create Connection
-              </button>
-            </div>
-          </div>
-
-          {/* Table */}
           <AppTable
             columns={catalogColumns}
             rows={filteredCatalogConnections}
             rowKey={(row) => row.id}
-            emptyText="No external connections found. Click 'Create Connection' or select a connector above to get started."
+            emptyText="No external connections found. Create a connection or choose a connector above."
             isLoading={isLoadingCatalog}
           />
         </>
-      )}
-
-      {tab !== 'all' && (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 14, marginBottom: 14 }}>
-          <div className="search-bar-wrapper" style={{ width: 260 }}>
-            <Search size={14} className="search-icon" />
-            <input
-              className="search-input"
-              placeholder="Search..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
-
-          <div>
-              <button className="btn btn-primary" onClick={() => navigate('/connections/git-servers')} style={{ fontSize: '0.82rem' }}>
-                <Plus size={14} /> Add Git Server
-              </button>
-          </div>
-        </div>
       )}
 
       {tab === 'git' && (
