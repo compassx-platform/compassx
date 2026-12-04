@@ -85,3 +85,41 @@ def test_ensure_app_ingress_isolates_dev_and_prod_hosts(monkeypatch):
     prod_hosts = [r.host for r in prod_body.spec.rules if r.host]
     assert prod_hosts == ["eam-test.135.13.180.167.nip.io"]
     assert prod_body.spec.tls[0].hosts == ["eam-test.135.13.180.167.nip.io"]
+
+
+def test_sandbox_preview_uses_its_own_host(monkeypatch):
+    monkeypatch.setattr(settings, "APP_BASE_DOMAIN", "135.13.180.167.nip.io")
+    monkeypatch.setattr(settings, "K8S_USE_HTTPS", True)
+    url = IngressService().sandbox_preview_url("sb-24a043e1df")
+    assert url == "https://sb-24a043e1df.135.13.180.167.nip.io"
+
+
+def test_sandbox_ingress_keeps_the_app_at_the_root(monkeypatch):
+    from unittest.mock import MagicMock
+
+    svc = IngressService()
+    monkeypatch.setattr(settings, "APP_BASE_DOMAIN", "135.13.180.167.nip.io")
+    monkeypatch.setattr(settings, "K8S_INGRESS_TLS_SECRET", "")
+    monkeypatch.setattr(settings, "K8S_ENABLE_AUTO_TLS", True)
+    monkeypatch.setattr(settings, "K8S_NAMESPACE", "compassx")
+
+    captured = []
+    mock_net = MagicMock()
+    mock_net.replace_namespaced_ingress.side_effect = lambda name, namespace, body: captured.append((name, namespace, body))
+    mock_k8s = MagicMock()
+    mock_k8s.networking.return_value = mock_net
+    monkeypatch.setattr("app.compute.services.k8s_client.get_k8s_client", lambda: mock_k8s)
+
+    assert svc.ensure_sandbox_ingress("sb-24a043e1df", service_name="compassx-sb-sb-24a043e1df", service_port=8080) is True
+    name, namespace, body = captured[0]
+    assert name == "cx-pv-sb-24a043e1df"
+    assert namespace == "compassx"
+    rule = body.spec.rules[0]
+    assert rule.host == "sb-24a043e1df.135.13.180.167.nip.io"
+    path = rule.http.paths[0]
+    assert path.path == "/"
+    assert path.path_type == "Prefix"
+    assert path.backend.service.name == "compassx-sb-sb-24a043e1df"
+    assert path.backend.service.port.number == 8080
+    assert "nginx.ingress.kubernetes.io/rewrite-target" not in body.metadata.annotations
+    assert body.spec.tls[0].hosts == ["sb-24a043e1df.135.13.180.167.nip.io"]

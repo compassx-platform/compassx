@@ -233,6 +233,135 @@ class IngressService:
         base = self.get_omnigent_public_url()
         return base
 
+    # ── Agent sandbox preview ───────────────────────────────────────────────
+
+    def sandbox_preview_host(self, sandbox_id: str) -> str:
+        """Public host for one sandbox, for example ``sb-24a043e1df.example.nip.io``."""
+        from app.sandbox.drivers.k8s_driver import _sanitize_k8s_name
+
+        label = _sanitize_k8s_name(sandbox_id)
+        base = settings.APP_BASE_DOMAIN.strip().lstrip(".")
+        return f"{label}.{base}"
+
+    def sandbox_preview_url(self, sandbox_id: str) -> str:
+        """Browser URL for a sandbox preview. The host is the sandbox, and the app stays at /."""
+        scheme = "https" if getattr(settings, "K8S_USE_HTTPS", True) else "http"
+        return f"{scheme}://{self.sandbox_preview_host(sandbox_id)}"
+
+    def sandbox_service_name(self, sandbox_id: str) -> str:
+        from app.sandbox.drivers.k8s_driver import _sanitize_k8s_name
+
+        return f"compassx-sb-{_sanitize_k8s_name(sandbox_id)}"
+
+    def ensure_sandbox_ingress(
+        self,
+        sandbox_id: str,
+        service_name: Optional[str] = None,
+        service_port: int = 8080,
+        namespace: Optional[str] = None,
+    ) -> bool:
+        """Publish one sandbox on its own host so a browser can open the app running on port 8080.
+
+        The path is not rewritten. Vite keeps serving ``/`` and its live-reload socket.
+        """
+        try:
+            from app.compute.services.k8s_client import get_k8s_client
+            from kubernetes import client
+            from kubernetes.client.exceptions import ApiException
+
+            k8s = get_k8s_client()
+            if not k8s:
+                return False
+
+            host = self.sandbox_preview_host(sandbox_id)
+            label = host.split(".", 1)[0]
+            ns = namespace or settings.K8S_NAMESPACE or "compassx"
+            target_svc = service_name or self.sandbox_service_name(sandbox_id)
+            ingress_name = f"cx-pv-{label}"[:63]
+            tls_secret = settings.K8S_INGRESS_TLS_SECRET or (f"{label}-tls" if settings.K8S_ENABLE_AUTO_TLS else "")
+            tls_list = [client.V1IngressTLS(hosts=[host], secret_name=tls_secret)] if tls_secret else None
+
+            annotations = {
+                "nginx.ingress.kubernetes.io/ssl-redirect": "false",
+                "nginx.ingress.kubernetes.io/force-ssl-redirect": "false",
+                "nginx.ingress.kubernetes.io/proxy-http-version": "1.1",
+                "nginx.ingress.kubernetes.io/proxy-read-timeout": "3600",
+                "nginx.ingress.kubernetes.io/proxy-send-timeout": "3600",
+            }
+            if getattr(settings, "K8S_INGRESS_CLUSTER_ISSUER", None) and settings.K8S_ENABLE_AUTO_TLS and not settings.K8S_INGRESS_TLS_SECRET:
+                annotations["cert-manager.io/cluster-issuer"] = settings.K8S_INGRESS_CLUSTER_ISSUER
+
+            ingress_body = client.V1Ingress(
+                api_version="networking.k8s.io/v1",
+                kind="Ingress",
+                metadata=client.V1ObjectMeta(
+                    name=ingress_name,
+                    namespace=ns,
+                    labels={
+                        "compassx/managed": "true",
+                        "compassx/role": "sandbox-preview",
+                        "compassx/sandbox-id": label,
+                    },
+                    annotations=annotations,
+                ),
+                spec=client.V1IngressSpec(
+                    ingress_class_name=settings.K8S_INGRESS_CLASS,
+                    tls=tls_list,
+                    rules=[
+                        client.V1IngressRule(
+                            host=host,
+                            http=client.V1HTTPIngressRuleValue(
+                                paths=[
+                                    client.V1HTTPIngressPath(
+                                        path="/",
+                                        path_type="Prefix",
+                                        backend=client.V1IngressBackend(
+                                            service=client.V1IngressServiceBackend(
+                                                name=target_svc,
+                                                port=client.V1ServiceBackendPort(number=service_port),
+                                            )
+                                        ),
+                                    ),
+                                ]
+                            ),
+                        ),
+                    ],
+                ),
+            )
+
+            try:
+                k8s.networking().replace_namespaced_ingress(name=ingress_name, namespace=ns, body=ingress_body)
+                logger.info("Updated sandbox preview ingress %s for %s", ingress_name, host)
+            except ApiException as exc:
+                if exc.status == 404:
+                    k8s.networking().create_namespaced_ingress(namespace=ns, body=ingress_body)
+                    logger.info("Created sandbox preview ingress %s for %s", ingress_name, host)
+                else:
+                    raise
+            return True
+        except Exception as exc:
+            logger.warning("Could not publish sandbox preview for %s: %s", sandbox_id, exc)
+            return False
+
+    def delete_sandbox_ingress(self, sandbox_id: str, namespace: Optional[str] = None) -> bool:
+        """Remove the preview host when the sandbox goes away."""
+        try:
+            from app.compute.services.k8s_client import get_k8s_client
+
+            k8s = get_k8s_client()
+            if not k8s:
+                return False
+            host = self.sandbox_preview_host(sandbox_id)
+            label = host.split(".", 1)[0]
+            ns = namespace or settings.K8S_NAMESPACE or "compassx"
+            k8s.networking().delete_namespaced_ingress(name=f"cx-pv-{label}"[:63], namespace=ns)
+            return True
+        except Exception as exc:
+            if getattr(exc, "status", None) == 404:
+                return True
+            logger.debug("Could not delete sandbox preview ingress for %s: %s", sandbox_id, exc)
+            return False
+
     def ensure_app_ingress(
         self,
         app,

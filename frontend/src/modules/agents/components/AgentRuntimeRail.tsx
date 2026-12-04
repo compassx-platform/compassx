@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, File, Folder, FolderOpen, GitCompare, Globe, LayoutDashboard, ListChecks, LucideIcon, Maximize2, Minimize2, PenLine, Plus, Search, Terminal, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, File, Folder, FolderOpen, GitCompare, Globe, LayoutDashboard, ListChecks, LucideIcon, Maximize2, Minimize2, Plus, Search, Terminal, X } from 'lucide-react';
 import { computeApi } from '@/modules/compute/computeApi';
 import { SandboxTerminal } from '@/components/sandbox/SandboxTerminal';
 import {
@@ -10,7 +10,6 @@ import {
   type WorkspaceEntry,
 } from '@/modules/agents/agentRuntimeApi';
 import { WorkspaceFileEditor } from '@/modules/agents/components/WorkspaceFileEditor';
-import { BrowserAnnotate } from '@/modules/agents/components/BrowserAnnotate';
 import { CanvasPanel } from '@/modules/agents/canvas/CanvasPanel';
 import { PlanPanel, type RuntimePlanDoc } from '@/modules/agents/components/PlanPanel';
 import { canvasPathForName, isCanvasFile } from '@/modules/agents/canvas/canvasSourceGate';
@@ -51,7 +50,7 @@ interface AgentRuntimeRailProps {
   onNote?: (message: AgentChatMessage) => void;
   showTerminal?: boolean;
   overlay?: boolean;
-  openRequest?: { kind: MenuKind; nonce: number; canvasName?: string } | null;
+  openRequest?: { kind: MenuKind; nonce: number; canvasName?: string; url?: string } | null;
   plan?: RuntimePlanDoc | null;
   onBuildPlan?: (content: string) => void;
   agentWorking?: boolean;
@@ -374,7 +373,7 @@ export function AgentRuntimeRail({
     if (!openRequest || openRequest.nonce === seenRailRequest.current) return;
     seenRailRequest.current = openRequest.nonce;
     if (openRequest.canvasName) setPendingCanvasName(openRequest.canvasName);
-    openTab(openRequest.kind);
+    openTab(openRequest.kind, openRequest.url);
   }, [openRequest]);
 
   const closeTab = (id: string) => {
@@ -506,9 +505,9 @@ export function AgentRuntimeRail({
         minHeight: 0,
       } : {
         width: fullscreen ? undefined : width,
-        minWidth: fullscreen ? 0 : width,
-        maxWidth: fullscreen ? undefined : width,
-        flex: fullscreen ? 1 : '0 0 auto',
+        minWidth: fullscreen ? 0 : 280,
+        maxWidth: fullscreen ? undefined : '100%',
+        flex: fullscreen ? 1 : '1 1 auto',
         background: '#ffffff',
         display: 'flex',
         flexDirection: 'column',
@@ -976,13 +975,9 @@ function normalizeUrl(value: string) {
 }
 
 function BrowserPanel({
-  sessionId,
-  tabId,
-  active,
   sandboxId,
   initialUrl = '',
   onTitle,
-  onSent,
 }: {
   sessionId: string;
   tabId: string;
@@ -996,13 +991,6 @@ function BrowserPanel({
   const [currentUrl, setCurrentUrl] = useState(initialUrl);
   const [recents, setRecents] = useState<string[]>(() => readRecents());
   const [sandboxUrls, setSandboxUrls] = useState<string[]>([]);
-  const [annotating, setAnnotating] = useState(false);
-  const [frameUrl, setFrameUrl] = useState('');
-  const [pageSize, setPageSize] = useState({ width: 0, height: 0 });
-  const [browserError, setBrowserError] = useState('');
-  const stageRef = useRef<HTMLDivElement | null>(null);
-  const viewRef = useRef<HTMLImageElement | null>(null);
-  const moveAt = useRef(0);
 
   useEffect(() => {
     if (!sandboxId) return undefined;
@@ -1016,56 +1004,6 @@ function BrowserPanel({
       cancelled = true;
     };
   }, [sandboxId]);
-
-  useEffect(() => {
-    if (!currentUrl || !active) return undefined;
-    let stopped = false;
-    let timer = 0;
-    const openAndWatch = async () => {
-      const stage = stageRef.current;
-      const width = Math.max(320, Math.round(stage?.clientWidth || 360));
-      const height = Math.max(240, Math.round(stage?.clientHeight || 640));
-      try {
-        const opened = await agentRuntimeApi.openBrowser(sessionId, tabId, currentUrl, width, height);
-        if (stopped) return;
-        setPageSize({ width: opened.width, height: opened.height });
-        setBrowserError(opened.error || '');
-      } catch (err: any) {
-        if (!stopped) setBrowserError(err?.response?.data?.detail || err?.message || 'Could not open the browser');
-        return;
-      }
-      const pull = async () => {
-        if (stopped) return;
-        try {
-          const blob = await agentRuntimeApi.browserFrame(sessionId, tabId);
-          if (stopped) return;
-          const next = URL.createObjectURL(blob);
-          setFrameUrl((prev) => {
-            if (prev) URL.revokeObjectURL(prev);
-            return next;
-          });
-        } catch (err: any) {
-          if (!stopped) setBrowserError(err?.response?.data?.detail || err?.message || 'The browser frame failed');
-        }
-        timer = window.setTimeout(pull, 200);
-      };
-      pull();
-    };
-    openAndWatch();
-    return () => {
-      stopped = true;
-      window.clearTimeout(timer);
-    };
-  }, [active, currentUrl, sessionId, tabId]);
-
-  const toPage = (clientX: number, clientY: number) => {
-    const view = viewRef.current?.getBoundingClientRect();
-    if (!view || !pageSize.width || !pageSize.height) return null;
-    return {
-      x: ((clientX - view.left) / view.width) * pageSize.width,
-      y: ((clientY - view.top) / view.height) * pageSize.height,
-    };
-  };
 
   const visit = (value: string) => {
     const url = normalizeUrl(value);
@@ -1104,84 +1042,14 @@ function BrowserPanel({
             aria-label="Search or enter URL"
             style={{ flex: 1, border: 'none', outline: 'none', background: 'transparent', fontSize: '0.78rem', color: '#0f172a' }}
           />
-          {currentUrl && (
-            <button
-              type="button"
-              aria-pressed={annotating}
-              onClick={() => setAnnotating((value) => !value)}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 4, border: 'none', background: annotating ? '#18181b' : 'transparent', color: annotating ? '#ffffff' : '#18181b', borderRadius: 999, padding: '3px 8px', cursor: 'pointer', fontSize: '0.72rem', fontWeight: 650 }}
-            >
-              <PenLine size={12} />
-              Annotate
-            </button>
-          )}
         </label>
       </form>
       {currentUrl ? (
-        <div
-          ref={stageRef}
-          tabIndex={0}
-          onMouseDown={(event) => {
-            if (annotating) return;
-            stageRef.current?.focus();
-            const point = toPage(event.clientX, event.clientY);
-            if (!point) return;
-            agentRuntimeApi.browserInput(sessionId, tabId, { kind: event.detail === 2 ? 'double' : 'click', x: point.x, y: point.y }).catch(() => undefined);
-          }}
-          onMouseMove={(event) => {
-            if (annotating) return;
-            const now = Date.now();
-            if (now - moveAt.current < 40) return;
-            moveAt.current = now;
-            const point = toPage(event.clientX, event.clientY);
-            if (!point) return;
-            agentRuntimeApi.browserInput(sessionId, tabId, { kind: 'move', x: point.x, y: point.y }).catch(() => undefined);
-          }}
-          onWheel={(event) => {
-            if (annotating) return;
-            const point = toPage(event.clientX, event.clientY);
-            if (!point) return;
-            agentRuntimeApi.browserInput(sessionId, tabId, { kind: 'wheel', x: point.x, y: point.y, delta_y: event.deltaY }).catch(() => undefined);
-          }}
-          onKeyDown={(event) => {
-            if (annotating) return;
-            const text = event.key.length === 1 ? event.key : '';
-            agentRuntimeApi.browserInput(sessionId, tabId, { kind: 'key', text, key: event.key }).catch(() => undefined);
-            if (text || ['Enter', 'Backspace', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Delete'].includes(event.key)) {
-              event.preventDefault();
-            }
-          }}
-          style={{ flex: 1, minHeight: 0, position: 'relative', outline: 'none', background: '#ffffff' }}
-        >
-          {frameUrl ? (
-            <img ref={viewRef} src={frameUrl} alt="" draggable={false} style={{ width: '100%', height: '100%', objectFit: 'fill', display: 'block' }} />
-          ) : (
-            <div style={{ padding: 16, color: '#71717a', fontSize: '0.78rem' }}>{browserError || 'Opening browser…'}</div>
-          )}
-          {browserError && frameUrl && (
-            <div style={{ position: 'absolute', left: 8, right: 8, bottom: 8, zIndex: 2, padding: '6px 8px', borderRadius: 8, background: '#fef2f2', color: '#991b1b', fontSize: '0.72rem' }}>{browserError}</div>
-          )}
-          {annotating && onSent && frameUrl && (
-            <BrowserAnnotate
-              viewRef={viewRef}
-              stageRef={stageRef}
-              pageWidth={pageSize.width}
-              pageHeight={pageSize.height}
-              onInspect={(x, y) => agentRuntimeApi.inspectBrowser(sessionId, tabId, x, y)}
-              onSend={async (box, instruction) => {
-                const message = await agentRuntimeApi.sendBrowserNote(sessionId, tabId, {
-                  instruction,
-                  x: box.left,
-                  y: box.top,
-                  width: box.width,
-                  height: box.height,
-                });
-                onSent(message);
-              }}
-              onExit={() => setAnnotating(false)}
-            />
-          )}
-        </div>
+        <iframe
+          title="App preview"
+          src={currentUrl}
+          style={{ flex: 1, width: '100%', minHeight: 0, border: 'none', background: '#ffffff' }}
+        />
       ) : (
         <div style={{ flex: 1, overflow: 'auto', padding: '4px 8px 12px' }}>
           <div style={{ padding: '8px 8px 4px', fontSize: '0.72rem', color: '#94a3b8', fontWeight: 650 }}>Recents</div>

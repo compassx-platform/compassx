@@ -125,6 +125,15 @@ class AgentRuntimeService:
                         conn.execute(text(
                             "ALTER TABLE agent_runtime_sessions ADD COLUMN IF NOT EXISTS nova_chat_session_id INTEGER"
                         ))
+                        conn.execute(text(
+                            "ALTER TABLE agent_runtime_sessions ADD COLUMN IF NOT EXISTS app_id VARCHAR(64)"
+                        ))
+                        conn.execute(text(
+                            "ALTER TABLE agent_runtime_sessions ADD COLUMN IF NOT EXISTS intent VARCHAR(32)"
+                        ))
+                        conn.execute(text(
+                            "ALTER TABLE agent_runtime_sessions ADD COLUMN IF NOT EXISTS preview_url VARCHAR(512)"
+                        ))
                         conn.commit()
         except Exception as e:
             logger.debug("[AgentRuntimeService] Table ensure warning: %s", e)
@@ -681,10 +690,10 @@ print(json.dumps({"path": path, "bytes": len(raw)}))
             self._sessions[session.id] = session
             self._persist_sessions()
 
-    def _deliver_nova(self, session: AgentRuntimeSession, prompt: str, image: str | None = None, llm_model: str | None = None, mode: str | None = None) -> AgentChatMessage:
+    def _deliver_nova(self, session: AgentRuntimeSession, prompt: str, image: str | None = None, llm_model: str | None = None, mode: str | None = None, record: str | None = None) -> AgentChatMessage:
         from app.agent_runtime.sandbox_controller import nova_sandbox_controller
 
-        user_msg = self._append_message(session, "user", prompt, image=image)
+        user_msg = self._append_message(session, "user", record if record is not None else prompt, image=image)
         nova_sandbox_controller.deliver(session, prompt, self._exec, llm_model=llm_model or session.llm_model, mode=mode)
         return user_msg
 

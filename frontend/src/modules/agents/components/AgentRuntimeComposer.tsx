@@ -16,6 +16,13 @@ export interface RuntimeProjectOption {
   name: string;
 }
 
+export interface RuntimeAppOption {
+  id: string;
+  name: string;
+  gitRef?: string;
+  running?: boolean;
+}
+
 const SANDBOX_STATUS_COLOR: Record<string, string> = {
   ready: '#10b981',
   running: '#10b981',
@@ -50,7 +57,7 @@ const AGENTS: { id: RuntimeAgentType; label: string }[] = [
   { id: 'cursor', label: 'Cursor' },
 ];
 
-type ChipId = 'project' | 'sandbox' | 'branch' | 'agent' | 'llm';
+type ChipId = 'project' | 'sandbox' | 'app' | 'branch' | 'agent' | 'llm';
 
 export interface RuntimeLlmOption {
   id: string;
@@ -64,6 +71,10 @@ interface AgentRuntimeComposerProps {
   sandboxes: RuntimeSandboxOption[];
   sandboxesLoading?: boolean;
   sandboxId: string;
+  apps?: RuntimeAppOption[];
+  appsLoading?: boolean;
+  appId?: string | null;
+  onAppChange?: (appId: string | null) => void;
   agentType: string;
   agents?: { id: string; label: string }[];
   branch?: string;
@@ -91,6 +102,10 @@ export function AgentRuntimeComposer({
   sandboxes,
   sandboxesLoading = false,
   sandboxId,
+  apps = [],
+  appsLoading = false,
+  appId = null,
+  onAppChange,
   agentType,
   agents = AGENTS,
   branch = '',
@@ -118,6 +133,10 @@ export function AgentRuntimeComposer({
   const [files, setFiles] = useState<File[]>([]);
   const project = projects.find((item) => item.id === projectId);
   const sandbox = sandboxes.find((item) => item.id === sandboxId);
+  const containerAppId = sandboxId.startsWith('container:') ? sandboxId.slice('container:'.length) : '';
+  const containerApp = apps.find((item) => item.id === containerAppId);
+  const selectedApp = apps.find((item) => item.id === appId);
+  const runningApps = apps.filter((item) => item.running);
   const agent = agents.find((item) => item.id === agentType);
   const showLlm = agentType === 'nova';
   const selectedLlm = llmModels.find((item) => item.id === llmModel);
@@ -208,7 +227,7 @@ export function AgentRuntimeComposer({
         </span>
         <span style={{ position: 'relative' }}>
           <ContextChip
-            label={sandboxId === 'new' ? 'New sandbox' : sandbox?.name || 'Sandbox'}
+            label={containerApp ? `${containerApp.name} container` : sandboxId === 'new' ? 'New sandbox' : sandbox?.name || 'Sandbox'}
             icon={sandboxId === 'new' ? <Monitor size={13} strokeWidth={1.75} /> : <StatusDot status={sandbox?.status} />}
             open={openChip === 'sandbox'}
             onClick={() => setOpenChip(openChip === 'sandbox' ? null : 'sandbox')}
@@ -228,10 +247,45 @@ export function AgentRuntimeComposer({
                   </span>
                 </MenuRow>
               ))}
+              {(appsLoading || runningApps.length > 0) && <MenuNote>Running containers</MenuNote>}
+              {appsLoading && <MenuNote>Loading apps…</MenuNote>}
+              {runningApps.map((item) => (
+                <MenuRow key={item.id} selected={sandboxId === `container:${item.id}`} onClick={() => choose(() => onSandboxChange(`container:${item.id}`))}>
+                  {item.name} container
+                </MenuRow>
+              ))}
             </Menu>
           )}
         </span>
-        {showBranch && (
+        {!containerAppId && (
+          <span style={{ position: 'relative' }}>
+            <ContextChip
+              label={selectedApp ? selectedApp.name : 'App'}
+              open={openChip === 'app'}
+              onClick={() => setOpenChip(openChip === 'app' ? null : 'app')}
+            />
+            {openChip === 'app' && (
+              <Menu>
+                {appId && (
+                  <MenuRow selected={false} onClick={() => choose(() => onAppChange?.(null))}>
+                    No app
+                  </MenuRow>
+                )}
+                {appsLoading && <MenuNote>Loading apps…</MenuNote>}
+                {!appsLoading && apps.length === 0 && <MenuNote>No configured apps.</MenuNote>}
+                {apps.map((item) => (
+                  <MenuRow key={item.id} selected={item.id === appId} onClick={() => choose(() => onAppChange?.(item.id))}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', minWidth: 0 }}>
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.name}</span>
+                      <span style={{ marginLeft: 'auto', color: '#71717a', fontSize: 12, flexShrink: 0 }}>{item.gitRef || ''}</span>
+                    </span>
+                  </MenuRow>
+                ))}
+              </Menu>
+            )}
+          </span>
+        )}
+        {showBranch && !containerAppId && (
           <span style={{ position: 'relative' }}>
             <ContextChip
               label={branchesLoading ? 'Branch' : branch || 'Branch'}

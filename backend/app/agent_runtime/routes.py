@@ -17,6 +17,7 @@ from app.agent_runtime.models import (
     TaskNoteRequest,
     DiffResponse,
     AgentCatalogItem,
+    AppCommandRequest,
     AgentOutputResponse,
     FileContentResponse,
     BrowserInputRequest,
@@ -185,10 +186,61 @@ def sandbox_git(sandbox_id: str):
     return sandbox_git_action(sandbox_id)
 
 
+@router.get("/apps")
+def list_runtime_apps(request: Request):
+    """Configured apps in this workspace, including which containers are running."""
+    ctx = getattr(request.state, "workspace", None)
+    workspace_id = str(ctx.workspace_id) if ctx and getattr(ctx, "workspace_id", None) else ""
+    if not workspace_id:
+        raise HTTPException(status_code=400, detail="Workspace is required.")
+    from app.agent_runtime.app_target import list_app_targets
+    return list_app_targets(workspace_id)
+
+
 @router.post("/sessions", response_model=AgentRuntimeSession, status_code=201)
 def create_session(request: Request, body: CreateAgentSessionRequest):
     """Create a new agent runtime session bound to a compute sandbox."""
     return create_session_action(request=request, body=body)
+
+
+@router.get("/sessions/{session_id}/app")
+def session_app(session_id: str):
+    """Status of the configured app attached to this session."""
+    session = _session_with_app(session_id)
+    from app.agent_runtime.app_target import session_app_view
+    try:
+        return session_app_view(session)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/sessions/{session_id}/app/exec")
+def session_app_exec(session_id: str, body: AppCommandRequest):
+    """Run one command inside the app container this session is troubleshooting."""
+    session = _session_with_app(session_id)
+    from app.agent_runtime.app_target import exec_in_app
+    try:
+        return exec_in_app(session, body.command)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/sessions/{session_id}/app/restart")
+def session_app_restart(session_id: str):
+    """Restart the app container this session is troubleshooting."""
+    session = _session_with_app(session_id)
+    from app.agent_runtime.app_target import restart_app
+    try:
+        return restart_app(session)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+def _session_with_app(session_id: str):
+    session = agent_runtime_service.get_session(session_id)
+    if not session or not session.app_id:
+        raise HTTPException(status_code=404, detail="This session is not attached to an app.")
+    return session
 
 @router.get("/sessions/{session_id}", response_model=AgentRuntimeSession)
 def get_session(session_id: str):

@@ -20,6 +20,9 @@ export interface AgentRuntimeSession {
   project_id?: string | null;
   llm_model?: string | null;
   nova_chat_session_id?: number | null;
+  app_id?: string | null;
+  intent?: 'build' | 'operate' | null;
+  preview_url?: string | null;
   status: string;
   created_at: string;
   updated_at: string;
@@ -69,6 +72,31 @@ export interface CreateAgentSessionPayload {
   project_id?: string;
   branch?: string;
   llm_model?: string;
+  app_id?: string;
+  target?: 'sandbox' | 'container';
+}
+
+export interface RuntimeAppTarget {
+  id: string;
+  name: string;
+  git_ref: string;
+  status: string;
+  running: boolean;
+}
+
+export interface RuntimeAppView {
+  app_id: string;
+  name: string;
+  intent?: string | null;
+  git_ref: string;
+  git_repo_url?: string;
+  preview_url?: string | null;
+  status: string;
+  phase?: string;
+  message?: string;
+  url?: string;
+  logs: string[];
+  env: { name: string; value: string }[];
 }
 
 export interface SandboxGitInfo {
@@ -90,6 +118,26 @@ export const agentRuntimeApi = {
 
   deleteProject: async (projectId: string): Promise<{ deleted: boolean; project_id: string }> => {
     const res = await api.delete(`/agent-runtime/projects/${projectId}`);
+    return res.data;
+  },
+
+  listAppTargets: async (): Promise<RuntimeAppTarget[]> => {
+    const res = await api.get('/agent-runtime/apps');
+    return res.data;
+  },
+
+  appView: async (sessionId: string): Promise<RuntimeAppView> => {
+    const res = await api.get(`/agent-runtime/sessions/${sessionId}/app`);
+    return res.data;
+  },
+
+  execApp: async (sessionId: string, command: string): Promise<{ exit_code: number; output: string }> => {
+    const res = await api.post(`/agent-runtime/sessions/${sessionId}/app/exec`, { command });
+    return res.data;
+  },
+
+  restartApp: async (sessionId: string): Promise<{ app_id: string; status: string; message: string }> => {
+    const res = await api.post(`/agent-runtime/sessions/${sessionId}/app/restart`);
     return res.data;
   },
 
@@ -179,7 +227,7 @@ export const agentRuntimeApi = {
   },
 
   openBrowser: async (sessionId: string, tabId: string, url: string, width: number, height: number): Promise<{ url: string; width: number; height: number; error?: string }> => {
-    const res = await api.post(`/agent-runtime/sessions/${sessionId}/browser/open`, { url, width, height, tab_id: tabId });
+    const res = await api.post(`/agent-runtime/sessions/${sessionId}/browser/open`, { url, width, height, tab_id: tabId }, { timeout: 130000 });
     return res.data;
   },
 

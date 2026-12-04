@@ -19,6 +19,8 @@ class CreateAgentSessionRequest(BaseModel):
     project_id: Optional[str] = Field(default=None, description="Project this session belongs to")
     branch: Optional[str] = Field(default=None, description="Git branch to check out before the agent starts")
     llm_model: Optional[str] = Field(default=None, description="AI Gateway model name for Nova")
+    app_id: Optional[str] = Field(default=None, description="Configured app this session works on")
+    target: Optional[str] = Field(default="sandbox", description="'sandbox' builds the app, 'container' troubleshoots its running container")
 
 
 class GitInfoResponse(BaseModel):
@@ -42,6 +44,11 @@ class AgentChatMessage(BaseModel):
     kind: Optional[str] = Field(default=None, description="'thinking', 'tool', 'reply', 'plan', 'debug', or 'error'")
     source_id: Optional[str] = Field(default=None, description="Stable id from the agent transcript")
     image: Optional[str] = Field(default=None, description="Data URL for a browser annotation screenshot")
+
+
+class AppCommandRequest(BaseModel):
+    """A shell command to run inside the one app container this session is troubleshooting."""
+    command: str
 
 
 class SendMessageRequest(BaseModel):
@@ -170,6 +177,9 @@ class AgentRuntimeSession(BaseModel):
     project_id: Optional[str] = Field(default=None, description="Owning project ID")
     llm_model: Optional[str] = Field(default=None, description="AI Gateway model selected for Nova")
     nova_chat_session_id: Optional[int] = Field(default=None, description="Bound Agents chat session for Nova")
+    app_id: Optional[str] = Field(default=None, description="Configured app this session works on")
+    intent: Optional[str] = Field(default=None, description="'build' or 'operate'")
+    preview_url: Optional[str] = Field(default=None, description="Sandbox URL for the app preview")
     status: str = Field(default="active", description="'active', 'idle', 'stopped'")
     created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     updated_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
@@ -305,6 +315,9 @@ class AgentRuntimeSessionDB(SystemBase):
     project_id = Column(String(64), nullable=True, index=True)
     llm_model = Column(String(255), nullable=True)
     nova_chat_session_id = Column(Integer, nullable=True)
+    app_id = Column(String(64), nullable=True, index=True)
+    intent = Column(String(32), nullable=True)
+    preview_url = Column(String(512), nullable=True)
     status = Column(String(32), nullable=False, default="active")
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc), nullable=False)
@@ -322,6 +335,9 @@ class AgentRuntimeSessionDB(SystemBase):
             project_id=self.project_id,
             llm_model=self.llm_model,
             nova_chat_session_id=self.nova_chat_session_id,
+            app_id=self.app_id,
+            intent=self.intent,
+            preview_url=self.preview_url,
             status=self.status,
             created_at=self.created_at.isoformat() if self.created_at else datetime.now(timezone.utc).isoformat(),
             updated_at=self.updated_at.isoformat() if self.updated_at else datetime.now(timezone.utc).isoformat(),

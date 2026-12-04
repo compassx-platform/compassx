@@ -12,10 +12,16 @@ def deliver_prompt(service, session_id: str, content: str, image: str | None = N
     if llm_model and llm_model.strip():
         session.llm_model = llm_model.strip()
         service._persist_session_row(session)
+    agent_prompt = prompt
+    if session.intent and not any(message.role == "user" for message in session.messages):
+        from app.agent_runtime.app_target import first_prompt_context
+        context = first_prompt_context(session)
+        if context:
+            agent_prompt = context + "\n\n" + prompt
     if is_nova_agent(session.agent_type):
-        return service._deliver_nova(session, prompt, image=image, llm_model=llm_model, mode=mode)
+        return service._deliver_nova(session, agent_prompt, image=image, llm_model=llm_model, mode=mode, record=prompt)
     service._sync_antigravity_login(session, force=True)
     service._ensure_agent_tmux(session)
     service._wait_for_agent_pane(session)
-    service._type_prompt(session, prompt)
+    service._type_prompt(session, agent_prompt)
     return service._append_message(session, "user", prompt, image=image)

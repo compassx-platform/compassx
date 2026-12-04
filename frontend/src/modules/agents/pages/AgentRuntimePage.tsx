@@ -25,8 +25,9 @@ import {
 import { useScopedNavigate } from '@/lib/appNavigation';
 import { useBreakpoint } from '@/design-system/hooks/useBreakpoint';
 import { useToast } from '@/lib/toast';
-import { agentRuntimeApi, type AgentCatalogItem, type AgentRuntimeProject, type AgentRuntimeSession, type AgentRuntimeTask } from '@/modules/agents/agentRuntimeApi';
+import { agentRuntimeApi, type AgentCatalogItem, type AgentRuntimeProject, type AgentRuntimeSession, type AgentRuntimeTask, type RuntimeAppTarget } from '@/modules/agents/agentRuntimeApi';
 import { AgentRuntimeComposer, type RuntimeAgentType } from '@/modules/agents/components/AgentRuntimeComposer';
+import { AgentRuntimeAppPanel } from '@/modules/agents/components/AgentRuntimeAppPanel';
 import { planTitle } from '@/modules/agents/components/PlanPanel';
 import { rememberTurnMode, takeTurnMode } from '@/modules/agents/components/RuntimeModePicker';
 import { AgentRuntimeChat } from '@/modules/agents/components/AgentRuntimeChat';
@@ -206,12 +207,15 @@ export default function AgentRuntimePage() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => sessionStorage.getItem('agent-runtime-sidebar') === 'collapsed');
   const { isMobile } = useBreakpoint();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [railRequest, setRailRequest] = useState<{ kind: 'files' | 'terminal' | 'browser' | 'changes' | 'canvas' | 'plan'; nonce: number; canvasName?: string } | null>(null);
+  const [railRequest, setRailRequest] = useState<{ kind: 'files' | 'terminal' | 'browser' | 'changes' | 'canvas' | 'plan'; nonce: number; canvasName?: string; url?: string } | null>(null);
   const [planDoc, setPlanDoc] = useState<{ id: string; title: string; content: string } | null>(null);
   const [planBuild, setPlanBuild] = useState<{ nonce: number; content: string } | null>(null);
   const sidebarCompact = sidebarCollapsed && !isMobile;
   const [draftMessage, setDraftMessage] = useState('');
   const [draftSandboxId, setDraftSandboxId] = useState(() => sessionStorage.getItem('agent-runtime-sandbox') || 'new');
+  const [draftAppId, setDraftAppId] = useState<string | null>(() => sessionStorage.getItem('agent-runtime-app'));
+  const [appTargets, setAppTargets] = useState<RuntimeAppTarget[]>([]);
+  const [appsLoading, setAppsLoading] = useState(false);
   const [draftAgent, setDraftAgent] = useState<string>(() => sessionStorage.getItem('agent-runtime-agent') || 'nova');
   const [draftLlmModel, setDraftLlmModel] = useState<string>(() => sessionStorage.getItem('agent-runtime-llm') || '');
   const [gatewayModels, setGatewayModels] = useState<{ id: string; label?: string }[]>([]);
@@ -345,12 +349,17 @@ export default function AgentRuntimePage() {
           status: sandbox.status,
         }));
         setSandboxes(options);
-        setDraftSandboxId((current) => (current !== 'new' && !options.some((item) => item.id === current) ? 'new' : current));
+        setDraftSandboxId((current) => (current === 'new' || current.startsWith('container:') || options.some((item) => item.id === current) ? current : 'new'));
       })
       .catch(() => {
         setSandboxes([]);
       })
       .finally(() => setSandboxesLoading(false));
+    setAppsLoading(true);
+    agentRuntimeApi.listAppTargets()
+      .then((rows) => setAppTargets(rows || []))
+      .catch(() => setAppTargets([]))
+      .finally(() => setAppsLoading(false));
   }, [activeSession]);
 
   // Load sandbox status when active session changes
@@ -489,6 +498,15 @@ export default function AgentRuntimePage() {
       })
       .finally(() => setStarting(false));
   }, [activeSession, isSandboxReady, toast]);
+
+  const openedPreview = useRef('');
+  useEffect(() => {
+    if (!activeSession || activeSession.intent !== 'build' || !activeSession.preview_url || !isSandboxReady) return;
+    if (openedPreview.current === activeSession.id) return;
+    openedPreview.current = activeSession.id;
+    setRailOpen(true);
+    setRailRequest({ kind: 'browser', nonce: Date.now(), url: activeSession.preview_url });
+  }, [activeSession, isSandboxReady]);
 
   const rememberTask = (task: AgentRuntimeTask) => {
     setTasks((current) => [task, ...current.filter((item) => item.id !== task.id)]);
@@ -646,14 +664,17 @@ export default function AgentRuntimePage() {
       if (draftBranch && draftSandboxId !== 'new') {
         sessionStorage.setItem(`agent-runtime-branch:${draftSandboxId}`, draftBranch);
       }
+      const containerAppId = draftSandboxId.startsWith('container:') ? draftSandboxId.slice('container:'.length) : '';
       const created = await agentRuntimeApi.createSession({
         title,
         agent_type: draftAgent as RuntimeAgentType,
-        sandbox_mode: draftSandboxId === 'new' ? 'new' : 'existing',
-        sandbox_id: draftSandboxId === 'new' ? undefined : draftSandboxId,
+        sandbox_mode: containerAppId || draftSandboxId === 'new' ? 'new' : 'existing',
+        sandbox_id: containerAppId || draftSandboxId === 'new' ? undefined : draftSandboxId,
         project_id: activeProjectId || undefined,
-        branch: draftSandboxId !== 'new' && draftBranch ? draftBranch : undefined,
+        branch: !containerAppId && draftSandboxId !== 'new' && draftBranch ? draftBranch : undefined,
         llm_model: draftAgent === 'nova' ? draftLlmModel || undefined : undefined,
+        app_id: containerAppId || draftAppId || undefined,
+        target: containerAppId ? 'container' : 'sandbox',
       });
       sessionStorage.setItem(promptStorageKey(created.id), trimmed);
       if (draftAgent === 'nova') rememberTurnMode(created.id);
@@ -666,6 +687,35 @@ export default function AgentRuntimePage() {
     } catch (err) {
       toast.error(err?.response?.data?.detail || err?.message || 'Failed to create agent session');
       return false;
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  const handleContinueInSandbox = async (finding: string) => {
+    if (!activeSession?.app_id || starting) return;
+    setStarting(true);
+    try {
+      const created = await agentRuntimeApi.createSession({
+        title: `${activeSession.title} fix`.slice(0, 72),
+        agent_type: activeSession.agent_type,
+        sandbox_mode: 'new',
+        project_id: activeSession.project_id || undefined,
+        llm_model: activeSession.llm_model || undefined,
+        app_id: activeSession.app_id,
+        target: 'sandbox',
+      });
+      const note = finding.trim();
+      sessionStorage.setItem(
+        promptStorageKey(created.id),
+        `Continue this as a code change in the repository.${note ? `\n\nFinding from the running container:\n${note}` : ''}`,
+      );
+      setSessions((prev) => [created, ...prev.filter((session) => session.id !== created.id)]);
+      setActiveSessionId(created.id);
+      setActiveSession(created);
+      navigate(`/agent-runtime/${created.id}`);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail || err?.message || 'Failed to open a build session');
     } finally {
       setStarting(false);
     }
@@ -1289,6 +1339,14 @@ export default function AgentRuntimePage() {
                 sandboxes={sandboxes}
                 sandboxesLoading={sandboxesLoading}
                 sandboxId={draftSandboxId}
+                apps={appTargets.map((item) => ({ id: item.id, name: item.name, gitRef: item.git_ref, running: item.running }))}
+                appsLoading={appsLoading}
+                appId={draftAppId}
+                onAppChange={(appId) => {
+                  setDraftAppId(appId);
+                  if (appId) sessionStorage.setItem('agent-runtime-app', appId);
+                  else sessionStorage.removeItem('agent-runtime-app');
+                }}
                 agentType={draftAgent}
                 branch={draftBranch}
                 branches={gitBranches}
@@ -1523,7 +1581,7 @@ export default function AgentRuntimePage() {
         ) : (
           <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
             <div style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', position: 'relative' }}>
-              <div style={{ flex: 1, minWidth: isMobile ? 0 : 560, minHeight: 0, overflow: 'hidden', display: railFull ? 'none' : 'flex', flexDirection: 'column' }}>
+              <div style={{ flex: '1 1 360px', minWidth: isMobile ? 0 : 320, minHeight: 0, overflow: 'hidden', display: railFull ? 'none' : 'flex', flexDirection: 'column' }}>
                 <div
                   style={{
                     height: isMobile ? 44 : 35,
@@ -1596,6 +1654,26 @@ export default function AgentRuntimePage() {
                 {tasks.filter((task) => task.session_id === activeSession.id && task.stage !== 'done' && task.stage !== 'cancelled').slice(0, 1).map((task) => (
                   <AgentRuntimeTaskStrip key={task.id} task={task} onChanged={handleTaskChanged} />
                 ))}
+                {activeSession.intent === 'operate' && activeSession.app_id && (
+                  <AgentRuntimeAppPanel sessionId={activeSession.id} continuing={starting} onContinue={(finding) => { void handleContinueInSandbox(finding); }} />
+                )}
+                {activeSession.intent === 'build' && activeSession.preview_url && (
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, padding: '6px 14px', borderBottom: '1px solid #e4e4e7', background: '#ffffff' }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRailOpen(true);
+                        setRailRequest({ kind: 'browser', nonce: Date.now(), url: activeSession.preview_url || undefined });
+                      }}
+                      style={{ border: '1px solid #e4e4e7', background: '#ffffff', borderRadius: 8, padding: '4px 8px', fontSize: 12, cursor: 'pointer' }}
+                    >
+                      Show preview
+                    </button>
+                    <a href={activeSession.preview_url} target="_blank" rel="noreferrer" style={{ fontSize: 12, color: '#2563eb', alignSelf: 'center' }}>
+                      Open in a new tab
+                    </a>
+                  </div>
+                )}
                 <div style={{ flex: 1, minWidth: 0, minHeight: 0, width: '100%', display: activeSurface === 'terminal' ? 'flex' : 'none', flexDirection: 'column', overflow: 'hidden', background: '#ffffff' }}>
                   {showCliSurface && (
                   <SandboxTerminal

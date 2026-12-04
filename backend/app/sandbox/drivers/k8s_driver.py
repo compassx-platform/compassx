@@ -330,6 +330,7 @@ class KubernetesSandboxDriver(BaseSandboxDriver):
                         str(port): f"http://{svc_name}.{self.namespace}.svc.cluster.local:{port}"
                         for port in spec.ports
                     }
+                    self._publish_preview(spec.sandbox_id or sandbox_id, svc_name, spec.ports)
                     return SandboxInstance(
                         id=spec.sandbox_id or sandbox_id,
                         name=spec.name,
@@ -424,11 +425,12 @@ class KubernetesSandboxDriver(BaseSandboxDriver):
         else:
             sb_status = SandboxStatus.PROVISIONING
 
-        # Resolve endpoints
+        # Resolve endpoints. The cluster address stays here for in-cluster calls.
+        # Browsers use the preview host published beside it.
         endpoints = {}
         for port in spec.ports:
-            # Cluster internal URL
             endpoints[str(port)] = f"http://{svc_name}.{self.namespace}.svc.cluster.local:{port}"
+        self._publish_preview(spec.sandbox_id or sandbox_id, svc_name, spec.ports)
 
         instance = SandboxInstance(
             id=spec.sandbox_id or sandbox_id,
@@ -475,6 +477,11 @@ class KubernetesSandboxDriver(BaseSandboxDriver):
                 )
             except Exception:
                 pass
+
+            try:
+                ingress_service.delete_sandbox_ingress(instance.id, namespace=self.namespace)
+            except Exception as exc:
+                logger.debug("Error deleting sandbox preview ingress %s: %s", instance.id, exc)
 
             instance.status = SandboxStatus.TERMINATED
             instance.stopped_at = datetime.now(timezone.utc).isoformat()
@@ -690,6 +697,20 @@ class KubernetesSandboxDriver(BaseSandboxDriver):
                 yield line
         except Exception as exc:
             yield f"[Log stream error: {exc}]\n"
+
+    def _publish_preview(self, sandbox_id: str, service_name: str, ports: List[int]) -> None:
+        """Give the browser its own host for this sandbox when port 8080 is exposed."""
+        if 8080 not in (ports or []):
+            return
+        try:
+            ingress_service.ensure_sandbox_ingress(
+                sandbox_id,
+                service_name=service_name,
+                service_port=8080,
+                namespace=self.namespace,
+            )
+        except Exception as exc:
+            logger.warning("Could not publish sandbox preview for %s: %s", sandbox_id, exc)
 
     def get_endpoints(self, instance: SandboxInstance) -> Dict[str, str]:
         return instance.endpoints

@@ -438,6 +438,9 @@ async def lifespan(app: FastAPI):
                         ALTER TABLE agent_runtime_sessions ADD COLUMN IF NOT EXISTS project_id VARCHAR(64);
                         ALTER TABLE agent_runtime_sessions ADD COLUMN IF NOT EXISTS llm_model VARCHAR(255);
                         ALTER TABLE agent_runtime_sessions ADD COLUMN IF NOT EXISTS nova_chat_session_id INTEGER;
+                        ALTER TABLE agent_runtime_sessions ADD COLUMN IF NOT EXISTS app_id VARCHAR(64);
+                        ALTER TABLE agent_runtime_sessions ADD COLUMN IF NOT EXISTS intent VARCHAR(32);
+                        ALTER TABLE agent_runtime_sessions ADD COLUMN IF NOT EXISTS preview_url VARCHAR(512);
                         CREATE INDEX IF NOT EXISTS ix_agent_runtime_sessions_project_id ON agent_runtime_sessions (project_id);
                         CREATE TABLE IF NOT EXISTS agent_runtime_projects (
                             id VARCHAR(64) PRIMARY KEY,

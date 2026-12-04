@@ -13,6 +13,7 @@ def create_session(
     timezone = _origin.timezone
     AgentRuntimeSession = _origin.AgentRuntimeSession
     AgentRuntimeSessionDB = _origin.AgentRuntimeSessionDB
+    AgentChatMessage = _origin.AgentChatMessage
     logger = _origin.logger
     with service._lock:
         session_id = f"ars_{uuid.uuid4().hex[:12]}"
@@ -36,13 +37,29 @@ def create_session(
             raise ValueError(f"Project '{project_id}' does not exist.")
 
         bound_sandbox_id: str = ""
+        app_id = (req.app_id or "").strip() or None
+        target = (req.target or "sandbox").strip().lower()
+        if target not in ("sandbox", "container"):
+            target = "sandbox"
+        bound_app = None
+        intent = None
+        if app_id:
+            from app.agent_runtime.app_target import load_workspace_app, require_running
+            bound_app = load_workspace_app(app_id, workspace_id)
+            if target == "container":
+                require_running(bound_app)
+                intent = "operate"
+            else:
+                intent = "build"
+        sandbox_mode = "new" if intent == "operate" else req.sandbox_mode
+        requested_sandbox_id = None if intent == "operate" else req.sandbox_id
 
         instance = None
         # 1. Resolve or provision the bound sandbox
-        if req.sandbox_mode == "existing" and req.sandbox_id:
-            existing = sandbox_service.get_sandbox(req.sandbox_id)
+        if sandbox_mode == "existing" and requested_sandbox_id:
+            existing = sandbox_service.get_sandbox(requested_sandbox_id)
             if not existing:
-                raise ValueError(f"Selected sandbox '{req.sandbox_id}' does not exist.")
+                raise ValueError(f"Selected sandbox '{requested_sandbox_id}' does not exist.")
             bound_sandbox_id = existing.id
             instance = existing
         else:
@@ -58,9 +75,39 @@ def create_session(
             instance = sandbox_service.ensure_sandbox(spec)
             bound_sandbox_id = instance.id
 
+        # A new sandbox is stored as provisioning even after its container is up.
+        # Read the live status before deciding the workspace can be cloned.
+        fresh = sandbox_service.get_sandbox(bound_sandbox_id) if bound_sandbox_id else None
+        if fresh is not None:
+            instance = fresh
+
         branch = (req.branch or "").strip()
-        if branch and req.sandbox_mode == "existing" and bound_sandbox_id:
+        if branch and sandbox_mode == "existing" and bound_sandbox_id and intent != "build":
             service._checkout_workspace_branch(bound_sandbox_id, branch)
+
+        workspace_note = ""
+        preview_url = None
+        if intent == "build" and bound_app is not None:
+            from app.agent_runtime.app_target import prepare_build_workspace, preview_url_for
+            live = instance.status.value if hasattr(getattr(instance, "status", None), "value") else str(getattr(instance, "status", ""))
+            if live not in ("ready", "running"):
+                raise ValueError("The sandbox is not running. Resume it, or pick a new sandbox.")
+            workspace_note = prepare_build_workspace(service, bound_sandbox_id, bound_app)
+            if str(getattr(instance, "runtime_mode", "") or "") == "kubernetes":
+                from app.services.ingress_service import ingress_service
+                ingress_service.ensure_sandbox_ingress(bound_sandbox_id or instance.id)
+            preview_url = preview_url_for(instance)
+        elif intent == "operate" and bound_app is not None:
+            workspace_note = f"Troubleshooting the running container of {bound_app.name}. This sandbox is the agent's seat."
+
+        opening_messages = []
+        if workspace_note:
+            opening_messages.append(AgentChatMessage(
+                id=f"msg_{uuid.uuid4().hex[:12]}",
+                role="system",
+                content=workspace_note,
+                kind="debug",
+            ))
 
         init_status = "active"
         if hasattr(instance, "status"):
@@ -77,10 +124,13 @@ def create_session(
             sandbox_id=bound_sandbox_id,
             project_id=project_id,
             llm_model=llm_model,
+            app_id=app_id if bound_app is not None else None,
+            intent=intent,
+            preview_url=preview_url,
             status=init_status,
             created_at=now_utc.isoformat(),
             updated_at=now_utc.isoformat(),
-            messages=[],
+            messages=opening_messages,
         )
 
         # Persist to PostgreSQL
@@ -96,10 +146,13 @@ def create_session(
                         sandbox_id=bound_sandbox_id,
                         project_id=project_id,
                         llm_model=llm_model,
+                        app_id=app_id if bound_app is not None else None,
+                        intent=intent,
+                        preview_url=preview_url,
                         status=init_status,
                         created_at=now_utc,
                         updated_at=now_utc,
-                        messages=[],
+                        messages=[message.model_dump() for message in opening_messages],
                     )
                     db.add(db_row)
                     db.commit()

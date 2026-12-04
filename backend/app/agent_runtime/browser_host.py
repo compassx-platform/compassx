@@ -123,7 +123,7 @@ class BrowserHost:
         def run() -> dict:
             return self._open(key, clean, width, height)
 
-        return self._call(run, timeout=60)
+        return self._call(run, timeout=120)
 
     def frame(self, key: str) -> tuple[bytes, int, int]:
         def run() -> tuple[bytes, int, int]:
