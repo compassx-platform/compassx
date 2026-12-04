@@ -5,6 +5,17 @@ All notable changes to the CompassX Platform will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.17.8] - 2026-12-04
+
+### 🐛 Bug Fixes
+
+#### Sandbox Preview & Dev Server Connectivity
+- **HTTP Sandbox Preview Ingress ([`ingress_service.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/app/services/ingress_service.py))**: Serves dynamically created sandbox preview hosts over plain HTTP without TLS certificate or cert-manager annotations so sandbox subdomains never encounter certificate mismatches.
+- **Vite HMR Port & Bind Hint ([`app_target.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/app/agent_runtime/app_target.py))**: Passes explicit `VITE_HMR_CLIENT_PORT=80` hints when preview URLs omit port `80` and instructs Agent Runtime build sessions to bind dev servers on `0.0.0.0:8080` for cluster ingress reachability.
+- **Test Coverage ([`test_preview_and_runtime_mode.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/tests/test_preview_and_runtime_mode.py), [`test_agent_runtime_app_target.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/tests/unit/test_agent_runtime_app_target.py))**: Updated preview URL, ingress TLS, and HMR client port assertions.
+
+---
+
 ## [0.17.7] - 2026-12-04
 
 ### ✨ Features & Enhancements
