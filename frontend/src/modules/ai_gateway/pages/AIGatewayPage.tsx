@@ -138,9 +138,9 @@ const PROVIDER_METADATA: Record<
   },
   compatible: {
     label: 'OpenAI-Compatible',
-    description: 'Custom proxy, LiteLLM, vLLM, or OpenRouter endpoint.',
-    defaultBaseUrl: 'https://api.together.xyz/v1',
-    keyPlaceholder: 'Bearer API Token',
+    description: 'Custom OpenAI-compatible host such as DeepInfra, LiteLLM, vLLM, or OpenRouter.',
+    defaultBaseUrl: '',
+    keyPlaceholder: 'Provider API token',
   },
   bedrock: {
     label: 'AWS Bedrock',
@@ -235,22 +235,31 @@ const GrokIcon: React.FC<{ size?: number }> = ({ size = 15 }) => (
 );
 
 interface ProviderPillOption {
+  id: string;
   type: AIProviderType;
   label: string;
   icon: React.ReactNode;
 }
 
 const PROVIDER_PILLS: ProviderPillOption[] = [
-  { type: 'openai', label: 'OpenAI', icon: <OpenAIIcon size={15} /> },
-  { type: 'azure', label: 'Azure OpenAI', icon: <AzureIcon size={15} /> },
-  { type: 'anthropic', label: 'Anthropic', icon: <AnthropicIcon size={15} /> },
-  { type: 'grok', label: 'xAI Grok', icon: <GrokIcon size={15} /> },
-  { type: 'compatible', label: 'Microsoft Foundry', icon: <MicrosoftIcon size={15} /> },
-  { type: 'gemini', label: 'Gemini Enterprise', icon: <GeminiIcon size={15} /> },
-  { type: 'bedrock', label: 'Amazon Bedrock', icon: <BedrockIcon size={15} /> },
-  { type: 'vertex', label: 'Google Vertex AI', icon: <VertexIcon size={15} /> },
-  { type: 'ollama', label: 'Ollama (Local)', icon: <Terminal size={14} color="#10B981" /> },
+  { id: 'openai', type: 'openai', label: 'OpenAI', icon: <OpenAIIcon size={15} /> },
+  { id: 'azure', type: 'azure', label: 'Azure OpenAI', icon: <AzureIcon size={15} /> },
+  { id: 'anthropic', type: 'anthropic', label: 'Anthropic', icon: <AnthropicIcon size={15} /> },
+  { id: 'grok', type: 'grok', label: 'xAI Grok', icon: <GrokIcon size={15} /> },
+  { id: 'compatible', type: 'compatible', label: 'Microsoft Foundry', icon: <MicrosoftIcon size={15} /> },
+  { id: 'custom', type: 'compatible', label: 'Custom', icon: <Server size={14} color="#64748B" /> },
+  { id: 'gemini', type: 'gemini', label: 'Gemini Enterprise', icon: <GeminiIcon size={15} /> },
+  { id: 'bedrock', type: 'bedrock', label: 'Amazon Bedrock', icon: <BedrockIcon size={15} /> },
+  { id: 'vertex', type: 'vertex', label: 'Google Vertex AI', icon: <VertexIcon size={15} /> },
+  { id: 'ollama', type: 'ollama', label: 'Ollama (Local)', icon: <Terminal size={14} color="#10B981" /> },
 ];
+
+function providerPillId(type: AIProviderType, baseUrl: string): string {
+  if (type !== 'compatible') return type;
+  const url = baseUrl.toLowerCase();
+  if (url.includes('azure.com') || url.includes('foundry') || url.includes('cognitiveservices')) return 'compatible';
+  return 'custom';
+}
 
 interface CatalogModelItem {
   id: string;
@@ -377,6 +386,7 @@ export default function AIGatewayPage() {
     azure_api_version: '2024-06-01',
     is_active: true,
   });
+  const [selectedProviderPill, setSelectedProviderPill] = useState('openai');
 
   const [showApiKey, setShowApiKey] = useState(false);
   const [savingProvider, setSavingProvider] = useState(false);
@@ -739,6 +749,7 @@ export default function AIGatewayPage() {
       azure_api_version: '2024-06-01',
       is_active: true,
     });
+    setSelectedProviderPill('openai');
     setShowApiKey(false);
     setAllowAllModels(true);
     setSelectedModels(new Set());
@@ -759,6 +770,7 @@ export default function AIGatewayPage() {
       azure_api_version: p.config?.api_version || p.config?.azure_api_version || '2024-06-01',
       is_active: p.is_active,
     });
+    setSelectedProviderPill(providerPillId(p.provider_type, p.base_url || ''));
     setShowApiKey(false);
     setViewMode('edit_provider');
     fetchAIModelEndpoints()
@@ -779,12 +791,14 @@ export default function AIGatewayPage() {
       .catch(() => undefined);
   };
 
-  const handleSelectProviderType = (type: AIProviderType) => {
+  const handleSelectProviderType = (pill: ProviderPillOption) => {
+    const type = pill.type;
     const meta = PROVIDER_METADATA[type];
+    setSelectedProviderPill(pill.id);
     setProviderForm((prev) => ({
       ...prev,
       provider_type: type,
-      base_url: type === 'azure' ? '' : meta.defaultBaseUrl,
+      base_url: pill.id === 'custom' || type === 'azure' ? '' : meta.defaultBaseUrl,
     }));
     if (type === 'grok') {
       setCustomModelsMap((prev) => ({ ...prev, grok: [] }));
@@ -2180,12 +2194,12 @@ export default function AIGatewayPage() {
             <div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
                 {PROVIDER_PILLS.map((p) => {
-                  const isSelected = providerForm.provider_type === p.type;
+                  const isSelected = selectedProviderPill === p.id;
                   return (
                     <button
-                      key={p.type}
+                      key={p.id}
                       type="button"
-                      onClick={() => handleSelectProviderType(p.type)}
+                      onClick={() => handleSelectProviderType(p)}
                       style={{
                         display: 'inline-flex',
                         alignItems: 'center',
@@ -2311,7 +2325,11 @@ export default function AIGatewayPage() {
                 </label>
                 <input
                   type="text"
-                  placeholder={`${PROVIDER_METADATA[providerForm.provider_type]?.defaultBaseUrl || ''} (optional)`}
+                  placeholder={
+                    selectedProviderPill === 'custom'
+                      ? 'https://api.deepinfra.com/v1/openai'
+                      : `${PROVIDER_METADATA[providerForm.provider_type]?.defaultBaseUrl || ''} (optional)`
+                  }
                   value={providerForm.base_url}
                   onChange={(e) => setProviderForm({ ...providerForm, base_url: e.target.value })}
                   style={{
@@ -2325,6 +2343,11 @@ export default function AIGatewayPage() {
                     height: 36,
                   }}
                 />
+                {selectedProviderPill === 'custom' && (
+                  <div style={{ marginTop: 6, fontSize: '0.75rem', color: 'var(--color-text-muted)', lineHeight: 1.45 }}>
+                    Use any OpenAI-compatible host. For DeepInfra, set the base URL to https://api.deepinfra.com/v1/openai, paste the DeepInfra API key, then add the model name, for example zai-org/GLM-5.3.
+                  </div>
+                )}
               </div>
 
               {/* Azure Specific */}
@@ -2431,6 +2454,59 @@ export default function AIGatewayPage() {
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  {filteredCatalogModels.length > 0 && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const base = allowAllModels
+                            ? new Set(currentModels.map((model) => model.id))
+                            : new Set(selectedModels);
+                          filteredCatalogModels.forEach((model) => base.add(model.id));
+                          setSelectedModels(base);
+                          setAllowAllModels(currentModels.length > 0 && base.size === currentModels.length);
+                        }}
+                        style={{
+                          padding: '4px 12px',
+                          borderRadius: 6,
+                          border: '1px solid var(--color-border)',
+                          background: 'var(--color-bg)',
+                          color: 'var(--color-text)',
+                          fontSize: '0.78rem',
+                          cursor: 'pointer',
+                          height: 32,
+                          fontWeight: 500,
+                        }}
+                      >
+                        Select all
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const listed = new Set(filteredCatalogModels.map((model) => model.id));
+                          const base = allowAllModels
+                            ? new Set(currentModels.map((model) => model.id))
+                            : new Set(selectedModels);
+                          listed.forEach((id) => base.delete(id));
+                          setSelectedModels(base);
+                          setAllowAllModels(false);
+                        }}
+                        style={{
+                          padding: '4px 12px',
+                          borderRadius: 6,
+                          border: '1px solid var(--color-border)',
+                          background: 'var(--color-bg)',
+                          color: 'var(--color-text)',
+                          fontSize: '0.78rem',
+                          cursor: 'pointer',
+                          height: 32,
+                          fontWeight: 500,
+                        }}
+                      >
+                        Deselect all
+                      </button>
+                    </>
+                  )}
                   {currentModels.length > 0 && (
                     <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.78rem', cursor: 'pointer', color: 'var(--color-text)', fontWeight: 500 }}>
                       <input
