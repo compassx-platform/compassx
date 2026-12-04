@@ -5,6 +5,16 @@ All notable changes to the CompassX Platform will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.17.6] - 2026-12-04
+
+### ✨ Features & Enhancements
+
+#### AI Gateway Provider & Model Selection
+- **Custom OpenAI-Compatible Provider Pill ([`AIGatewayPage.tsx`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/frontend/src/modules/ai_gateway/pages/AIGatewayPage.tsx))**: Added a dedicated `Custom` provider pill alongside `Microsoft Foundry` for `compatible` providers, with URL-based detection on edit and DeepInfra / OpenAI-compatible base URL guidance.
+- **Bulk Model Catalog Selection ([`AIGatewayPage.tsx`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/frontend/src/modules/ai_gateway/pages/AIGatewayPage.tsx))**: Added `Select all` and `Deselect all` quick-action buttons on filtered provider model lists in the AI Gateway provider configuration UI.
+
+---
+
 ## [0.17.5] - 2026-12-03
 
 ### 🚀 Highlights
