@@ -3,8 +3,9 @@ import { NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'reac
 import {
   FileText,
   ChevronRight,
-  ChevronLeft,
   ChevronDown,
+  PanelLeftClose,
+  PanelLeftOpen,
   Sparkles,
   CircleUserRound,
   Settings,
@@ -151,7 +152,6 @@ export default function AppShell() {
     if (scopedPathname.startsWith('/logo') || scopedPathname.startsWith('/brand-logo')) return 'Logo Showcase';
     if (scopedPathname.startsWith('/design-system')) return 'Design System';
     if (scopedPathname.startsWith('/settings') || scopedPathname.startsWith('/workspace-settings')) return 'Workspace Settings';
-    if (scopedPathname.startsWith('/account-settings') || scopedPathname.startsWith('/account/settings')) return 'Account Settings';
     if (scopedPathname.startsWith('/ontology') || scopedPathname.startsWith('/topology')) return 'Ontology';
     return 'CompassX';
 
@@ -190,23 +190,6 @@ export default function AppShell() {
     <div className="app-shell">
       {!hideSidebar && (
         <nav className={`app-sidebar glass ${isSidebarCollapsed ? 'is-collapsed' : ''} ${activeAppId === 'portal' ? 'is-portal' : ''}`}>
-          {/* Edge Toggle Handle sitting right on the border */}
-          <button
-            type="button"
-            className="app-sidebar-edge-toggle"
-            onClick={() => {
-              setIsSidebarCollapsed((collapsed) => {
-                const next = !collapsed;
-                writeStoredSidebarCollapsed(next);
-                return next;
-              });
-            }}
-            aria-label={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            title={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          >
-            {isSidebarCollapsed ? <ChevronRight size={12} strokeWidth={2.4} /> : <ChevronLeft size={12} strokeWidth={2.4} />}
-          </button>
-
           <div className="app-sidebar-header">
             <div
               className="app-sidebar-logo"
@@ -227,6 +210,21 @@ export default function AppShell() {
                 </>
               )}
             </div>
+            <button
+              type="button"
+              className="app-sidebar-edge-toggle"
+              onClick={() => {
+                setIsSidebarCollapsed((collapsed) => {
+                  const next = !collapsed;
+                  writeStoredSidebarCollapsed(next);
+                  return next;
+                });
+              }}
+              aria-label={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              title={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            >
+              {isSidebarCollapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+            </button>
           </div>
 
           {activeAppId === 'portal' ? (
@@ -249,7 +247,12 @@ export default function AppShell() {
                       key={item.to}
                       to={appPath(item.to)}
                       end={item.end}
-                      className={({ isActive }) => `app-sidebar-link ${isActive ? 'is-active' : ''}`}
+                      className={({ isActive }) => {
+                        const agentCatalog = item.to === '/ai-gateway'
+                          && scopedPathname.startsWith('/agents')
+                          && !scopedPathname.startsWith('/agents/runtime');
+                        return `app-sidebar-link ${(isActive || agentCatalog) ? 'is-active' : ''}`;
+                      }}
                       title={item.label}
                     >
                       <item.icon size={16} className="app-sidebar-link-icon" />
@@ -578,60 +581,33 @@ export default function AppShell() {
                     </div>
                   </div>
 
-                  {/* Account Console & Account Settings — Account Admin Only */}
+                  {/* Account Console — Account Admin Only */}
                   {isAccountAdmin && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setProfileMenuOpen(false);
-                          rawNavigate('/account');
-                        }}
-                        style={{
-                          width: '100%',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 10,
-                          padding: '8px 12px',
-                          borderRadius: 8,
-                          border: 'none',
-                          background: 'transparent',
-                          color: 'var(--color-text)',
-                          cursor: 'pointer',
-                          textAlign: 'left',
-                          fontSize: '0.84rem',
-                        }}
-                      >
-                        <Settings size={15} />
-                        <span style={{ flex: 1 }}>Account Console</span>
-                        <ChevronRight size={13} style={{ opacity: 0.45 }} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setProfileMenuOpen(false);
-                          navigate('/account/settings');
-                        }}
-                        style={{
-                          width: '100%',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 10,
-                          padding: '8px 12px',
-                          borderRadius: 8,
-                          border: 'none',
-                          background: 'transparent',
-                          color: 'var(--color-text)',
-                          cursor: 'pointer',
-                          textAlign: 'left',
-                          fontSize: '0.84rem',
-                        }}
-                      >
-                        <Sliders size={15} />
-                        <span style={{ flex: 1 }}>Account Settings</span>
-                        <ChevronRight size={13} style={{ opacity: 0.45 }} />
-                      </button>
-                    </>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProfileMenuOpen(false);
+                        rawNavigate('/account');
+                      }}
+                      style={{
+                        width: '100%',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 10,
+                        padding: '8px 12px',
+                        borderRadius: 8,
+                        border: 'none',
+                        background: 'transparent',
+                        color: 'var(--color-text)',
+                        cursor: 'pointer',
+                        textAlign: 'left',
+                        fontSize: '0.84rem',
+                      }}
+                    >
+                      <Settings size={15} />
+                      <span style={{ flex: 1 }}>Account Console</span>
+                      <ChevronRight size={13} style={{ opacity: 0.45 }} />
+                    </button>
                   )}
 
                   {/* Workspace Settings */}

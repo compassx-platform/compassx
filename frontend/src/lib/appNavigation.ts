@@ -1,6 +1,6 @@
 import { useCallback, type ElementType } from 'react';
 import { useLocation, useNavigate, useParams, type NavigateOptions, type To } from 'react-router-dom';
-import { Briefcase, Code2, Layers, Zap, LayoutDashboard, FileText, Database, GitBranch, Cable, BookOpen, ServerCog, History, Activity, Home, Sparkles, Network, LayoutGrid, Compass, BarChart2, Globe, Folder, TerminalSquare } from 'lucide-react';
+import { Activity, BookOpen, BrainCircuit, Briefcase, Cable, Compass, Database, History, Home, LayoutDashboard, LayoutGrid, Network, NotebookPen, TerminalSquare, Warehouse, Zap } from 'lucide-react';
 
 export const APP_IDS = ['platform', 'apps', 'portal'] as const;
 export type AppId = (typeof APP_IDS)[number];
@@ -38,7 +38,7 @@ const PLATFORM_NAV_GROUPS: NavGroup[] = [
   {
     items: [
       { to: '/home', icon: Home, label: 'Home', end: true },
-      { to: '/notebooks', icon: Code2, label: 'Notebooks', end: false },
+      { to: '/notebooks', icon: NotebookPen, label: 'Notebooks', end: false },
       { to: '/jobs', icon: Briefcase, label: 'Jobs', end: false },
       { to: '/dashboards', icon: LayoutDashboard, label: 'Dashboards', end: false },
     ],
@@ -47,17 +47,16 @@ const PLATFORM_NAV_GROUPS: NavGroup[] = [
     title: 'Data',
     items: [
       { to: '/data-catalog', icon: BookOpen, label: 'Data Catalog', end: false },
-      { to: '/sql-warehouse/editor', icon: Code2, label: 'SQL Editor', end: false },
-      { to: '/sql-warehouse/warehouses', icon: ServerCog, label: 'SQL Warehouses', end: false },
+      { to: '/sql-warehouse/editor', icon: Database, label: 'SQL Editor', end: false },
+      { to: '/sql-warehouse/warehouses', icon: Warehouse, label: 'SQL Warehouses', end: false },
       { to: '/sql-warehouse/history', icon: History, label: 'Query History', end: false },
     ],
   },
   {
     title: 'AI & Meaning',
     items: [
-      { to: '/agents', icon: Layers, label: 'Agents', end: false },
+      { to: '/ai-gateway', icon: BrainCircuit, label: 'AI Gateway', end: false },
       { to: '/agent-runtime', icon: TerminalSquare, label: 'Agent Runtime', end: false },
-      { to: '/ai-gateway', icon: Sparkles, label: 'AI Gateway', end: false },
       { to: '/ontology', icon: Network, label: 'Ontology', end: false },
       { to: '/connections', icon: Cable, label: 'Connections', end: false },
     ],

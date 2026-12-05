@@ -57,6 +57,31 @@ class UserListItem(BaseModel):
     last_login_at: datetime | None
     created_at: datetime
 
+class UserGroupOut(BaseModel):
+    id: str
+    name: str
+
+class UserWorkspaceOut(BaseModel):
+    workspace_id: str
+    name: str | None
+    slug: str | None
+    status: str | None
+    role_id: str
+    is_default: bool
+    granted_at: datetime
+
+class UserDetailOut(BaseModel):
+    id: str
+    email: str
+    display_name: str | None
+    status: str
+    account_role: str | None
+    auth_provider: str
+    last_login_at: datetime | None
+    created_at: datetime
+    groups: list[UserGroupOut]
+    workspaces: list[UserWorkspaceOut]
+
 class InviteIn(BaseModel):
     email: str
     target_scope: str               # 'account' | 'workspace'

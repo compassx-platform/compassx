@@ -1287,18 +1287,21 @@ const sectionBodyStyle: React.CSSProperties = {
 
 interface AgentsPageProps {
   initialDrawerOpen?: boolean;
+  section?: AgentsPageTab;
 }
 
-export default function AgentsPage({ initialDrawerOpen = false }: AgentsPageProps = {}) {
+export default function AgentsPage({ initialDrawerOpen = false, section }: AgentsPageProps = {}) {
   const navigate = useScopedNavigate();
   const { data: agents, isLoading, error } = useAgents();
   const deleteMutation = useDeleteAgent();
   const cloneMutation = useCloneAgent();
   const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
+  const embedded = section != null;
   const tabParam = searchParams.get("tab");
   const initialTab: AgentsPageTab = tabParam === "tools" ? "tools" : tabParam === "skills" ? "skills" : tabParam === "streams" ? "streams" : tabParam === "llm_calls" ? "llm_calls" : tabParam === "budgets" ? "budgets" : tabParam === "usage" ? "usage" : "agents";
-  const [tab, setTab] = useState<AgentsPageTab>(initialTab);
+  const [ownTab, setOwnTab] = useState<AgentsPageTab>(initialTab);
+  const tab = section ?? ownTab;
   const [search, setSearch] = useState("");
 
   const [drawerState, setDrawerState] = useState<{ open: boolean; agentId: number | null }>({
@@ -1333,35 +1336,47 @@ export default function AgentsPage({ initialDrawerOpen = false }: AgentsPageProp
   }
 
   return (
-    <div className="page-section agents-page">
-      <div className="asset-import-breadcrumb" aria-label="Breadcrumb" style={{ marginBottom: 8 }}>
-        <span className={tab === "agents" ? "asset-breadcrumb-current" : undefined}>Agents</span>
-        {tab !== "agents" && (
-          <>
-            <span>/</span>
-            <span className="asset-breadcrumb-current">
-              {tab === "tools" ? "Tools" : tab === "skills" ? "Skills Library" : tab === "streams" ? "Active Streams" : tab === "llm_calls" ? "LLM Call Logs" : tab === "budgets" ? "Budgets" : "Usage"}
-            </span>
-          </>
-        )}
-      </div>
+    <div className={embedded ? "page-section agents-page agents-page-embedded" : "page-section agents-page"}>
+      {!embedded && (
+        <>
+          <div className="asset-import-breadcrumb" aria-label="Breadcrumb" style={{ marginBottom: 8 }}>
+            <span className={tab === "agents" ? "asset-breadcrumb-current" : undefined}>Agents</span>
+            {tab !== "agents" && (
+              <>
+                <span>/</span>
+                <span className="asset-breadcrumb-current">
+                  {tab === "tools" ? "Tools" : tab === "skills" ? "Skills Library" : tab === "streams" ? "Active Streams" : tab === "llm_calls" ? "LLM Call Logs" : tab === "budgets" ? "Budgets" : "Usage"}
+                </span>
+              </>
+            )}
+          </div>
 
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">Agents</h1>
-          <p className="page-subtitle">Create agents and review the tools they can use.</p>
-        </div>
-        <div style={{ display: "flex", gap: 8 }}>
-          <button
-            className="btn btn-primary"
-            onClick={() => setDrawerState({ open: true, agentId: null })}
-          >
+          <div className="page-header">
+            <div>
+              <h1 className="page-title">Agents</h1>
+              <p className="page-subtitle">Create agents and review the tools they can use.</p>
+            </div>
+            <div style={{ display: "flex", gap: 8 }}>
+              <button
+                className="btn btn-primary"
+                onClick={() => setDrawerState({ open: true, agentId: null })}
+              >
+                <Plus size={15} /> New Agent
+              </button>
+            </div>
+          </div>
+
+          <PageTabs tabs={AGENTS_PAGE_TABS} value={tab} onChange={(value) => { setOwnTab(value); setSearchParams({ tab: value }); }} />
+        </>
+      )}
+
+      {embedded && tab === "agents" && (
+        <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 12 }}>
+          <button className="btn btn-primary" onClick={() => setDrawerState({ open: true, agentId: null })}>
             <Plus size={15} /> New Agent
           </button>
         </div>
-      </div>
-
-      <PageTabs tabs={AGENTS_PAGE_TABS} value={tab} onChange={(value) => { setTab(value); setSearchParams({ tab: value }); }} />
+      )}
 
       {tab === "agents" ? (
         <>

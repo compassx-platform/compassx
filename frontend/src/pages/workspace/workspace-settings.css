@@ -8,6 +8,12 @@
   font-family: inherit;
 }
 
+.ws-settings-page.is-embedded {
+  padding: 8px 0 48px;
+  max-width: none;
+  margin: 0;
+}
+
 .ws-settings-header {
   margin-bottom: 28px;
 }

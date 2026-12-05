@@ -89,6 +89,34 @@ export interface UserListItem extends UserOut {
   workspace_count: number;
 }
 
+export interface UserGroupDetail {
+  id: string;
+  name: string;
+}
+
+export interface UserWorkspaceDetail {
+  workspace_id: string;
+  name: string | null;
+  slug: string | null;
+  status: string | null;
+  role_id: string;
+  is_default: boolean;
+  granted_at: string;
+}
+
+export interface UserDetail {
+  id: string;
+  email: string;
+  display_name: string | null;
+  status: string;
+  account_role: string | null;
+  auth_provider: string;
+  last_login_at: string | null;
+  created_at: string;
+  groups: UserGroupDetail[];
+  workspaces: UserWorkspaceDetail[];
+}
+
 export interface InviteOut {
   id: string; email: string; target_scope: string;
   target_workspace_id: string | null; proposed_account_role_id: string | null;
@@ -182,6 +210,9 @@ export const fetchEntryPoint = async (deepLinkWorkspaceId?: string): Promise<Ent
 
 export const fetchUsers = async (): Promise<UserListItem[]> =>
   (await api.get("/api/um/account/users")).data;
+
+export const fetchUser = async (userId: string): Promise<UserDetail> =>
+  (await api.get(`/api/um/account/users/${userId}`)).data;
 
 export const createUser = async (payload: {
   email: string; display_name: string; password: string; account_role?: string;
@@ -300,8 +331,11 @@ export const useEntryPoint = (deepLink?: string) =>
     retry: false, enabled: !!getToken(), staleTime: 60_000,
   });
 
-export const useUsers = () =>
-  useQuery({ queryKey: ["um-users"], queryFn: fetchUsers, staleTime: 30_000 });
+export const useUsers = (enabled = true) =>
+  useQuery({ queryKey: ["um-users"], queryFn: fetchUsers, staleTime: 30_000, enabled });
+
+export const useUser = (userId: string | null) =>
+  useQuery({ queryKey: ["um-user", userId], queryFn: () => fetchUser(userId as string), enabled: !!userId });
 
 export const useInvites = () =>
   useQuery({ queryKey: ["um-invites"], queryFn: fetchInvites, staleTime: 30_000 });
@@ -397,6 +431,9 @@ export const useAssignWorkspacePrincipal = (workspaceId: string) => {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["um-ws-members", workspaceId] });
       qc.invalidateQueries({ queryKey: ["um-candidate-principals", workspaceId] });
+      qc.invalidateQueries({ queryKey: ["um-user"] });
+      qc.invalidateQueries({ queryKey: ["um-users"] });
+      qc.invalidateQueries({ queryKey: ["um-workspaces-admin"] });
     },
   });
 };
@@ -409,6 +446,9 @@ export const useInviteToWorkspace = (workspaceId: string) => {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["um-ws-members", workspaceId] });
       qc.invalidateQueries({ queryKey: ["um-candidate-principals", workspaceId] });
+      qc.invalidateQueries({ queryKey: ["um-user"] });
+      qc.invalidateQueries({ queryKey: ["um-users"] });
+      qc.invalidateQueries({ queryKey: ["um-workspaces-admin"] });
     },
   });
 };
@@ -421,6 +461,9 @@ export const useCreateWorkspaceUser = (workspaceId: string) => {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["um-ws-members", workspaceId] });
       qc.invalidateQueries({ queryKey: ["um-candidate-principals", workspaceId] });
+      qc.invalidateQueries({ queryKey: ["um-user"] });
+      qc.invalidateQueries({ queryKey: ["um-users"] });
+      qc.invalidateQueries({ queryKey: ["um-workspaces-admin"] });
     },
   });
 };
@@ -430,7 +473,10 @@ export const useUpdateMemberRole = (workspaceId: string) => {
   return useMutation({
     mutationFn: ({ principalId, roleId }: { principalId: string; roleId: string }) =>
       updateMemberRole(workspaceId, principalId, roleId),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["um-ws-members", workspaceId] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["um-ws-members", workspaceId] });
+      qc.invalidateQueries({ queryKey: ["um-user"] });
+    },
   });
 };
 
@@ -441,6 +487,9 @@ export const useRemoveWorkspaceMember = (workspaceId: string) => {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["um-ws-members", workspaceId] });
       qc.invalidateQueries({ queryKey: ["um-candidate-principals", workspaceId] });
+      qc.invalidateQueries({ queryKey: ["um-user"] });
+      qc.invalidateQueries({ queryKey: ["um-users"] });
+      qc.invalidateQueries({ queryKey: ["um-workspaces-admin"] });
     },
   });
 };

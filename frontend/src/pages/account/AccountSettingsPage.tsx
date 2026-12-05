@@ -31,7 +31,8 @@ import {
 import { useToast } from '@/lib/toast';
 import '../workspace/workspace-settings.css';
 
-export default function AccountSettingsPage() {
+export default function AccountSettingsPage({ embedded = false }: { embedded?: boolean }) {
+  const pageClass = embedded ? 'ws-settings-page is-embedded' : 'ws-settings-page';
   const toast = useToast();
   const { data: accountData, isLoading, error } = useAccountSettings();
   const updateSettingsMutation = useUpdateAccountSettings();
@@ -517,7 +518,7 @@ export default function AccountSettingsPage() {
 
   if (isLoading) {
     return (
-      <div className="ws-settings-page" style={{ display: 'flex', justifyContent: 'center', padding: '100px 0' }}>
+      <div className={pageClass} style={{ display: 'flex', justifyContent: 'center', padding: '100px 0' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: 'var(--color-text-muted)' }}>
           <Loader2 size={24} className="spin" style={{ animation: 'spin 1s linear infinite' }} />
           <span>Loading account settings...</span>
@@ -528,7 +529,7 @@ export default function AccountSettingsPage() {
 
   if (error || !accountData) {
     return (
-      <div className="ws-settings-page">
+      <div className={pageClass}>
         <div
           style={{
             padding: '20px',
@@ -549,7 +550,7 @@ export default function AccountSettingsPage() {
   const appWorkloads = appNodePool.app_workloads || { total_apps: 0, apps: [] };
 
   return (
-    <div className="ws-settings-page">
+    <div className={pageClass}>
       {/* Header */}
       <div className="ws-settings-header">
         <h1 className="ws-settings-title">Account Settings</h1>

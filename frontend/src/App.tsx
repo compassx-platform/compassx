@@ -5,7 +5,7 @@ import { Loader2 } from 'lucide-react';
 import './_ingestion_styles.css';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from '@/lib/queryClient';
-import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ThemeProvider } from '@/design-system';
 
 // ── MF Singleton check ──────────────────────────────────────────────────────
@@ -76,7 +76,7 @@ const LoginPage          = lazy(() => import('@/pages/auth/LoginPage'));
 const PortalLoginPage    = lazy(() => import('@/pages/auth/PortalLoginPage'));
 const SetupWizardPage    = lazy(() => import('@/pages/setup/SetupWizardPage'));
 const AccountConsolePage = lazy(() => import('@/pages/account/AccountConsolePage'));
-const AccountSettingsPage = lazy(() => import('@/pages/account/AccountSettingsPage'));
+const AccountUserPage = lazy(() => import('@/pages/account/AccountUserPage'));
 const WorkspaceMembersPage = lazy(() => import('@/pages/workspace/WorkspaceMembersPage'));
 const InviteAcceptancePage = lazy(() => import('@/pages/invite/InviteAcceptancePage'));
 const WorkspacePickerPage  = lazy(() => import('@/pages/workspace-picker/WorkspacePickerPage'));
@@ -214,6 +214,18 @@ function WorkspaceHomePage() {
   return <LandingPage />;
 }
 
+function LegacyAgentsRedirect() {
+  const [params] = useSearchParams();
+  const next = new URLSearchParams();
+  const sub = params.get("tab") || params.get("agentTab");
+  next.set("tab", sub === "skills" ? "skills" : "agents");
+  for (const key of ["create", "new", "edit"]) {
+    const value = params.get(key);
+    if (value) next.set(key, value);
+  }
+  return <Navigate to={`../ai-gateway?${next.toString()}`} relative="path" replace />;
+}
+
 function WorkspaceIndex() {
   const { workspaceSlug } = useParams<{ workspaceSlug: string }>();
   return <Navigate to={`/w/${workspaceSlug}/${DEFAULT_APP_ID}`} replace />;
@@ -279,8 +291,9 @@ export default function App() {
               <Route path="/workspace-picker"    element={<UMSuspense><WorkspacePickerPage /></UMSuspense>} />
               <Route path="/no-workspace-access" element={<UMSuspense><NoWorkspacePage /></UMSuspense>} />
               <Route path="/account"             element={<UMSuspense><AccountConsolePage /></UMSuspense>} />
-              <Route path="/account/settings"    element={<UMSuspense><AccountSettingsPage /></UMSuspense>} />
-              <Route path="/account-settings"    element={<UMSuspense><AccountSettingsPage /></UMSuspense>} />
+              <Route path="/account/users/:userId" element={<UMSuspense><AccountUserPage /></UMSuspense>} />
+              <Route path="/account/settings"    element={<Navigate to="/account?tab=settings" replace />} />
+              <Route path="/account-settings"    element={<Navigate to="/account?tab=settings" replace />} />
               <Route path="/account/workspaces/:workspaceId/members" element={<UMSuspense><WorkspaceMembersPage /></UMSuspense>} />
               <Route path="/design-system"        element={<DesignSystemShowcasePage />} />
               <Route path="/ontology"             element={<OntologyPage />} />
@@ -316,7 +329,7 @@ export default function App() {
                   <Route path="sql-warehouse/:tab" element={<UMSuspense><SqlWarehousePage /></UMSuspense>} />
                   <Route path="sql-warehouse/:tab/:warehouseId" element={<UMSuspense><SqlWarehousePage /></UMSuspense>} />
                   <Route path="sql-warehouse/:tab/:warehouseId/:subtab" element={<UMSuspense><SqlWarehousePage /></UMSuspense>} />
-                  <Route path="agents" element={<AgentsPage />} />
+                  <Route path="agents" element={<LegacyAgentsRedirect />} />
                   <Route path="agents/new" element={<AgentBuilderPage />} />
                   <Route path="agents/create" element={<AgentBuilderPage />} />
                   <Route path="agents/tools/:toolKey" element={<AgentToolDetailPage />} />
@@ -370,9 +383,8 @@ export default function App() {
                   {/* Workspace Settings */}
                   <Route path="settings" element={<WorkspaceSettingsPage />} />
                   <Route path="workspace-settings" element={<WorkspaceSettingsPage />} />
-                  {/* Account Settings */}
-                  <Route path="account-settings" element={<UMSuspense><AccountSettingsPage /></UMSuspense>} />
-                  <Route path="account/settings" element={<UMSuspense><AccountSettingsPage /></UMSuspense>} />
+                  <Route path="account-settings" element={<Navigate to="/account?tab=settings" replace />} />
+                  <Route path="account/settings" element={<Navigate to="/account?tab=settings" replace />} />
                   {/* Fallback for unhandled sub-routes inside an app */}
                   <Route path="*" element={<AppHomeRedirect />} />
                 </Route>

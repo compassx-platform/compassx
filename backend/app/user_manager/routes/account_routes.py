@@ -203,6 +203,7 @@ for _name, _value in vars(_prelude).items():
         globals()[_name] = _value
 
 from app.user_manager.http.account.application.list_users import list_users as list_users_action
+from app.user_manager.http.account.application.get_user import get_user as get_user_action
 from app.user_manager.http.account.application.create_user import create_user as create_user_action
 from app.user_manager.http.account.application.suspend_user import suspend_user as suspend_user_action
 from app.user_manager.http.account.application.reactivate_user import reactivate_user as reactivate_user_action
@@ -243,6 +244,16 @@ def list_users(
     system_db: Session = Depends(get_system_db),
 ):
     return list_users_action(admin=admin, account_db=account_db, system_db=system_db)
+
+
+@router.get("/users/{user_id}", response_model=UserDetailOut)
+def get_user(
+    user_id: str,
+    admin: UmUser = Depends(require_um_account_admin),
+    account_db: Session = Depends(get_account_db),
+    system_db: Session = Depends(get_system_db),
+):
+    return get_user_action(user_id=user_id, admin=admin, account_db=account_db, system_db=system_db)
 
 
 @router.post("/users", response_model=UserListItem, status_code=201)

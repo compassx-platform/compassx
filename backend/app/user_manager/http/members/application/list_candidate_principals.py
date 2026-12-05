@@ -57,7 +57,7 @@ def list_candidate_principals(
     # 3. Service Principals
     sps = account_db.query(UmServicePrincipal).filter(
         UmServicePrincipal.account_id == user.account_id,
-        UmServicePrincipal.active == True,
+        UmServicePrincipal.is_active == True,
     ).all()
     for sp in sps:
         if sp.id not in assigned_ids:

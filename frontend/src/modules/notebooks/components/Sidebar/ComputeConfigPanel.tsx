@@ -595,7 +595,7 @@ except Exception as _e:
                     );
                   })()}
                   <div style={{ marginTop: '6px', fontSize: '0.74rem', color: 'var(--color-text-muted)', lineHeight: '1.35' }}>
-                    Constrained by <strong>{currentVmName}</strong> ({vmCapacityGib} GB RAM node pool). Upgrade in Account Settings to unlock higher tiers.
+                    Constrained by <strong>{currentVmName}</strong> ({vmCapacityGib} GB RAM node pool). Upgrade from Account Console, Settings, to unlock higher tiers.
                   </div>
                 </div>
               </div>

@@ -38,6 +38,7 @@ import { PageTabs } from '@/components/common/PageTabs';
 import { AppTable, type AppTableColumn } from '@/components/common/AppTable';
 import { useToast } from '@/lib/toast';
 import { useCatalogs } from '@/modules/agents/hooks/useCatalogConnections';
+import AgentsPage from '@/modules/agents/pages/AgentsPage';
 import {
   fetchAIProviders,
   fetchAIModelEndpoints,
@@ -67,7 +68,7 @@ import {
   AIProviderType,
 } from '../types';
 
-type AIGatewayTab = 'providers' | 'models' | 'mcp' | 'logs';
+type AIGatewayTab = 'providers' | 'models' | 'mcp' | 'agents' | 'tools' | 'skills' | 'streams' | 'llm_calls' | 'budgets' | 'usage' | 'logs';
 type ViewMode =
   | 'list'
   | 'add_provider'
@@ -93,8 +94,12 @@ const AI_GATEWAY_TABS = [
   { value: 'providers', label: 'Providers' },
   { value: 'models', label: 'Models' },
   { value: 'mcp', label: 'MCP' },
-  { value: 'logs', label: 'Inference & Audit Logs' },
+  { value: 'agents', label: 'Agents' },
+  { value: 'skills', label: 'Skills' },
 ] as const;
+
+const AGENT_GATEWAY_TABS = ['agents', 'skills'] as const;
+const RETIRED_GATEWAY_TABS = new Set(['tools', 'streams', 'llm_calls', 'budgets', 'usage', 'logs']);
 
 const PROVIDER_METADATA: Record<
   AIProviderType,
@@ -342,7 +347,8 @@ const HelpTooltip: React.FC<{ content: string }> = ({ content }) => {
 
 export default function AIGatewayPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const tabParam = (searchParams.get('tab') as AIGatewayTab) || 'providers';
+  const requestedTab = searchParams.get('tab') || searchParams.get('agentTab') || 'providers';
+  const tabParam = (RETIRED_GATEWAY_TABS.has(requestedTab) ? 'agents' : requestedTab) as AIGatewayTab;
   const [activeTab, setActiveTab] = useState<AIGatewayTab>(tabParam);
   const [viewMode, setViewMode] = useState<ViewMode>('list');
   const toast = useToast();
@@ -703,6 +709,10 @@ export default function AIGatewayPage() {
 
   // Load data
   const loadData = async () => {
+    if ((AGENT_GATEWAY_TABS as readonly string[]).includes(activeTab)) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       if (activeTab === 'providers') {
@@ -3720,14 +3730,16 @@ export default function AIGatewayPage() {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <button
-            onClick={loadData}
-            className="btn btn-secondary"
-            style={{ padding: '6px 12px', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: 6 }}
-          >
-            <RefreshCw size={13} className={loading ? 'spin' : ''} />
-            Refresh
-          </button>
+          {!(AGENT_GATEWAY_TABS as readonly string[]).includes(activeTab) && (
+            <button
+              onClick={loadData}
+              className="btn btn-secondary"
+              style={{ padding: '6px 12px', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            >
+              <RefreshCw size={13} className={loading ? 'spin' : ''} />
+              Refresh
+            </button>
+          )}
         </div>
       </div>
 
@@ -3739,8 +3751,12 @@ export default function AIGatewayPage() {
         style={{ marginBottom: 16 }}
       />
 
+      {(AGENT_GATEWAY_TABS as readonly string[]).includes(activeTab) && (
+        <AgentsPage section={activeTab as 'agents' | 'skills'} />
+      )}
+
       {/* Toolbar: Search & Action Bar */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 14 }}>
+      {!(AGENT_GATEWAY_TABS as readonly string[]).includes(activeTab) && <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 14 }}>
         <div className="search-bar-wrapper" style={{ width: 280 }}>
           <Search size={14} className="search-icon" />
           <input
@@ -3769,7 +3785,7 @@ export default function AIGatewayPage() {
             </button>
           )}
         </div>
-      </div>
+      </div>}
 
       {/* TAB 1: PROVIDERS */}
       {activeTab === 'providers' && (
