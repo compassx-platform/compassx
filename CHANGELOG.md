@@ -5,6 +5,19 @@ All notable changes to the CompassX Platform will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.17.9] - 2026-12-05
+
+### ✨ Features & Enhancements
+
+#### Account Console & User Management
+- **User Detail Endpoint & Page ([`get_user.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/app/user_manager/http/account/application/get_user.py), [`account_routes.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/app/user_manager/routes/account_routes.py), [`AccountUserPage.tsx`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/frontend/src/pages/account/AccountUserPage.tsx))**: Added `GET /users/{user_id}` (`UserDetailOut` returning groups and workspace role assignments) and `/account/users/:userId` detail view.
+- **Streamlined Account Console & Service Principals ([`AccountConsolePage.tsx`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/frontend/src/pages/account/AccountConsolePage.tsx), [`ServicePrincipalsTab.tsx`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/frontend/src/pages/account/ServicePrincipalsTab.tsx), [`WorkspaceMembersPage.tsx`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/frontend/src/pages/workspace/WorkspaceMembersPage.tsx))**: Unified settings under Account Console (`/account?tab=settings`), removed legacy `IdentityHubTab.tsx`, and fixed `UmServicePrincipal.is_active` filtering in [`list_candidate_principals.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/app/user_manager/http/members/application/list_candidate_principals.py).
+
+#### AI Gateway & Platform Navigation
+- **Agents & Skills inside AI Gateway ([`AIGatewayPage.tsx`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/frontend/src/modules/ai_gateway/pages/AIGatewayPage.tsx), [`AgentsPage.tsx`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/frontend/src/modules/agents/pages/AgentsPage.tsx), [`App.tsx`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/frontend/src/App.tsx), [`appNavigation.ts`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/frontend/src/lib/appNavigation.ts))**: Consolidated `Agents` and `Skills` tabs into AI Gateway with automatic redirects from legacy `/agents` routes and refreshed platform sidebar icons.
+
+---
+
 ## [0.17.8] - 2026-12-04
 
 ### 🐛 Bug Fixes
