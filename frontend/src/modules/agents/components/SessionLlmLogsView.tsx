@@ -456,7 +456,7 @@ function LlmCallDetailSheet({
   const inputMessages = useMemo(() => {
     if (!detail?.message_history) return [];
     const toolCallIds = new Set((detail.response_tool_calls || []).map((tc: any) => tc.id));
-    return detail.message_history.filter((m: any) => {
+    const history = detail.message_history.filter((m: any) => {
       if (m.role === "assistant" && m.tool_calls && m.tool_calls.some((tc: any) => toolCallIds.has(tc.id))) {
         return false;
       }
@@ -465,12 +465,24 @@ function LlmCallDetailSheet({
       }
       return true;
     });
+    const deduped: any[] = [];
+    for (const message of history) {
+      const previous = deduped[deduped.length - 1];
+      const repeatedUser =
+        previous?.role === "user" &&
+        message.role === "user" &&
+        JSON.stringify(previous.content ?? "") === JSON.stringify(message.content ?? "");
+      if (repeatedUser) continue;
+      deduped.push(message);
+    }
+    return deduped;
   }, [detail]);
 
   const expandAll = () => {
     const next: Record<string, boolean> = {
       context: true,
       prompt: true,
+      tools: true,
       llm: true,
       response: true,
     };
@@ -893,11 +905,6 @@ function LlmCallDetailSheet({
                             {detail.skills_injected.length} skills
                           </span>
                         )}
-                        {toolsCount > 0 && (
-                          <span style={{ fontSize: "0.68rem", color: "#94a3b8" }}>
-                            {toolsCount} tools
-                          </span>
-                        )}
                         {detail.system_prompt_base && <CopyButton text={detail.system_prompt_base} />}
                       </div>
                     }
@@ -928,6 +935,51 @@ function LlmCallDetailSheet({
                         </div>
                       )}
                     </div>
+                  </TimelineTreeNode>
+
+                  {/* ── STEP 2b: TOOLS SENT WITH THIS CALL ── */}
+                  <TimelineTreeNode
+                    id="tools"
+                    isExpanded={!!expandedItems.tools}
+                    onToggle={() => toggleItem("tools")}
+                    icon={<Wrench size={13} />}
+                    iconBg="#fff7ed"
+                    iconBorder="#fed7aa"
+                    iconColor="#c2410c"
+                    title="tools"
+                    subtitle="were attached"
+                    rightExtra={
+                      <span style={{ fontSize: "0.7rem", color: "#94a3b8" }}>
+                        {toolsCount} tool{toolsCount === 1 ? "" : "s"}
+                      </span>
+                    }
+                  >
+                    {toolsCount === 0 ? (
+                      <div style={{ fontSize: "0.74rem", color: "#94a3b8" }}>No tools were sent with this call.</div>
+                    ) : (
+                      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                        {(detail.tools_available || []).map((tool: any, index: number) => {
+                          const name = tool.name || tool.function?.name || "tool";
+                          const description = tool.description || tool.function?.description || "";
+                          const parameters = tool.parameters || tool.function?.parameters;
+                          return (
+                            <div key={`${name}-${index}`} style={{ border: "1px solid #e2e8f0", borderRadius: 6, padding: 8, background: "#fafafa" }}>
+                              <div style={{ fontSize: "0.74rem", fontWeight: 600, color: "#0f172a" }}>{name}</div>
+                              {description && (
+                                <div style={{ fontSize: "0.72rem", color: "#475569", marginTop: 2, whiteSpace: "pre-wrap" }}>
+                                  {description}
+                                </div>
+                              )}
+                              {parameters && (
+                                <pre style={{ margin: "6px 0 0", padding: 6, background: "#ffffff", border: "1px solid #e2e8f0", borderRadius: 4, fontSize: "0.68rem", overflowX: "auto", color: "#334155" }}>
+                                  {formatJsonOrText(parameters)}
+                                </pre>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </TimelineTreeNode>
 
                   {/* ── STEP 3: SEND CALL TO LLM ── */}

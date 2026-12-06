@@ -66,6 +66,14 @@ interface ParsedUserAttachmentContent {
   cleanText: string;
 }
 
+export function messageWithAttachments(text: string, files: File[]): string {
+  const markers = files
+    .map((file) => file.name.trim())
+    .filter(Boolean)
+    .map((name) => `[attachment: ${name}]`);
+  return [...markers, text.trim()].filter(Boolean).join('\n');
+}
+
 export function parseUserAttachmentContent(content: string | null): ParsedUserAttachmentContent {
   if (!content) return { attachments: [], cleanText: '' };
   const attachmentRegex = /\[attachment:\s*([^\]]+)\]/gi;

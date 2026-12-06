@@ -52,6 +52,39 @@ def list_sessions(
     max_id_map = {row.session_id: row.max_id for row in subq}
     count_map = {row.session_id: row.msg_count for row in subq}
 
+    from app.models.agents import MessageRole
+    from app.agents.services.session_title import session_needs_title, title_from_message
+
+    untitled = [s for s in sessions if session_needs_title(s.title, s.id)]
+    if untitled:
+        first_ids = (
+            db.query(
+                ChatMessage.session_id,
+                func.min(ChatMessage.id).label("min_id"),
+            )
+            .filter(
+                ChatMessage.session_id.in_([s.id for s in untitled]),
+                ChatMessage.role == MessageRole.user,
+            )
+            .group_by(ChatMessage.session_id)
+            .all()
+        )
+        first_by_session = {row.session_id: row.min_id for row in first_ids}
+        if first_by_session:
+            first_msgs = db.query(ChatMessage).filter(ChatMessage.id.in_(first_by_session.values())).all()
+            text_by_session = {
+                m.session_id: title_from_message(m.content or "")
+                for m in first_msgs
+            }
+            changed = False
+            for s in untitled:
+                title = text_by_session.get(s.id) or ""
+                if title:
+                    s.title = title
+                    changed = True
+            if changed:
+                db.commit()
+
     last_msgs: dict[int, str] = {}
     if max_id_map:
         msgs = db.query(ChatMessage).filter(ChatMessage.id.in_(max_id_map.values())).all()

@@ -40,6 +40,7 @@ import { useCurrentPageContext } from '@/modules/agents/hooks/useCurrentPageCont
 
 import { ChatMessageList } from '@/modules/agents/components/chat/ChatMessageList';
 import { ChatComposer } from '@/modules/agents/components/chat/ChatComposer';
+import { messageWithAttachments } from '@/modules/agents/components/chat/MessageBubble';
 import { PlanTaskViewer } from '@/modules/agents/components/PlanTaskViewer';
 import { parseThoughtContent } from '@/modules/agents/components/chat/ThoughtAccordion';
 import { useNotebookStore } from '@/modules/notebooks/store/notebookStore';
@@ -280,7 +281,10 @@ export default function AgentSidePanel() {
   // Send message turn
   const handleSendMessage = async (textOverride?: string) => {
     const textToSend = textOverride !== undefined ? textOverride : input.trim();
-    if (!textToSend || !effectiveAgentId || !activeSessionId || isStreaming) return;
+    const filesForMessage = textOverride !== undefined ? [] : attachedFiles;
+    const contentToSend = messageWithAttachments(textToSend, filesForMessage);
+    const documentIds = textOverride !== undefined ? [] : uploadedDocIds;
+    if (!contentToSend || !effectiveAgentId || !activeSessionId || isStreaming) return;
 
     if (textOverride === undefined) {
       setInput('');
@@ -288,7 +292,7 @@ export default function AgentSidePanel() {
       setUploadedDocIds([]);
     }
 
-    setOptimisticUserMsg({ sessionId: activeSessionId, content: textToSend });
+    setOptimisticUserMsg({ sessionId: activeSessionId, content: contentToSend });
     resetStream();
     setStreaming(true, activeSessionId);
 
@@ -320,11 +324,11 @@ export default function AgentSidePanel() {
         method: 'POST',
         headers,
         body: JSON.stringify({
-          content: textToSend,
+          content: contentToSend,
           sandbox: false,
           gateway_model: selectedModel || undefined,
           context: pageContext,
-          document_ids: uploadedDocIds.length > 0 ? uploadedDocIds : undefined,
+          document_ids: documentIds.length > 0 ? documentIds : undefined,
         }),
         signal: controller.signal,
       });

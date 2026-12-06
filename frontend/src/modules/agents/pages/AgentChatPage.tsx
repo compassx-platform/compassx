@@ -26,6 +26,7 @@ import api from '@/lib/api';
 import { ChatSessionsSidebar } from '@/modules/agents/components/chat/ChatSessionsSidebar';
 import { ChatMessageList } from '@/modules/agents/components/chat/ChatMessageList';
 import { ChatComposer } from '@/modules/agents/components/chat/ChatComposer';
+import { messageWithAttachments } from '@/modules/agents/components/chat/MessageBubble';
 import { parseThoughtContent } from '@/modules/agents/components/chat/ThoughtAccordion';
 import { AgentWorkspacePanel, WorkspacePanelItem } from '@/modules/agents/components/AgentWorkspacePanel';
 import { PlanTaskViewer } from '@/modules/agents/components/PlanTaskViewer';
@@ -393,7 +394,9 @@ export default function AgentChatPage({ initialView }: AgentChatPageProps = {}) 
   // Send message & streaming logic
   const sendMessage = async (overrideText?: string) => {
     const rawMessage = (overrideText ?? input).trim();
-    if (!rawMessage || !agentId || isCurrentSessionStreaming) return;
+    const filesForMessage = overrideText !== undefined ? [] : attachedFilesRef.current;
+    const contentToSend = messageWithAttachments(rawMessage, filesForMessage);
+    if (!contentToSend || !agentId || isCurrentSessionStreaming) return;
 
     let targetSessionId = activeSessionId;
     if (!targetSessionId) {
@@ -412,13 +415,15 @@ export default function AgentChatPage({ initialView }: AgentChatPageProps = {}) 
       }
     }
 
+    const documentIds = overrideText !== undefined ? [] : uploadedDocIds;
     if (!overrideText) {
       setInput('');
       setAttachedFiles([]);
+      setUploadedDocIds([]);
     }
 
     isUserScrolledUpRef.current = false;
-    setOptimisticUserMsg({ sessionId: targetSessionId, content: rawMessage });
+    setOptimisticUserMsg({ sessionId: targetSessionId, content: contentToSend });
     resetStream();
     setStreaming(true, targetSessionId);
 
@@ -448,10 +453,10 @@ export default function AgentChatPage({ initialView }: AgentChatPageProps = {}) 
         method: 'POST',
         headers,
         body: JSON.stringify({
-          content: rawMessage,
+          content: contentToSend,
           sandbox: false,
           gateway_model: selectedModel || undefined,
-          document_ids: uploadedDocIds.length > 0 ? uploadedDocIds : undefined,
+          document_ids: documentIds.length > 0 ? documentIds : undefined,
         }),
         signal: controller.signal,
       });

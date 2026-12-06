@@ -331,7 +331,15 @@ async def preflight_watermark_check(
         candidate_messages.extend(t.to_llm_messages())
 
     candidate_messages.extend(prefetched_messages)
-    candidate_messages.append({"role": "user", "content": current_user_content})
+    last_turn = turns[-1] if turns else None
+    current_already_loaded = (
+        last_turn is not None
+        and (last_turn.user_message or "") == (current_user_content or "")
+        and not last_turn.assistant_message
+        and not last_turn.tool_calls
+    )
+    if not current_already_loaded:
+        candidate_messages.append({"role": "user", "content": current_user_content})
 
     total_tokens = estimate_messages_tokens(candidate_messages)
     context_window = resolve_model_context_window(conn)

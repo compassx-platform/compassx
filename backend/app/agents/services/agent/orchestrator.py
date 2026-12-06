@@ -37,6 +37,7 @@ from app.models.agents import (
 from app.agents.services.agent.context_builder import build_agent_system_prompt, build_system_prompt
 from app.services.llm_client import chat_stream
 from app.agents.services.agent.tool_executor import execute_tool
+from app.agents.services.session_title import session_needs_title, title_from_message
 from app.agents.schemas.agent_manifest import AgentManifest, BaseProfile
 from app.agents.services.agent.request_router import RequestRouter
 from app.agents.services.agent.write_gating_middleware import WriteGatingMiddleware, WriteGatingViolation
@@ -309,6 +310,22 @@ async def orchestrate_stream(
             invocation_depth=0,
         )
         db.add(user_msg)
+        if session_needs_title(session.title, session.id):
+            db.flush()
+            first_user = (
+                db.query(ChatMessage)
+                .filter(
+                    ChatMessage.session_id == session_id,
+                    ChatMessage.role == MessageRole.user,
+                )
+                .order_by(ChatMessage.created_at.asc(), ChatMessage.id.asc())
+                .first()
+            )
+            first_content = getattr(first_user, "content", None)
+            source = first_content if isinstance(first_content, str) and first_content.strip() else user_content
+            title = title_from_message(source)
+            if title:
+                session.title = title
         db.commit()
         db.refresh(user_msg)
         user_msg_id = user_msg.id
@@ -720,13 +737,25 @@ async def orchestrate_stream(
             f"---\n"
         )
 
-    # Assemble messages payload with retained full raw turns + attachments + current user msg
+    # Assemble messages payload with retained full raw turns + attachments + current user msg.
+    # The current user row is already persisted, so it is already inside retained_turns.
+    # Replace that copy with the payload (it may include images) instead of appending it again.
     messages: list[dict[str, Any]] = []
     for t in retained_turns:
         messages.extend(t.to_llm_messages())
 
     messages.extend(prefetched_messages)
-    messages.append({"role": "user", "content": user_message_payload, "id": user_msg_id})
+    current_user_message = {"role": "user", "content": user_message_payload, "id": user_msg_id}
+    replaced_current_user = False
+    if user_msg_id is not None:
+        for index in range(len(messages) - 1, -1, -1):
+            item = messages[index]
+            if item.get("role") == "user" and item.get("id") == user_msg_id:
+                messages[index] = current_user_message
+                replaced_current_user = True
+                break
+    if not replaced_current_user:
+        messages.append(current_user_message)
 
     # ── LLM call loop (handles multi-step tool use) ───────────────────────────
     full_response_text = ""
@@ -946,10 +975,6 @@ async def orchestrate_stream(
                 invocation_depth=0,
             )
             db.add(asst_msg)
-            db.commit()
-
-        if not session.title:
-            session.title = user_content[:80]
             db.commit()
 
         # Reconcile plan steps to completed if agent delivered its final response cleanly
