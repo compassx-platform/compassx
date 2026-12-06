@@ -5,6 +5,17 @@ All notable changes to the CompassX Platform will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.17.10] - 2026-12-06
+
+### ✨ Features & Enhancements
+
+#### Governance Permission Levels & Agent Access Control
+- **Workspace-Object Permission Levels ([`permissionLevels.ts`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/frontend/src/modules/governance/permissionLevels.ts), [`PermissionSettings.tsx`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/frontend/src/modules/governance/components/PermissionSettings.tsx), [`PermissionsPanel.tsx`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/frontend/src/modules/governance/components/PermissionsPanel.tsx))**: Introduced structured permission levels (`Can Manage`, `Can Edit`, `Can Run`, `Can View`) for workspace objects (`agent`, `job`, `notebook`, `dashboard`, `query`, `tool`, `model`, `compute`, `connection`) while keeping privilege checklists for Unity Catalog objects.
+- **Service Principal Grant Support ([`useGovernance.ts`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/frontend/src/modules/governance/hooks/useGovernance.ts), [`GrantDialog.tsx`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/frontend/src/modules/governance/components/GrantDialog.tsx), [`userManagerApi.ts`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/frontend/src/lib/userManagerApi.ts))**: Added active service principals to governance principal options (gated for account admins) and refreshed grant dialog styling.
+- **Agent Chat Permissions Dialog ([`AgentChatPage.tsx`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/frontend/src/modules/agents/pages/AgentChatPage.tsx), [`ChatSessionsSidebar.tsx`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/frontend/src/modules/agents/components/chat/ChatSessionsSidebar.tsx))**: Added direct `Permission` actions in the Agent Chat header and sidebar to manage agent access in place.
+
+---
+
 ## [0.17.9] - 2026-12-05
 
 ### ✨ Features & Enhancements
