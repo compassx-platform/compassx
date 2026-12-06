@@ -10,7 +10,7 @@ import { useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useWorkspaceContext } from '@/lib/workspaceContext';
-import { useGroups, useWorkspaceMembers } from '@/lib/userManagerApi';
+import { useGroups, useServicePrincipals, useWorkspaceMembers } from '@/lib/userManagerApi';
 
 import {
   createGrant,
@@ -184,19 +184,21 @@ export function usePrincipalOptions() {
   const workspace = useWorkspaceContext();
   const members = useWorkspaceMembers(workspace.id);
   const groups = useGroups();
+  const servicePrincipals = useServicePrincipals(workspace.is_account_admin);
 
   const options = useMemo<PrincipalOption[]>(() => {
     const result: PrincipalOption[] = [];
 
     for (const member of members.data ?? []) {
-      const id = member.user_id ?? member.group_id;
+      const id = member.user_id ?? member.group_id ?? member.sp_id;
       if (!id) continue;
       const isGroup = member.principal_type === 'group';
+      const isService = member.principal_type === 'service_principal' || member.principal_type === 'service';
       result.push({
         id,
-        type: isGroup ? 'group' : 'user',
+        type: isGroup ? 'group' : isService ? 'service' : 'user',
         label: member.display_name || member.email || id,
-        detail: isGroup ? 'Workspace group' : member.email ?? undefined,
+        detail: isGroup ? 'Workspace group' : isService ? 'Service principal' : member.email ?? undefined,
       });
     }
 
@@ -213,8 +215,18 @@ export function usePrincipalOptions() {
       });
     }
 
+    for (const principal of servicePrincipals.data ?? []) {
+      if (!principal.is_active || seen.has(principal.id)) continue;
+      result.push({
+        id: principal.id,
+        type: 'service',
+        label: principal.display_name || principal.application_id,
+        detail: 'Service principal',
+      });
+    }
+
     return result.sort((a, b) => a.label.localeCompare(b.label));
-  }, [members.data, groups.data]);
+  }, [members.data, groups.data, servicePrincipals.data]);
 
   return {
     options,

@@ -78,6 +78,7 @@ export const AgentCustomizationsView: React.FC<AgentCustomizationsViewProps> = (
 
   const navigate = useScopedNavigate();
   const toast = useToast();
+  const customizationTabs = CUSTOMIZATION_TABS;
 
   const { data: agent, isLoading: isLoadingAgent } = useAgent(resolvedAgentId);
   const createMutation = useCreateAgent();
@@ -455,15 +456,15 @@ export const AgentCustomizationsView: React.FC<AgentCustomizationsViewProps> = (
     }
   };
 
-  const tabIndex = CUSTOMIZATION_TABS.findIndex((t) => t.value === activeTab);
+  const tabIndex = customizationTabs.findIndex((t) => t.value === activeTab);
   const handlePrevTab = () => {
     if (tabIndex > 0) {
-      setActiveTab(CUSTOMIZATION_TABS[tabIndex - 1].value);
+      setActiveTab(customizationTabs[tabIndex - 1].value);
     }
   };
   const handleNextTab = () => {
-    if (tabIndex < CUSTOMIZATION_TABS.length - 1) {
-      setActiveTab(CUSTOMIZATION_TABS[tabIndex + 1].value);
+    if (tabIndex < customizationTabs.length - 1) {
+      setActiveTab(customizationTabs[tabIndex + 1].value);
     }
   };
 
@@ -1529,7 +1530,7 @@ export const AgentCustomizationsView: React.FC<AgentCustomizationsViewProps> = (
             }}
           >
             <PageTabs
-              tabs={CUSTOMIZATION_TABS}
+              tabs={customizationTabs}
               value={activeTab}
               onChange={(val) => setActiveTab(val as CustomizationTab)}
               style={{ margin: 0, borderBottom: "none", gap: 20 }}
@@ -1578,7 +1579,7 @@ export const AgentCustomizationsView: React.FC<AgentCustomizationsViewProps> = (
             </div>
 
             <div style={{ display: "flex", gap: 8 }}>
-              {tabIndex < CUSTOMIZATION_TABS.length - 1 && (
+              {tabIndex < customizationTabs.length - 1 && (
                 <button
                   type="button"
                   className="btn btn-secondary"
@@ -1634,7 +1635,7 @@ export const AgentCustomizationsView: React.FC<AgentCustomizationsViewProps> = (
         {/* Page Tabs */}
         <div style={{ marginBottom: 24, width: "100%", borderBottom: "1px solid var(--color-border, #e2e8f0)" }}>
           <PageTabs
-            tabs={CUSTOMIZATION_TABS}
+            tabs={customizationTabs}
             value={activeTab}
             onChange={(val) => setActiveTab(val as CustomizationTab)}
             style={{ margin: 0, borderBottom: "none", gap: 20 }}
@@ -1670,7 +1671,7 @@ export const AgentCustomizationsView: React.FC<AgentCustomizationsViewProps> = (
           </div>
 
           <div style={{ display: "flex", gap: 8 }}>
-            {tabIndex < CUSTOMIZATION_TABS.length - 1 && (
+            {tabIndex < customizationTabs.length - 1 && (
               <button className="btn btn-secondary" type="button" onClick={handleNextTab}>
                 Next <ArrowRight size={14} />
               </button>
@@ -1716,7 +1717,7 @@ export const AgentCustomizationsView: React.FC<AgentCustomizationsViewProps> = (
       >
         <div style={{ flex: 1, minWidth: 0 }}>
           <PageTabs
-            tabs={CUSTOMIZATION_TABS}
+            tabs={customizationTabs}
             value={activeTab}
             onChange={(val) => setActiveTab(val as CustomizationTab)}
             style={{ margin: 0, borderBottom: "none", gap: 20 }}

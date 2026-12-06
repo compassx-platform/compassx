@@ -5,7 +5,7 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useParams } from 'react-router-dom';
 import { useScopedNavigate } from '@/lib/appNavigation';
-import { Bot, Plus, Terminal, PanelLeftOpen, ChevronDown, SlidersHorizontal, Minimize2 } from 'lucide-react';
+import { Bot, Plus, Terminal, PanelLeftOpen, ChevronDown, SlidersHorizontal, Minimize2, Shield, X } from 'lucide-react';
 import {
   useChatSessions,
   useChatMessages,
@@ -30,12 +30,16 @@ import { parseThoughtContent } from '@/modules/agents/components/chat/ThoughtAcc
 import { AgentWorkspacePanel, WorkspacePanelItem } from '@/modules/agents/components/AgentWorkspacePanel';
 import { PlanTaskViewer } from '@/modules/agents/components/PlanTaskViewer';
 import { AgentCustomizationsView } from '@/modules/agents/components/AgentCustomizationsView';
+import { PermissionsPanel } from '@/modules/governance';
+import { useWorkspaceContext } from '@/lib/workspaceContext';
 import { SessionLlmLogsView } from '@/modules/agents/components/SessionLlmLogsView';
 import { ChangeRecord } from '@/modules/agents/components/DiffSummaryCard';
 import { useNotebookStore } from '@/modules/notebooks/store/notebookStore';
 
+type AgentMainView = 'chat' | 'customizations' | 'logs';
+
 interface AgentChatPageProps {
-  initialView?: 'chat' | 'customizations' | 'logs';
+  initialView?: AgentMainView;
 }
 
 export default function AgentChatPage({ initialView }: AgentChatPageProps = {}) {
@@ -47,6 +51,8 @@ export default function AgentChatPage({ initialView }: AgentChatPageProps = {}) 
   const navigate = useScopedNavigate();
   const qc = useQueryClient();
   const toast = useToast();
+  const workspace = useWorkspaceContext();
+  const isWorkspaceAdmin = workspace.is_account_admin || workspace.current_user_role === 'workspace_admin';
 
   useEffect(() => {
     if (agentIdStr === 'new' || agentIdStr === 'create') {
@@ -68,9 +74,19 @@ export default function AgentChatPage({ initialView }: AgentChatPageProps = {}) 
     typeof window !== 'undefined' &&
     (window.location.pathname.endsWith('/edit') || window.location.pathname.endsWith('/customizations'));
 
-  const [mainView, setMainView] = useState<'chat' | 'customizations' | 'logs'>(
+  const [mainView, setMainView] = useState<AgentMainView>(
     initialView ?? (isEditRoute ? 'customizations' : 'chat')
   );
+  const [permissionsOpen, setPermissionsOpen] = useState(false);
+
+  useEffect(() => {
+    if (!permissionsOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPermissionsOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [permissionsOpen]);
 
   // Sync activeSessionId with URL param or auto-select first available session
   useEffect(() => {
@@ -834,6 +850,8 @@ export default function AgentChatPage({ initialView }: AgentChatPageProps = {}) 
         onSidebarWidthChange={handleSidebarWidthChange}
         onInsertTable={handleInsertTable}
         onOpenInSidePanel={handleOpenInSidePanel}
+        permissionsOpen={permissionsOpen}
+        onOpenPermissions={() => setPermissionsOpen((open) => !open)}
       />
 
       {/* 2. Main Center / Right View */}
@@ -917,6 +935,34 @@ export default function AgentChatPage({ initialView }: AgentChatPageProps = {}) 
                   >
                     <SlidersHorizontal size={13} color="#2563eb" />
                     <span>Customizations</span>
+                  </button>
+                )}
+
+                {agentId && (
+                  <button
+                    type="button"
+                    onClick={() => setPermissionsOpen(true)}
+                    title="Who can see and use this agent"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      padding: '5px 10px',
+                      borderRadius: 6,
+                      border: '1px solid #e2e8f0',
+                      background: permissionsOpen ? '#f1f5f9' : '#ffffff',
+                      color: permissionsOpen ? '#0f172a' : '#475569',
+                      fontSize: '0.76rem',
+                      fontWeight: 500,
+                      cursor: 'pointer',
+                      boxShadow: '0 1px 2px rgba(0,0,0,0.03)',
+                      transition: 'all 0.15s ease',
+                    }}
+                    onMouseEnter={(e) => (e.currentTarget.style.color = '#0f172a')}
+                    onMouseLeave={(e) => (e.currentTarget.style.color = permissionsOpen ? '#0f172a' : '#475569')}
+                  >
+                    <Shield size={13} color="#2563eb" />
+                    <span>Permission</span>
                   </button>
                 )}
 
@@ -1129,6 +1175,37 @@ export default function AgentChatPage({ initialView }: AgentChatPageProps = {}) 
           agentId={agentId}
           onClose={() => setMainView('chat')}
         />
+      )}
+
+      {permissionsOpen && agentId && (
+        <div className="uc-modal-overlay dbx-perm-overlay" onClick={() => setPermissionsOpen(false)}>
+          <div
+            className="uc-modal gov-permission-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="agent-permission-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="uc-modal-header">
+              <h3 id="agent-permission-title">Permission Settings</h3>
+              <button
+                type="button"
+                className="uc-icon-btn"
+                aria-label="Close"
+                onClick={() => setPermissionsOpen(false)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <PermissionsPanel
+              securableType="agent"
+              name={String(agentId)}
+              label={agent?.name || 'Agent'}
+              isWorkspaceAdmin={isWorkspaceAdmin}
+              onClose={() => setPermissionsOpen(false)}
+            />
+          </div>
+        </div>
       )}
     </div>
   );

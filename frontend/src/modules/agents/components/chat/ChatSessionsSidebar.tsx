@@ -5,6 +5,7 @@ import {
   PanelLeftOpen,
   MessageSquare,
   SlidersHorizontal,
+  Shield,
   Terminal,
   Search,
   Check,
@@ -242,6 +243,8 @@ interface ChatSessionsSidebarProps {
   onDeleteSession: (e: React.MouseEvent, s: ChatSession) => void;
   mainView: 'chat' | 'customizations' | 'logs';
   onSetMainView: (view: 'chat' | 'customizations' | 'logs') => void;
+  permissionsOpen?: boolean;
+  onOpenPermissions?: () => void;
   isSidebarOpen: boolean;
   onToggleSidebar: () => void;
   sidebarWidth?: number;
@@ -269,6 +272,8 @@ export function ChatSessionsSidebar({
   onSidebarModeChange,
   onInsertTable,
   onOpenInSidePanel,
+  permissionsOpen = false,
+  onOpenPermissions,
 }: ChatSessionsSidebarProps) {
   const [internalSidebarMode, setInternalSidebarMode] = useState<'chats' | 'catalog'>('chats');
   const currentSidebarMode = propSidebarMode ?? internalSidebarMode;
@@ -466,6 +471,28 @@ export function ChatSessionsSidebar({
             onMouseLeave={(e) => (e.currentTarget.style.color = mainView === 'customizations' ? '#0f172a' : '#475569')}
           >
             <SlidersHorizontal size={16} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpenPermissions?.()}
+            title="Permission"
+            style={{
+              background: permissionsOpen ? '#f1f5f9' : 'none',
+              border: 'none',
+              cursor: 'pointer',
+              padding: '6px',
+              color: permissionsOpen ? '#0f172a' : '#475569',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              borderRadius: 6,
+              transition: 'all 0.15s ease',
+            }}
+            onMouseEnter={(e) => (e.currentTarget.style.color = '#0f172a')}
+            onMouseLeave={(e) => (e.currentTarget.style.color = permissionsOpen ? '#0f172a' : '#475569')}
+          >
+            <Shield size={16} />
           </button>
 
           {/* 4. Session Logs */}
@@ -928,6 +955,31 @@ export function ChatSessionsSidebar({
                   <SlidersHorizontal size={14} />
                   <span>Customizations</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAgentMenuOpen(false);
+                    onOpenPermissions?.();
+                  }}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    width: '100%',
+                    padding: '6px 12px',
+                    border: 'none',
+                    background: 'transparent',
+                    color: '#1e293b',
+                    fontSize: '0.8rem',
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                  }}
+                  onMouseEnter={(e) => (e.currentTarget.style.background = '#f1f5f9')}
+                  onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+                >
+                  <Shield size={14} />
+                  <span>Permission</span>
+                </button>
               </div>
             )}
           </div>
@@ -1059,6 +1111,38 @@ export function ChatSessionsSidebar({
                 color={mainView === 'customizations' ? '#0f172a' : '#475569'}
               />
               <span>Customizations</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onOpenPermissions?.()}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 10,
+                width: '100%',
+                padding: '7px 8px',
+                border: 'none',
+                background: permissionsOpen ? '#f1f5f9' : 'transparent',
+                color: permissionsOpen ? '#0f172a' : '#1e293b',
+                fontSize: '0.84rem',
+                fontWeight: permissionsOpen ? 600 : 500,
+                cursor: 'pointer',
+                borderRadius: 6,
+                textAlign: 'left',
+                transition: 'background 0.15s ease',
+              }}
+              onMouseEnter={(e) => (e.currentTarget.style.background = '#f1f5f9')}
+              onMouseLeave={(e) =>
+                (e.currentTarget.style.background =
+                  permissionsOpen ? '#f1f5f9' : 'transparent')
+              }
+            >
+              <Shield
+                size={15}
+                color={permissionsOpen ? '#0f172a' : '#475569'}
+              />
+              <span>Permission</span>
             </button>
 
             <button

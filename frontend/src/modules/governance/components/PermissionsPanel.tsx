@@ -20,17 +20,23 @@ import {
   useRevokeGrant,
 } from '../hooks/useGovernance';
 import type { Grant, SecurableRef, SecurableType } from '../governanceTypes';
+import { usesPermissionLevels } from '../permissionLevels';
 import EffectivePermissions from './EffectivePermissions';
 import GrantDialog from './GrantDialog';
 import OwnerBadge from './OwnerBadge';
+import PermissionSettings from './PermissionSettings';
 import '../governance.css';
 
 interface Props {
   securableType: SecurableType;
   /** Dotted path for catalog-path securables; the object id otherwise. */
   name: string;
+  /** Shown in the header when the API name is an id. */
+  label?: string;
   /** Workspace admins may inspect another principal's effective access. */
   isWorkspaceAdmin?: boolean;
+  /** Closes a permission dialog after Save or Cancel. */
+  onClose?: () => void;
 }
 
 /** One table row: a single privilege on a single principal. */
@@ -48,7 +54,9 @@ interface GrantRow {
 export default function PermissionsPanel({
   securableType,
   name,
+  label,
   isWorkspaceAdmin = false,
+  onClose,
 }: Props) {
   const toast = useToast();
   const securable = useMemo<SecurableRef>(
@@ -62,7 +70,8 @@ export default function PermissionsPanel({
 
   // Only load grants once MANAGE is known to be held: the endpoint refuses
   // anyone else, and a failed request here would render as a broken tab.
-  const grants = useGrants(securable, canManage);
+  const levelBased = usesPermissionLevels(securableType);
+  const grants = useGrants(securable, canManage && !levelBased);
   const revoke = useRevokeGrant(securable);
 
   const [isGranting, setIsGranting] = useState(false);
@@ -81,11 +90,6 @@ export default function PermissionsPanel({
 
   const labelFor = (principalId: string) =>
     principals.options.find((option) => option.id === principalId)?.label ?? principalId;
-
-  const grantedIds = useMemo(
-    () => new Set(rows.map((row) => row.principalId)),
-    [rows],
-  );
 
   const handleRevoke = () => {
     if (!pendingRevoke) return;
@@ -109,13 +113,25 @@ export default function PermissionsPanel({
     );
   };
 
-  const loading = effective.isLoading || (canManage && grants.isLoading);
+  const loading = effective.isLoading || (canManage && !levelBased && grants.isLoading);
+
+  if (levelBased) {
+    return (
+      <PermissionSettings
+        securable={securable}
+        objectLabel={label || name}
+        canManage={canManage}
+        isLoadingAccess={effective.isLoading}
+        onClose={onClose}
+      />
+    );
+  }
 
   return (
     <div className="gov-panel">
       <div className="gov-header">
         <div className="gov-header-main">
-          <span className="gov-object-name">{name}</span>
+          <span className="gov-object-name">{label || name}</span>
           <OwnerBadge securable={securable} canManage={canManage} />
         </div>
         {canManage && (
@@ -203,7 +219,7 @@ export default function PermissionsPanel({
       {isGranting && (
         <GrantDialog
           securable={securable}
-          existingIds={grantedIds}
+          objectLabel={label}
           onClose={() => setIsGranting(false)}
         />
       )}
@@ -211,7 +227,7 @@ export default function PermissionsPanel({
       {pendingRevoke && (
         <ConfirmDialog
           title="Revoke access"
-          message={`Remove ${pendingRevoke.privilege} from ${labelFor(pendingRevoke.principalId)} on ${name}? They may still reach it through a parent or an administrator role.`}
+          message={`Remove ${pendingRevoke.privilege} from ${labelFor(pendingRevoke.principalId)} on ${label || name}? They may still reach it through a parent or an administrator role.`}
           confirmLabel="Revoke"
           isLoading={revoke.isPending}
           onConfirm={handleRevoke}

@@ -392,3 +392,364 @@
   font-weight: 500;
   color: var(--color-text-muted);
 }
+
+/* ── Permission settings, matched to the Databricks dialog ───────────────── */
+
+.dbx-perm-overlay.uc-modal-overlay {
+  background: rgba(90, 90, 90, 0.45);
+  backdrop-filter: none;
+}
+
+.gov-permission-dialog.uc-modal {
+  width: min(680px, 94vw);
+  max-height: 86vh;
+  padding: 0;
+  gap: 0;
+  border: none;
+  border-radius: 2px;
+  overflow: auto;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+  background: #ffffff;
+}
+
+.gov-permission-dialog .uc-modal-header {
+  padding: 18px 20px 14px;
+  border-bottom: 1px solid #e6e6e6;
+}
+
+.gov-permission-dialog .uc-modal-header h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 400;
+  line-height: 24px;
+  color: #1f1f1f;
+}
+
+.gov-permission-dialog .uc-icon-btn {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  color: #5c5c5c;
+  background: transparent;
+}
+
+.gov-permission-dialog .uc-icon-btn:hover {
+  background: transparent;
+  color: #1f1f1f;
+}
+
+.dbx-perm {
+  background: #ffffff;
+}
+
+.dbx-perm-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.dbx-perm-col-level {
+  width: 228px;
+}
+
+.dbx-perm-col-action {
+  width: 96px;
+}
+
+.dbx-perm-table th {
+  padding: 14px 8px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 16px;
+  letter-spacing: 0.01em;
+  text-align: left;
+  text-transform: uppercase;
+  color: #1a1a1a;
+  background: #ffffff;
+  border: none;
+  border-bottom: 1px solid #e6e6e6;
+}
+
+.dbx-perm-table td {
+  padding: 8px 8px;
+  vertical-align: middle;
+  background: #ffffff;
+  border: none;
+  border-bottom: 1px solid #eeeeee;
+}
+
+.dbx-perm-table th:first-child,
+.dbx-perm-table td:first-child {
+  padding-left: 20px;
+}
+
+.dbx-perm-table th:last-child,
+.dbx-perm-table td:last-child {
+  padding-right: 16px;
+  text-align: right;
+}
+
+.dbx-perm-text {
+  font-size: 14px;
+  line-height: 20px;
+  color: #1f1f1f;
+  text-align: left !important;
+}
+
+.dbx-perm-aside {
+  font-size: 14px;
+  line-height: 20px;
+  color: #8a8a8a;
+  white-space: nowrap;
+}
+
+.gov-permissions-who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: #8a8a8a;
+  text-align: left;
+}
+
+.gov-permissions-who svg {
+  flex-shrink: 0;
+}
+
+.gov-permissions-who > span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.gov-permissions-who .gov-principal-name {
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 18px;
+  color: #1f1f1f;
+}
+
+.gov-permissions-who .gov-principal-detail {
+  font-size: 12px;
+  line-height: 16px;
+  color: #8a8a8a;
+}
+
+.dbx-perm-select {
+  box-sizing: border-box;
+  width: 100%;
+  height: 32px;
+  padding: 0 28px 0 10px;
+  font-size: 14px;
+  color: #1f1f1f;
+  background: #ffffff;
+  border: 1px solid #d0d0d0;
+  border-radius: 4px;
+  outline: none;
+}
+
+.dbx-perm-select:focus {
+  border-color: #1b1b1b;
+}
+
+.dbx-perm-select:disabled {
+  opacity: 1;
+  color: #1f1f1f;
+  background: #ffffff;
+  cursor: default;
+}
+
+.dbx-perm-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 32px;
+  padding: 0;
+  font-size: 18px;
+  line-height: 32px;
+  color: #1a1a1a;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.dbx-perm-btn {
+  box-sizing: border-box;
+  height: 32px;
+  min-width: 68px;
+  padding: 0 14px;
+  font-size: 14px;
+  line-height: 30px;
+  color: #1f1f1f;
+  background: #f2f2f2;
+  border: 1px solid #d0d0d0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.dbx-perm-btn:hover:not(:disabled) {
+  background: #e8e8e8;
+}
+
+.dbx-perm-btn:disabled {
+  cursor: not-allowed;
+}
+
+.dbx-perm-footer .dbx-perm-btn:not(.dbx-perm-btn-save) {
+  background: #ffffff;
+}
+
+.dbx-perm-btn-save {
+  background: #f2f2f2;
+}
+
+.dbx-perm-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 16px 16px;
+}
+
+.dbx-perm-note {
+  padding: 8px 16px 0;
+}
+
+/* ── Catalog grant dialog ─────────────────────────────────────────────────── */
+
+.gov-grant-modal {
+  width: min(760px, 94vw);
+}
+
+.gov-grant-note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.gov-multi-principal {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 4px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-surface);
+}
+
+.gov-multi-principal input {
+  flex: 1;
+  min-width: 160px;
+  padding: 4px 0;
+  font-size: 13px;
+  color: var(--color-text);
+  background: none;
+  border: none;
+  outline: none;
+}
+
+.gov-principal-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px 2px 8px;
+  font-size: 12px;
+  color: var(--color-text);
+  background: var(--color-bg-subtle);
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+}
+
+.gov-principal-chip button {
+  display: inline-flex;
+  padding: 0;
+  color: var(--color-text-muted);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.gov-multi-menu {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 220px;
+  overflow-y: auto;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+}
+
+.gov-multi-menu button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  padding: 8px 10px;
+  text-align: left;
+  background: none;
+  border: none;
+  border-bottom: 1px solid var(--color-border-light, var(--color-border));
+  cursor: pointer;
+}
+
+.gov-multi-menu button:hover {
+  background: var(--color-bg-subtle);
+}
+
+.gov-priv-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 28px;
+}
+
+.gov-priv-group h4 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.gov-priv-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.gov-priv-check input {
+  margin-top: 2px;
+}
+
+.gov-priv-hint {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--color-text-muted);
+}
+
+.gov-priv-footer {
+  border-top: 1px solid var(--color-border);
+  padding-top: 12px;
+}
+
+@media (max-width: 720px) {
+  .gov-priv-grid,
+  .gov-permissions-head,
+  .gov-permissions-row {
+    grid-template-columns: 1fr;
+  }
+}

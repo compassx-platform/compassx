@@ -582,8 +582,8 @@ export const addGroupManager = async (groupId: string, userId: string): Promise<
 export const removeGroupManager = async (groupId: string, userId: string): Promise<void> =>
   (await api.delete(`/api/um/account/groups/${groupId}/managers/${userId}`)).data;
 
-export const useServicePrincipals = () =>
-  useQuery({ queryKey: ["um-service-principals"], queryFn: fetchServicePrincipals, staleTime: 30_000 });
+export const useServicePrincipals = (enabled = true) =>
+  useQuery({ queryKey: ["um-service-principals"], queryFn: fetchServicePrincipals, staleTime: 30_000, enabled });
 
 export const useCreateServicePrincipal = () => {
   const qc = useQueryClient();
