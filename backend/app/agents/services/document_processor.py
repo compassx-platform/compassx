@@ -78,27 +78,9 @@ def parse_document(content: bytes, mime_type: str, filename: str) -> str:
             return content.decode("utf-8", errors="replace")
 
     if mime_type == "application/pdf" or ext == "pdf":
-        try:
-            import pypdf
-            from app.nova.services.attachment_service import _post_process_pdf_text
-            reader = pypdf.PdfReader(io.BytesIO(content))
-            num_pages = len(reader.pages)
-            pages_text = []
-            page_summaries = []
-            for idx, page in enumerate(reader.pages):
-                p_text = ""
-                try:
-                    p_text = page.extract_text(extraction_mode="layout") or ""
-                except Exception:
-                    p_text = page.extract_text() or ""
-                p_text = _post_process_pdf_text(p_text)
-                first_line = next((line.strip() for line in p_text.splitlines() if line.strip() and not line.startswith("===")), f"Page {idx + 1}")
-                page_summaries.append(f"  - Page {idx + 1} of {num_pages}: {first_line[:90]}")
-                pages_text.append(f"=== Page {idx + 1} of {num_pages} ===\n" + p_text)
-            outline = "Document Outline / Page Index:\n" + "\n".join(page_summaries)
-            return f"[PDF Document: {filename} | Total Pages: {num_pages}]\n{outline}\n\n" + "\n\n".join(pages_text)
-        except ImportError:
-            raise RuntimeError("pypdf not installed. Run: pip install pypdf")
+        from app.agents.services.documents.pdf_pages import format_pdf, read_pdf
+
+        return format_pdf(filename, read_pdf(content))
 
     if mime_type in (
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -111,7 +93,10 @@ def parse_document(content: bytes, mime_type: str, filename: str) -> str:
             raise RuntimeError("python-docx not installed. Run: pip install python-docx")
 
     if mime_type.startswith("image/") or ext in ("png", "jpg", "jpeg", "webp", "gif", "svg"):
-        return f"[Image Document: {filename} ({mime_type or f'image/{ext}'}) | Size: {len(content)} bytes]\n[Visual image file attached to session]"
+        return (
+            f"[Image Document: {filename} ({mime_type or f'image/{ext}'}) | Size: {len(content)} bytes]\n"
+            "[Visual image file attached to the message. Read any writing in the picture.]"
+        )
 
     raise ValueError(f"Unsupported file type: {mime_type or ext}")
 

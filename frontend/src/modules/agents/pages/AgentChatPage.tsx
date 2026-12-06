@@ -16,6 +16,7 @@ import {
 } from '@/modules/agents/hooks/useChat';
 import { useAgent } from '@/modules/agents/hooks/useAgents';
 import { fetchAIGatewayModels } from '@/modules/ai_gateway/api';
+import { chooseChatModel, readChatModelChoice, writeChatModelChoice } from '@/modules/agents/lib/chatModelChoice';
 import { useChatStore } from '@/modules/agents/stores/chatStore';
 import { useAgentSidePanelStore } from '@/modules/agents/stores/agentSidePanelStore';
 import { useToast } from '@/lib/toast';
@@ -136,7 +137,11 @@ export default function AgentChatPage({ initialView }: AgentChatPageProps = {}) 
   const isCurrentSessionStreaming = isStreaming && (streamingSessionId == null || streamingSessionId === activeSessionId);
 
   const [input, setInput] = useState('');
-  const [selectedModel, setSelectedModel] = useState('');
+  const [selectedModel, setSelectedModel] = useState(() => readChatModelChoice(agentId));
+  const handleSelectModel = useCallback((modelId: string) => {
+    setSelectedModel(modelId);
+    writeChatModelChoice(agentId, modelId);
+  }, [agentId]);
   useEffect(() => {
     let cancelled = false;
     fetchAIGatewayModels()
@@ -144,12 +149,7 @@ export default function AgentChatPage({ initialView }: AgentChatPageProps = {}) 
         if (cancelled) return;
         const options = (models || []).map((model) => ({ id: model.id, label: model.id, isDefault: Boolean(model.is_default) }));
         setGatewayModels(options);
-        setSelectedModel((current) => {
-          if (current && options.some((item) => item.id === current)) return current;
-          const preferred = agent?.model ? options.find((item) => item.id === agent.model) : undefined;
-          const fallback = options.find((item) => item.isDefault) || options[0];
-          return preferred?.id || fallback?.id || '';
-        });
+        setSelectedModel(chooseChatModel(options, agentId, agent?.model));
       })
       .catch(() => {
         if (!cancelled) setGatewayModels([]);
@@ -157,7 +157,7 @@ export default function AgentChatPage({ initialView }: AgentChatPageProps = {}) 
     return () => {
       cancelled = true;
     };
-  }, [agent?.model]);
+  }, [agent?.model, agentId]);
   const [optimisticUserMsg, setOptimisticUserMsg] = useState<{ sessionId: number; content: string } | null>(null);
   const [isCreatingSession, setIsCreatingSession] = useState(false);
 
@@ -786,13 +786,7 @@ export default function AgentChatPage({ initialView }: AgentChatPageProps = {}) 
     const isAllDone = mappedSteps.length > 0 && mappedSteps.every((s: any) => s.status === 'done');
     if (isAllDone) return null;
 
-    const isPlanApproved = Boolean(
-      res?.approved_at ||
-        messagesAfterPlan.some(
-          (m) =>
-            m.role === 'tool' && (m.tool_name === 'mark_step' || m.tool_name === 'get_next_step')
-        )
-    );
+    const isPlanApproved = Boolean(res?.approved_at);
 
     return (
       <PlanTaskViewer
@@ -1124,7 +1118,7 @@ export default function AgentChatPage({ initialView }: AgentChatPageProps = {}) 
                   sessionId={activeSessionId}
                   messagesCount={messages.length}
                   selectedModel={selectedModel}
-                  onSelectModel={setSelectedModel}
+                  onSelectModel={handleSelectModel}
                   models={gatewayModels}
                   dockedPlanElement={dockedPlanElement}
                   onOpenDiff={openInWorkspacePanel}

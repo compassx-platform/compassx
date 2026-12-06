@@ -80,7 +80,7 @@ SKILLS_STANDING_INSTRUCTION = """## Available Skills
 You have access to specialized procedural skills. You MUST search/list available skills using `list_available_skills` first to find the relevant skill, then retrieve its step-by-step instructions using `read_skill` before performing any complex workflow or execution. Do not assume you know the instructions without reading them first."""
 
 ATTACHMENT_HANDLING_DIRECTIVE = """### ⚠️ INSTRUCTIONS FOR ATTACHED DOCUMENTS & IMAGES:
-1. **AUTOMATIC TOOL CALL FOR PAGINATED/TRUNCATED DOCUMENTS**: When an attached document is in `tool_fetch` mode or has multiple pages, your first action must be a tool call to `fetch_attachment(file_id='<file_id>')` or `fetch_attachment(file_id='<file_id>', page=N)` to read pages before answering.
+1. **AUTOMATIC TOOL CALL FOR PAGINATED/TRUNCATED DOCUMENTS**: When an attached document is in `tool_fetch` mode or has multiple pages, your first action must be a tool call to `fetch_attachment(file_id='<file_id>')` or `fetch_attachment(file_id='<file_id>', page=N)` to read pages before answering. When the page text says it is a picture, or pictures are attached on the user message, read those images. Empty extracted text means the page is a picture, not a blank page. A page can contain text and a picture; use both. A photo the person uploaded may contain the words you need.
 2. **Thoughtful Reasoning + Natural Language Explanation**:
    - Reason through the image/document step-by-step in your `Thought:` block at the start of your turn so the user sees your technical thinking.
    - In your main response following the thought block, deliver a natural, articulate explanation in fluent paragraphs that walk through the purpose, flow, and key components smoothly."""

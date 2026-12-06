@@ -48,3 +48,37 @@ class RequestRouter:
 
         # Default fallback
         return "single_action"
+
+
+_BEFORE_PLAN = {
+    "create_plan",
+    "get_plan",
+    "sql_warehouse",
+    "list_available_skills",
+    "read_skill",
+    "fetch_attachment",
+}
+_BEFORE_PLAN_PREFIXES = ("list_", "get_", "search_", "describe_", "read_", "inspect_", "sample_")
+
+
+def tool_allowed_before_plan(tool_name: str) -> bool:
+    """Discovery and create_plan are allowed. Writes wait until the plan is accepted."""
+    name = (tool_name or "").strip()
+    if name in _BEFORE_PLAN:
+        return True
+    lowered = name.lower()
+    return any(lowered.startswith(prefix) for prefix in _BEFORE_PLAN_PREFIXES)
+
+
+def planning_instruction(category: str) -> str:
+    """Tell the model to stop at the plan when this turn is a multi-stage build."""
+    if category != "multi_stage_build":
+        return ""
+    return (
+        "\n\n---\n\n## PLANNING STEP\n"
+        "This request is a multi-stage build. In this turn:\n"
+        "1. Call create_plan with the person's goal and an ordered steps list. "
+        "Each step needs a description and a verification.\n"
+        "2. Stop after create_plan. Do not call get_next_step or mark_step, and do not create or change assets.\n"
+        "3. The person accepts or rejects the plan in the chat. Execution starts on the next turn.\n"
+    )

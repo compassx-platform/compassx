@@ -161,6 +161,14 @@ class MarkStepTool(BaseTool):
         except (ValueError, TypeError):
             return ToolResult(ok=False, error=f"Invalid step_id: {step_id}")
 
+        existing = plan_service.get_plan(plan_id)
+        if existing is None:
+            return ToolResult(ok=False, error=f"Plan {plan_id} not found")
+        if not existing.approved_at and str(status_val) in ("in_progress", "done", "failed"):
+            return ToolResult(
+                ok=False,
+                error="This plan is waiting for the person to accept it. Do not start or finish steps yet.",
+            )
         plan = plan_service.mark_step(
             plan_id=plan_id,
             step_id=step_id_int,

@@ -157,7 +157,8 @@ def _build_attachment_section(db: Session, session_id: int) -> tuple[str | None,
             attachment_blocks.append(
                 f"### Attached Image: {rdoc.filename} (Doc ID: {rdoc.id})\n"
                 f"Size: {rdoc.size_bytes} bytes, Type: {rdoc.mime_type or f'image/{ext}'}\n"
-                f"Content:\n```\n{rdoc.extracted_preview or f'[Image attached: {rdoc.filename}]'}\n```"
+                f"Content:\n```\n{rdoc.extracted_preview or f'[Image attached: {rdoc.filename}]'}\n```\n"
+                f"The picture is attached on the user message. Read it, including any writing in the photo."
             )
         else:
             has_tool_fetch = True

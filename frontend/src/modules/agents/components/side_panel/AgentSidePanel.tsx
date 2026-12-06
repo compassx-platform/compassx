@@ -26,6 +26,7 @@ import api from '@/lib/api';
 
 import { useAgents, type AgentListItem } from '@/modules/agents/hooks/useAgents';
 import { fetchAIGatewayModels } from '@/modules/ai_gateway/api';
+import { chooseChatModel, readChatModelChoice, writeChatModelChoice } from '@/modules/agents/lib/chatModelChoice';
 import {
   useChatSessions,
   useChatMessages,
@@ -136,7 +137,11 @@ export default function AgentSidePanel() {
 
   // Form / Composer state
   const [input, setInput] = useState('');
-  const [selectedModel, setSelectedModel] = useState('');
+  const [selectedModel, setSelectedModel] = useState(() => readChatModelChoice(effectiveAgentId));
+  const handleSelectModel = useCallback((modelId: string) => {
+    setSelectedModel(modelId);
+    writeChatModelChoice(effectiveAgentId, modelId);
+  }, [effectiveAgentId]);
   useEffect(() => {
     let cancelled = false;
     fetchAIGatewayModels()
@@ -144,12 +149,7 @@ export default function AgentSidePanel() {
         if (cancelled) return;
         const options = (models || []).map((model) => ({ id: model.id, label: model.id, isDefault: Boolean(model.is_default) }));
         setGatewayModels(options);
-        setSelectedModel((current) => {
-          if (current && options.some((item) => item.id === current)) return current;
-          const preferred = currentAgent?.model ? options.find((item) => item.id === currentAgent.model) : undefined;
-          const fallback = options.find((item) => item.isDefault) || options[0];
-          return preferred?.id || fallback?.id || '';
-        });
+        setSelectedModel(chooseChatModel(options, effectiveAgentId, currentAgent?.model));
       })
       .catch(() => {
         if (!cancelled) setGatewayModels([]);
@@ -157,7 +157,7 @@ export default function AgentSidePanel() {
     return () => {
       cancelled = true;
     };
-  }, [currentAgent?.model]);
+  }, [currentAgent?.model, effectiveAgentId]);
   const [optimisticUserMsg, setOptimisticUserMsg] = useState<{ sessionId: number; content: string } | null>(null);
 
   // File upload state
@@ -1187,7 +1187,7 @@ export default function AgentSidePanel() {
           sessionId={activeSessionId}
           messagesCount={messages.length}
           selectedModel={selectedModel}
-          onSelectModel={setSelectedModel}
+          onSelectModel={handleSelectModel}
           models={gatewayModels}
         />
       </div>

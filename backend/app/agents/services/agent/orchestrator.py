@@ -16,10 +16,8 @@ Event types emitted:
 from __future__ import annotations
 
 import asyncio
-import base64
 import json
 import logging
-import os
 import re
 from dataclasses import dataclass
 from typing import AsyncIterator
@@ -39,7 +37,11 @@ from app.services.llm_client import chat_stream
 from app.agents.services.agent.tool_executor import execute_tool
 from app.agents.services.session_title import session_needs_title, title_from_message
 from app.agents.schemas.agent_manifest import AgentManifest, BaseProfile
-from app.agents.services.agent.request_router import RequestRouter
+from app.agents.services.agent.request_router import (
+    RequestRouter,
+    planning_instruction,
+    tool_allowed_before_plan,
+)
 from app.agents.services.agent.write_gating_middleware import WriteGatingMiddleware, WriteGatingViolation
 from app.agents.services.agent.plan_service import PlanService
 from app.agents.services.agent.known_assets_registry import registry as _asset_registry, register_from_tool_result
@@ -461,43 +463,19 @@ async def orchestrate_stream(
         yield {"type": "done", "usage": {}, "session_id": session_id, "message_id": err_id}
         return
 
-    # ── Resolve attached images for multimodal vision in current user turn ──
+    # ── Pictures for this turn: photos, scanned pages, and mixed pages ──
     image_parts = []
+    vision_note = ""
     try:
-        from app.nova.services.attachment_service import STORAGE_BASE_DIR
-        from app.models.agents import NovaAttachment, RagDocument
-        # 1. RagDocuments
-        rag_docs = db.query(RagDocument).filter(RagDocument.session_id == session_id).all()
-        for rdoc in rag_docs:
-            ext = (rdoc.filename or "").rsplit(".", 1)[-1].lower() if "." in (rdoc.filename or "") else ""
-            is_img = (rdoc.mime_type and rdoc.mime_type.startswith("image/")) or ext in ("png", "jpg", "jpeg", "webp", "gif", "svg")
-            if is_img:
-                doc_dir = os.path.join(STORAGE_BASE_DIR, "sessions", str(session_id), "rag_docs", str(rdoc.id))
-                img_file_path = os.path.join(doc_dir, rdoc.filename or "file")
-                if os.path.exists(img_file_path):
-                    with open(img_file_path, "rb") as f:
-                        b64 = base64.b64encode(f.read()).decode("utf-8")
-                    mime = rdoc.mime_type or f"image/{ext or 'png'}"
-                    image_parts.append({
-                        "type": "image_url",
-                        "image_url": {"url": f"data:{mime};base64,{b64}"}
-                    })
+        from app.agents.services.documents.chat_images import session_images
 
-        # 2. NovaAttachments
-        nova_atts = db.query(NovaAttachment).filter(NovaAttachment.session_id == session_id, NovaAttachment.status == "ready").all()
-        for n_att in nova_atts:
-            if n_att.delivery_mode == "multimodal_native" and os.path.exists(n_att.blob_path):
-                with open(n_att.blob_path, "rb") as f:
-                    b64 = base64.b64encode(f.read()).decode("utf-8")
-                image_parts.append({
-                    "type": "image_url",
-                    "image_url": {"url": f"data:{n_att.mime_type or 'image/png'};base64,{b64}"}
-                })
+        image_parts, vision_note = session_images(db, session_id)
     except Exception as img_err:
         logger.warning("Failed to collect image attachments for session %s: %s", session_id, img_err)
 
+    shown_text = f"{user_content}\n\n{vision_note}" if vision_note else user_content
     if image_parts:
-        user_message_payload = [{"type": "text", "text": user_content}] + image_parts
+        user_message_payload = [{"type": "text", "text": shown_text}] + image_parts
     else:
         user_message_payload = user_content
 
@@ -578,6 +556,8 @@ async def orchestrate_stream(
             f"\nFirst step to execute: {step_desc}\n"
         )
         system_prompt += plan_directive
+    else:
+        system_prompt += planning_instruction(request_category)
     # Always ensure planning & building tools are available for all session turns
     for plan_tool_name in ["create_plan", "get_plan", "get_next_step", "mark_step", "append_correction", "escalate_to_plan"]:
         if plan_tool_name not in enabled_tool_keys:
@@ -762,16 +742,25 @@ async def orchestrate_stream(
     total_usage: dict = {}
     assistant_msg_id: int | None = None
 
+    awaiting_plan = request_category == "multi_stage_build" and active_plan is None
+    plan_created_this_turn = False
+
     try:
         for _turn in range(25):  # max 25 tool-use rounds per user message
             tool_calls_received = []
             turn_text = ""
+            round_tools = tools
+            if awaiting_plan and not plan_created_this_turn and _turn >= 1:
+                round_tools = [
+                    tool for tool in tools
+                    if tool.get("function", {}).get("name") == "create_plan"
+                ]
 
             try:
                 async for event in chat_stream(
                     conn=llm_connection,
                     messages=messages,
-                    tools=tools if tools else None,
+                    tools=round_tools if round_tools else None,
                     system_prompt=system_prompt,
                     agent_id=agent.id,
                     session_id=session_id,
@@ -844,14 +833,31 @@ async def orchestrate_stream(
             for tc in tool_calls_received:
                 yield {"type": "tool_start", "tool_name": tc["name"], "args": tc["arguments"]}
 
-                skill_result = await execute_tool(
-                    tool_key=tc["name"],
-                    arguments=tc["arguments"],
-                    agent=agent,
-                    db=db,
-                    extra_tools=extra_tools,
-                    runtime_context=runtime_context,
+                blocked_before_plan = (
+                    awaiting_plan
+                    and not plan_created_this_turn
+                    and (
+                        (_turn >= 1 and tc["name"] != "create_plan")
+                        or not tool_allowed_before_plan(tc["name"])
+                    )
                 )
+                if blocked_before_plan:
+                    skill_result = {
+                        "ok": False,
+                        "result": {},
+                        "error": "Call create_plan now and stop. The person accepts the plan in the chat before any other tool runs.",
+                    }
+                else:
+                    skill_result = await execute_tool(
+                        tool_key=tc["name"],
+                        arguments=tc["arguments"],
+                        agent=agent,
+                        db=db,
+                        extra_tools=extra_tools,
+                        runtime_context=runtime_context,
+                    )
+                if awaiting_plan and tc["name"] == "create_plan" and skill_result.get("ok"):
+                    plan_created_this_turn = True
 
                 result_payload = skill_result.get("result", {})
                 error_payload = skill_result.get("error")
@@ -942,6 +948,8 @@ async def orchestrate_stream(
 
             if not sandbox:
                 db.commit()
+            if plan_created_this_turn:
+                break
     except Exception as exc:
         logger.exception("Error in agent orchestrator execution loop: %s", exc)
         err_text = f"\n\n> ⚠️ **Agent Error**: {str(exc)}"

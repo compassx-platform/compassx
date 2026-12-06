@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 import json
+import re
 import logging
 import os
 import tempfile
@@ -159,8 +160,13 @@ class PlanService:
                                     self.save_plan(target_p)
                                 except Exception:
                                     pass
-                    elif m.role == "tool" and m.tool_name in ("get_next_step", "mark_step"):
-                        if current_plan and not current_plan.approved_at:
+                    elif m.role == "user" and current_plan and not current_plan.approved_at:
+                        text = m.content if isinstance(m.content, str) else ""
+                        if re.match(
+                            r"^(i\s+)?(approve|approved|proceed|go\s+ahead|yes(,\s*|\s+)approve|looks\s+good|start\s+execution)",
+                            text.strip(),
+                            re.IGNORECASE,
+                        ):
                             current_plan.approved_at = m.created_at.isoformat() if m.created_at else None
                             try:
                                 self.save_plan(current_plan)
