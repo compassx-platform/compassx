@@ -5,6 +5,17 @@ All notable changes to the CompassX Platform will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.17.12] - 2026-12-06
+
+### ✨ Features & Enhancements
+
+#### Multimodal Document Reading, Plan Turn Enforcement & Chat Model Persistence
+- **Scanned/Mixed PDF & Image Document Reading ([`chat_images.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/app/agents/services/documents/chat_images.py), [`pdf_pages.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/app/agents/services/documents/pdf_pages.py), [`image_prep.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/app/agents/services/documents/image_prep.py), [`document_processor.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/app/agents/services/document_processor.py), [`context_builder.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/app/agents/services/agent/context_builder.py))**: Extracts and prepares PDF page images and visual uploads cleanly, adding vision prompts for scanned/mixed PDFs and images in [`orchestrator.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/app/agents/services/agent/orchestrator.py).
+- **Pre-Plan Write Gating & Plan Approval Enforcement ([`request_router.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/app/agents/services/agent/request_router.py), [`plan_service.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/app/agents/services/agent/plan_service.py), [`plan_tools.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/app/agents/services/agent/tools/plan_tools.py), [`orchestrator.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/app/agents/services/agent/orchestrator.py))**: Restricts multi-stage build planning turns to read-only discovery and `create_plan`, blocks `mark_step` execution until user approval is recorded in chat, and stops after plan creation.
+- **Persistent Chat Model Selection & Token Limit Forwarding ([`chatModelChoice.ts`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/frontend/src/modules/agents/lib/chatModelChoice.ts), [`AgentChatPage.tsx`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/frontend/src/modules/agents/pages/AgentChatPage.tsx), [`AgentSidePanel.tsx`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/frontend/src/modules/agents/components/side_panel/AgentSidePanel.tsx), [`gateway_llm.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/app/agents/services/gateway_llm.py))**: Remembers per-agent model selections across reloads and forwards configured `endpoint.max_tokens` to LLM calls.
+
+---
+
 ## [0.17.11] - 2026-12-06
 
 ### 🐛 Bug Fixes & Enhancements
