@@ -5,6 +5,18 @@ All notable changes to the CompassX Platform will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.17.11] - 2026-12-06
+
+### 🐛 Bug Fixes & Enhancements
+
+#### Agent Chat Sessions, Compaction & LLM Logs
+- **Automatic Chat Session Naming ([`session_title.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/app/agents/services/session_title.py), [`list_sessions.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/app/agents/http/chat/application/list_sessions.py), [`orchestrator.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/app/agents/services/agent/orchestrator.py))**: Derives session titles from the first user message whenever sessions are blank or carry placeholder names (`New Conversation`, `Session #<id>`), and backfills existing untitled sessions on list.
+- **Duplicate User Message Deduplication ([`orchestrator.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/app/agents/services/agent/orchestrator.py), [`session_compactor.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/app/agents/services/agent/compactor/session_compactor.py), [`SessionLlmLogsView.tsx`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/frontend/src/modules/agents/components/SessionLlmLogsView.tsx))**: Prevents duplicating the current user turn in compaction watermarks and LLM payloads, and collapses repeated consecutive user entries in the LLM log viewer.
+- **LLM Log Tools Inspector ([`SessionLlmLogsView.tsx`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/frontend/src/modules/agents/components/SessionLlmLogsView.tsx))**: Added an expandable `tools` node in the LLM Call Detail timeline showing tool names, descriptions, and parameter schemas.
+- **Attachment Marker Preservation ([`MessageBubble.tsx`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/frontend/src/modules/agents/components/chat/MessageBubble.tsx), [`AgentChatPage.tsx`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/frontend/src/modules/agents/pages/AgentChatPage.tsx), [`AgentSidePanel.tsx`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/frontend/src/modules/agents/components/side_panel/AgentSidePanel.tsx))**: Prepends `[attachment: <filename>]` markers into sent and optimistic message payloads and resets uploaded document state cleanly.
+
+---
+
 ## [0.17.10] - 2026-12-06
 
 ### ✨ Features & Enhancements
