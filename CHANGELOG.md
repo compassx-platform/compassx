@@ -5,6 +5,16 @@ All notable changes to the CompassX Platform will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.17.13] - 2026-12-07
+
+### ✨ Features & Enhancements
+
+#### Catalog Volume Files Tool & Strict Agent Tool Boundaries
+- **Catalog Volume Files Tool ([`volume_files_tool.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/app/agents/services/agent/tools/volume_files_tool.py), [`volume_access.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/app/catalog/volume_access.py), [`volume_manager.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/app/catalog/infrastructure/volume_manager.py), [`toolCatalog.ts`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/frontend/src/modules/agents/toolCatalog.ts))**: Added the `volume_files` tool (`list_volumes`, `list_files`, `write_text_file`, `read_text_file`) to read and write files directly in catalog volumes without requiring a running SQL warehouse or notebook.
+- **Granted Agent Tool Enforcement ([`granted_tools.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/app/agents/services/agent/granted_tools.py), [`orchestrator.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/app/agents/services/agent/orchestrator.py), [`tool_executor.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/app/agents/services/agent/tool_executor.py), [`system_prompts.py`](file:///d:/vishal_vora/personal/external_compass/repos/compassx/backend/app/agents/services/agent/system_prompts.py))**: Keeps `notebook_manager`, `python_code`, and `sql_warehouse` disabled unless explicitly assigned to the agent, and validates tool calls against `allowed_tool_names` during execution.
+
+---
+
 ## [0.17.12] - 2026-12-06
 
 ### ✨ Features & Enhancements
