@@ -64,6 +64,17 @@ export const AVAILABLE_TOOLS: AvailableToolInfo[] = [
   },
   { key: "invoke_agent", name: "Invoke Agent", description: "Invoke another agent to handle a specialist subtask." },
   {
+    key: "volume_files",
+    name: "Volume Files",
+    description: "Store and read files in a catalog volume. A volume is a folder. The Documents screen is a volume. Writing a file does not use the SQL warehouse.",
+    atomicTools: [
+      { key: "list_volumes", name: "List Volumes", description: "List catalog volumes, including the Documents volume." },
+      { key: "list_files", name: "List Files", description: "List the files stored in a volume." },
+      { key: "write_text_file", name: "Write Text File", description: "Store a markdown or text file directly in the volume." },
+      { key: "read_text_file", name: "Read Text File", description: "Read a text file from a volume." },
+    ],
+  },
+  {
     key: "catalog",
     name: "Catalog Manager",
     description: "Discover and inspect data assets — tables, notebooks, dashboards, queries, volumes, and models — registered in the CompassX catalog.",

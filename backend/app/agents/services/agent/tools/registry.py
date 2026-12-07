@@ -89,6 +89,7 @@ class ToolRegistry:
         from app.agents.services.agent.tools.read_skill_tool import ReadSkillTool
         from app.agents.services.agent.tools.search_assets_tool import SearchAssetsTool
         from app.agents.services.agent.tools.catalog_editor_tool import CatalogEditorTool
+        from app.agents.services.agent.tools.volume_files_tool import VolumeFilesTool
         from app.catalog.tools import CatalogTool
         from app.agents.services.agent.tools.plan_tools import (
             CreatePlanTool,
@@ -113,6 +114,7 @@ class ToolRegistry:
             CatalogTool,
             SearchAssetsTool,
             CatalogEditorTool,
+            VolumeFilesTool,
             CreatePlanTool,
             GetPlanTool,
             MarkStepTool,

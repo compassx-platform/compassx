@@ -135,8 +135,8 @@ export default function WorkspaceMembersPage() {
           <div style={{ fontWeight: 500 }}>{memberName(member)}</div>
           {(member.email || member.client_id) && (
             <div style={{ fontSize: "0.74rem", color: "var(--color-text-muted)", marginTop: 2 }}>{member.email || member.client_id}</div>
-          )}
-        </div>
+            )}
+          </div>
       ),
     },
     { key: "type", header: "Type", render: (member) => <span>{typeLabel(member.principal_type)}</span> },
@@ -174,12 +174,12 @@ export default function WorkspaceMembersPage() {
         <div className="app-topbar-actions">
           <button type="button" className="btn btn-outline" onClick={() => navigate("/")}>Back to app</button>
           <button type="button" className="btn btn-outline" onClick={() => { clearSession(); navigate("/login"); }}>Log out</button>
-        </div>
+      </div>
       </header>
       <div className="app-content">
         <div className="account-record-page">
           <div className="page-header">
-            <div>
+              <div>
               <h1 className="page-title">Members</h1>
               <p className="page-subtitle">Users, groups, and service principals in {workspaceName}.</p>
             </div>
@@ -214,7 +214,7 @@ export default function WorkspaceMembersPage() {
             }}
           />
         </div>
-      </div>
+          </div>
 
       {adding && (
         <AddMemberDialog
@@ -378,7 +378,7 @@ function AddMemberDialog({
           <div className="catalog-modal-footer">
             <button type="button" className="btn btn-outline" onClick={() => navigator.clipboard.writeText(inviteUrl)}>Copy link</button>
             <button type="button" className="btn btn-primary" onClick={onClose}>Done</button>
-          </div>
+              </div>
         </>
       ) : (
         <>
@@ -435,7 +435,7 @@ function AddMemberDialog({
                     <span style={{ fontSize: "0.75rem", color: "var(--color-text-muted)" }}>Already in this workspace</span>
                   </div>
                 ))}
-              </div>
+                              </div>
             </>
           )}
           {mode === "create" && (
@@ -458,20 +458,20 @@ function AddMemberDialog({
             <label className="account-field" style={{ marginTop: 0 }}>
               <span className="account-field-label">Email</span>
               <input className="form-input" type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
-            </label>
+                    </label>
           )}
           <label className="account-field" style={{ marginTop: 0 }}>
             <span className="account-field-label">Role in {workspaceName}</span>
             <select className="form-input" value={roleId} onChange={(event) => setRoleId(event.target.value)}>
               {ROLES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-            </select>
+                    </select>
           </label>
           <p className="page-subtitle" style={{ margin: 0 }}>{role.hint}</p>
           {error && <p className="page-subtitle" style={{ margin: 0, color: "var(--color-danger)" }}>{error}</p>}
           <div className="catalog-modal-footer">
             <button type="button" className="btn btn-outline" onClick={onClose}>Cancel</button>
             <button type="button" className="btn btn-primary" disabled={pending} onClick={submit}>{pending ? "Saving…" : "Add member"}</button>
-          </div>
+                  </div>
         </>
       )}
     </Modal>
@@ -507,8 +507,8 @@ function RoleDialog({
       {error && <p className="page-subtitle" style={{ margin: 0, color: "var(--color-danger)" }}>{error}</p>}
       <div className="catalog-modal-footer">
         <button type="button" className="btn btn-outline" onClick={onClose}>Cancel</button>
-        <button
-          type="button"
+                    <button
+                      type="button"
           className="btn btn-primary"
           disabled={pending}
           onClick={async () => {
@@ -520,8 +520,8 @@ function RoleDialog({
           }}
         >
           {pending ? "Saving…" : "Save"}
-        </button>
-      </div>
+                    </button>
+                  </div>
     </Modal>
   );
 }
@@ -549,8 +549,8 @@ function ConfirmDialog({
       {error && <p className="page-subtitle" style={{ margin: 0, color: "var(--color-danger)" }}>{error}</p>}
       <div className="catalog-modal-footer">
         <button type="button" className="btn btn-outline" onClick={onClose}>Cancel</button>
-        <button
-          type="button"
+                    <button
+                      type="button"
           className="btn btn-primary"
           disabled={pending}
           onClick={async () => {
@@ -562,8 +562,8 @@ function ConfirmDialog({
           }}
         >
           {pending ? "Removing…" : confirmLabel}
-        </button>
-      </div>
+                    </button>
+                  </div>
     </Modal>
   );
 }

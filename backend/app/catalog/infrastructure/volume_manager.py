@@ -18,6 +18,20 @@ from app.storage.models import FileInfo
 logger = logging.getLogger("app.catalog.volume_manager")
 
 
+def open_volume_manager(db: Session, volume_id: str) -> "VolumeManager":
+    """Open the file store for one volume. This does not use a SQL warehouse."""
+    from app.catalog.storage_context import resolve_catalog_storage_by_schema_id
+
+    volume = db.query(UnifiedCatalogVolume).filter(UnifiedCatalogVolume.id == volume_id).first()
+    if not volume:
+        raise ValueError(f"Volume '{volume_id}' not found")
+
+    ctx = resolve_catalog_storage_by_schema_id(db, volume.schema_id)
+    if not ctx:
+        raise ValueError("No storage backend configured for this volume's schema or parent catalog")
+    return VolumeManager(ctx.backend, ctx.backend_base)
+
+
 class VolumeManager:
     """
     File-level operations on volumes backed by a BlobStorageBackend.

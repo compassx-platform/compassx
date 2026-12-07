@@ -28,6 +28,7 @@ async def execute_tool(
     db: Session,
     extra_tools: dict[str, BaseTool] | None = None,
     runtime_context: dict[str, Any] | None = None,
+    allowed_tool_names: set[str] | None = None,
 ) -> dict[str, Any]:
     """Dispatch a tool call and return its output as a plain dict.
 
@@ -45,6 +46,12 @@ async def execute_tool(
     """
     start = time.monotonic()
     try:
+        if allowed_tool_names is not None and tool_key not in allowed_tool_names:
+            return ToolResult(
+                ok=False,
+                error=f"This agent was not given the {tool_key} tool.",
+                duration_ms=int((time.monotonic() - start) * 1000),
+            ).to_dict()
         result = await _dispatch(tool_key, arguments, agent, db, extra_tools, runtime_context)
         result.duration_ms = int((time.monotonic() - start) * 1000)
         return result.to_dict()

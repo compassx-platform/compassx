@@ -151,7 +151,7 @@ def _build_extra_tools(
                     tool_key = cat_tool.name
                     # If specific tools are enabled for this agent, check if selected or default to all for Nova
                     is_nova = getattr(agent, "name", "").lower() == "nova" or getattr(agent, "id", "") == "ai-data-engineer"
-                    is_enabled = is_nova or (tool_key in enabled_tool_keys) or (cat_tool.full_name in enabled_tool_keys) or (len(enabled_tool_keys) == 0)
+                    is_enabled = is_nova or (tool_key in enabled_tool_keys) or (cat_tool.full_name in enabled_tool_keys)
 
                     if is_enabled and tool_key not in extra:
                         extra[tool_key] = ExternalCatalogTool(
@@ -519,6 +519,7 @@ async def orchestrate_stream(
                 logger.info("Marked plan %s approved_at via approval message", _p.plan_id)
 
     # ── Active Plan Enforcement ──────────────────────────────────────────────
+    from app.agents.services.agent.granted_tools import plan_work_instruction
     from app.agents.services.agent.plan_service import PlanService
     plan_service = PlanService()
     active_plan = plan_service.get_active_plan_for_session(session_id)
@@ -547,7 +548,7 @@ async def orchestrate_stream(
             f"   a. Call get_next_step(plan_id='{active_plan.plan_id}') to get the next pending step.\n"
             f"   b. If get_next_step indicates blocked=True or completed=True, STOP immediately.\n"
             f"   c. Call mark_step(..., step_id=<id>, status='in_progress').\n"
-            f"   d. Perform the ACTUAL work for that step. When creating notebooks or assets, use the registered catalogs (e.g. 'main', 'sandbox') and pass complete code into notebook_manager(operation='create_notebook', payload={{'catalog_name': '...', 'schema_name': '...', 'notebook_name': '...', 'code': '...'}}). Always execute the notebook cells using notebook_manager(operation='run_cell', payload={{'run_all': True}}) or specific cell_index / cell_indices to test and persist cell outputs.\n"
+            f"   d. {plan_work_instruction(enabled_tool_keys)}\n"
             f"   e. If tool execution encounters an error, DO NOT mark it 'done' and DO NOT skip to the next step! Either fix the error and retry that same step until successful, or record the failure and halt.\n"
             f"   f. Call mark_step(..., step_id=<id>, status='done', result={{...}}).\n"
             f"   g. IMMEDIATELY continue to the next step.\n"
@@ -558,13 +559,9 @@ async def orchestrate_stream(
         system_prompt += plan_directive
     else:
         system_prompt += planning_instruction(request_category)
-    # Always ensure planning & building tools are available for all session turns
-    for plan_tool_name in ["create_plan", "get_plan", "get_next_step", "mark_step", "append_correction", "escalate_to_plan"]:
-        if plan_tool_name not in enabled_tool_keys:
-            enabled_tool_keys.append(plan_tool_name)
-    for build_tool_name in ["notebook_manager", "python_code", "sql_warehouse"]:
-        if build_tool_name not in enabled_tool_keys:
-            enabled_tool_keys.append(build_tool_name)
+    from app.agents.services.agent.granted_tools import extend_with_platform_tools
+
+    enabled_tool_keys = extend_with_platform_tools(enabled_tool_keys)
 
     from app.agents.services.agent.tools.registry import get_tool_definitions
     tools = get_tool_definitions(enabled_tool_keys)
@@ -585,6 +582,7 @@ async def orchestrate_stream(
     tools = [t for t in tools if t["function"]["name"] not in extra_keys]
     for et in extra_tools.values():
         tools.append(et.to_openai_definition())
+    allowed_tool_names = {item["function"]["name"] for item in tools if item.get("function", {}).get("name")}
 
     # ── Auto-Prefetch Attachments (Server-Side) ─────────────────────────────
     prefetched_messages: list[dict[str, Any]] = []
@@ -855,6 +853,7 @@ async def orchestrate_stream(
                         db=db,
                         extra_tools=extra_tools,
                         runtime_context=runtime_context,
+                        allowed_tool_names=allowed_tool_names,
                     )
                 if awaiting_plan and tc["name"] == "create_plan" and skill_result.get("ok"):
                     plan_created_this_turn = True
@@ -1092,6 +1091,7 @@ async def orchestrate_subagent_stream(
     tools = [t for t in tools if t["function"]["name"] not in extra_keys]
     for et in extra_tools.values():
         tools.append(et.to_openai_definition())
+    allowed_tool_names = {item["function"]["name"] for item in tools if item.get("function", {}).get("name")}
 
     # ── LLM call loop ─────────────────────────────────────────────────────────
     full_response_text = ""
@@ -1163,6 +1163,7 @@ async def orchestrate_subagent_stream(
                 agent=subagent,
                 db=db,
                 extra_tools=extra_tools,
+                allowed_tool_names=allowed_tool_names,
             )
 
             result_payload = skill_result.get("result", {})
