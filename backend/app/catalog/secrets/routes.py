@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime
+from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
@@ -33,6 +33,7 @@ class SecretCreate(BaseModel):
     name: str
     value: str
     comment: str | None = None
+    expires_at: date | None = None
 
 
 class SecretUpdate(BaseModel):
@@ -52,6 +53,7 @@ class SecretRead(BaseModel):
     name: str
     full_name: str
     comment: str | None = None
+    expires_at: date | None = None
     created_by: str
     created_at: datetime
     updated_at: datetime
@@ -66,6 +68,7 @@ def _read(secret: UnifiedCatalogSecret) -> SecretRead:
         name=secret.name,
         full_name=secret.qualified_name,
         comment=secret.comment,
+        expires_at=secret.expires_at,
         created_by=secret.created_by,
         created_at=secret.created_at,
         updated_at=secret.updated_at,
@@ -117,6 +120,7 @@ def add_secret(
             comment=body.comment,
             created_by=str(guard.principal.id),
             workspace_id=guard.workspace_id,
+            expires_at=body.expires_at,
         )
         db.commit()
         db.refresh(secret)

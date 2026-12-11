@@ -21,7 +21,7 @@ class TestNovaPackage(unittest.TestCase):
             calls.append(env)
             result = MagicMock()
             result.success = True
-            result.stdout = "modes-2\n"
+            result.stdout = NovaSandboxController()._package_version() + "\n"
             result.stderr = ""
             return result
 

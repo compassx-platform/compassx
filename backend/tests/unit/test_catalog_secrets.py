@@ -13,7 +13,7 @@ from app.catalog.models import (
     UnifiedCatalogSchema,
     UnifiedCatalogSecret,
 )
-from app.catalog.secrets.errors import APP_SECRET_MISSING, CatalogSecretError, SecretUnavailable
+from app.catalog.secrets.errors import APP_SECRET_MISSING, CatalogSecretError, SecretExpired, SecretUnavailable
 from app.catalog.secrets.reference import (
     embedded_secret_names,
     is_secret_reference,
@@ -200,6 +200,40 @@ def test_mcp_mapping_keeps_the_reference_and_resolves_it_for_the_request():
     resolved = resolve_mapping(db, stored, "mcp_server", "4")
     assert resolved["Authorization"] == "Bearer ghp-secret-value"
     assert "{{secrets/" in stored["Authorization"]
+
+
+def test_a_past_expiry_date_is_rejected_and_an_expired_secret_cannot_be_read():
+    from datetime import date, timedelta
+
+    db = _session()
+    secret = _seed(db)
+    with pytest.raises(CatalogSecretError) as caught:
+        create_secret(
+            db,
+            catalog_name="main",
+            schema_name="default",
+            name="old_pat",
+            value="gone",
+            comment=None,
+            created_by="owner",
+            workspace_id="ws-1",
+            expires_at=date.today() - timedelta(days=1),
+        )
+    assert caught.value.detail == "Expiry date must be today or later."
+
+    secret.expires_at = date.today() - timedelta(days=1)
+    replace_consumer_bindings(
+        db,
+        consumer_type="app",
+        consumer_id="app_1",
+        workspace_id="ws-1",
+        secrets=[secret],
+        created_by="owner",
+    )
+    db.commit()
+    with pytest.raises(SecretExpired) as expired:
+        resolve_for_consumer(db, "main.default.github_pat", "app", "app_1")
+    assert expired.value.detail == "The catalog secret main.default.github_pat has expired."
 
 
 def test_plaintext_that_is_a_reference_is_detected():

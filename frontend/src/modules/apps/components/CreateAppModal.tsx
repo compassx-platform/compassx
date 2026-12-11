@@ -20,6 +20,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { useGitConnections } from '@/modules/agents/hooks/useGitConnections';
+import api from '@/lib/api';
 
 export interface AppCreatePayload {
   name: string;
@@ -32,7 +33,7 @@ export interface AppCreatePayload {
   gitRefType: string;
   gitSubdir?: string;
   entrypoint?: string;
-  gitCredentialType: 'link_account' | 'pat' | 'catalog_secret' | 'none';
+  gitCredentialType: 'link_account' | 'pat' | 'none';
   gitCredentialNickname?: string;
   gitConnectionId?: number | null;
   gitPat?: string;
@@ -88,12 +89,29 @@ export function CreateAppModal({ isOpen, onClose, onSubmit }: CreateAppModalProp
 
   // Git Credential State
   const [selectedCredentialAction, setSelectedCredentialAction] = useState<string>('new');
-  const [credentialType, setCredentialType] = useState<'link_account' | 'pat' | 'catalog_secret'>('link_account');
+  const [credentialType, setCredentialType] = useState<'link_account' | 'pat'>('link_account');
+  const [patSource, setPatSource] = useState<'plain' | 'secret'>('plain');
   const [secretRef, setSecretRef] = useState('');
+  const [catalogSecrets, setCatalogSecrets] = useState<Array<{ full_name: string; name: string }>>([]);
   const [nickname, setNickname] = useState('');
   const [isLinked, setIsLinked] = useState(false);
   const [patToken, setPatToken] = useState('');
   const [showPat, setShowPat] = useState(false);
+
+  useEffect(() => {
+    if (credentialType !== 'pat') return;
+    let cancelled = false;
+    api.get<Array<{ full_name: string; name: string }>>('/catalog/secrets')
+      .then((res) => {
+        if (!cancelled) setCatalogSecrets(res.data || []);
+      })
+      .catch(() => {
+        if (!cancelled) setCatalogSecrets([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [credentialType]);
 
   // Validation
   const [urlTouched, setUrlTouched] = useState(false);
@@ -161,6 +179,11 @@ export function CreateAppModal({ isOpen, onClose, onSubmit }: CreateAppModalProp
       return;
     }
 
+    if (credentialType === 'pat' && patSource === 'secret' && !secretRef) {
+      setFormError('Select a catalog secret.');
+      return;
+    }
+
     const payload: AppCreatePayload = {
       name: name.trim(),
       description: description.trim() || undefined,
@@ -176,8 +199,8 @@ export function CreateAppModal({ isOpen, onClose, onSubmit }: CreateAppModalProp
       entrypoint: entrypoint.trim() || undefined,
       gitCredentialType: selectedCredentialAction ? credentialType : 'none',
       gitCredentialNickname: nickname.trim() || undefined,
-      gitPat: credentialType === 'pat' && patToken.trim() ? patToken.trim() : undefined,
-      gitSecretRef: credentialType === 'catalog_secret' && secretRef.trim() ? secretRef.trim() : undefined,
+      gitPat: credentialType === 'pat' && patSource === 'plain' && patToken.trim() ? patToken.trim() : undefined,
+      gitSecretRef: credentialType === 'pat' && patSource === 'secret' ? secretRef : undefined,
     };
 
     onSubmit(payload);
@@ -650,34 +673,6 @@ export function CreateAppModal({ isOpen, onClose, onSubmit }: CreateAppModalProp
                     </div>
                   </div>
 
-                  <div
-                    onClick={() => setCredentialType('catalog_secret')}
-                    style={{
-                      padding: '12px 14px',
-                      borderRadius: 8,
-                      border: credentialType === 'catalog_secret'
-                        ? '1.5px solid var(--color-primary, #1B6EF3)'
-                        : '1px solid var(--color-border)',
-                      background: credentialType === 'catalog_secret'
-                        ? 'var(--color-primary-bg, #EBF2FF)'
-                        : 'var(--color-surface)',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <input
-                        type="radio"
-                        name="git_credential_option"
-                        checked={credentialType === 'catalog_secret'}
-                        onChange={() => setCredentialType('catalog_secret')}
-                      />
-                      <span style={{ fontWeight: 600, fontSize: '0.85rem' }}>Catalog secret</span>
-                    </div>
-                    <p style={{ margin: '6px 0 0', fontSize: '0.75rem', color: 'var(--color-text-muted)', paddingLeft: 22 }}>
-                      Use a secret stored as catalog.schema.name. The token is not copied onto the app.
-                    </p>
-                  </div>
-
                   {/* Context Actions based on chosen option */}
                   {credentialType === 'link_account' ? (
                     <div>
@@ -696,49 +691,81 @@ export function CreateAppModal({ isOpen, onClose, onSubmit }: CreateAppModalProp
                         )}
                       </button>
                     </div>
-                  ) : credentialType === 'pat' ? (
-                    <div style={{ marginTop: 4 }}>
-                      <label className="uc-field" style={{ marginBottom: 0 }}>
-                        <span className="uc-field-label">Personal Access Token (PAT)</span>
-                        <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-                          <Lock size={13} color="var(--color-text-muted)" style={{ position: 'absolute', left: 10 }} />
-                          <input
-                            type={showPat ? 'text' : 'password'}
-                            placeholder="ghp_••••••••••••••••••••••••"
-                            value={patToken}
-                            onChange={(e) => setPatToken(e.target.value)}
-                            className="input-field"
-                            style={{ paddingLeft: 30, paddingRight: 32 }}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setShowPat((v) => !v)}
-                            style={{
-                              position: 'absolute',
-                              right: 8,
-                              background: 'none',
-                              border: 'none',
-                              cursor: 'pointer',
-                              color: 'var(--color-text-muted)',
-                              padding: 0,
-                            }}
-                          >
-                            {showPat ? <EyeOff size={14} /> : <Eye size={14} />}
-                          </button>
-                        </div>
-                      </label>
-                    </div>
                   ) : (
-                    <label className="uc-field" style={{ marginBottom: 0 }}>
-                      <span className="uc-field-label">Catalog secret</span>
-                      <input
-                        type="text"
-                        placeholder="{{secrets/catalog.schema.name}}"
-                        value={secretRef}
-                        onChange={(e) => setSecretRef(e.target.value)}
-                        className="input-field"
-                      />
-                    </label>
+                    <div style={{ marginTop: 4, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      <div style={{ display: 'flex', gap: 16 }}>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.82rem' }}>
+                          <input
+                            type="radio"
+                            name="pat_source"
+                            checked={patSource === 'plain'}
+                            onChange={() => setPatSource('plain')}
+                          />
+                          Plain token
+                        </label>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.82rem' }}>
+                          <input
+                            type="radio"
+                            name="pat_source"
+                            checked={patSource === 'secret'}
+                            onChange={() => setPatSource('secret')}
+                          />
+                          From secrets
+                        </label>
+                      </div>
+                      {patSource === 'plain' ? (
+                        <label className="uc-field" style={{ marginBottom: 0 }}>
+                          <span className="uc-field-label">Personal Access Token (PAT)</span>
+                          <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                            <Lock size={13} color="var(--color-text-muted)" style={{ position: 'absolute', left: 10 }} />
+                            <input
+                              type={showPat ? 'text' : 'password'}
+                              placeholder="ghp_••••••••••••••••••••••••"
+                              value={patToken}
+                              onChange={(e) => setPatToken(e.target.value)}
+                              className="input-field"
+                              style={{ paddingLeft: 30, paddingRight: 32 }}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowPat((v) => !v)}
+                              style={{
+                                position: 'absolute',
+                                right: 8,
+                                background: 'none',
+                                border: 'none',
+                                cursor: 'pointer',
+                                color: 'var(--color-text-muted)',
+                                padding: 0,
+                              }}
+                            >
+                              {showPat ? <EyeOff size={14} /> : <Eye size={14} />}
+                            </button>
+                          </div>
+                        </label>
+                      ) : (
+                        <label className="uc-field" style={{ marginBottom: 0 }}>
+                          <span className="uc-field-label">Catalog secret</span>
+                          <select
+                            className="input-field"
+                            value={secretRef}
+                            onChange={(e) => setSecretRef(e.target.value)}
+                          >
+                            <option value="">Select a secret</option>
+                            {catalogSecrets.map((secret) => (
+                              <option key={secret.full_name} value={secret.full_name}>
+                                {secret.full_name}
+                              </option>
+                            ))}
+                          </select>
+                          {catalogSecrets.length === 0 && (
+                            <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
+                              No catalog secrets are available.
+                            </span>
+                          )}
+                        </label>
+                      )}
+                    </div>
                   )}
                 </div>
               )}

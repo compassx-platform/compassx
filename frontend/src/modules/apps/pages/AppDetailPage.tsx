@@ -43,6 +43,7 @@ import {
 } from 'lucide-react';
 import { useScopedNavigate } from '@/lib/appNavigation';
 import { useToast } from '@/lib/toast';
+import api from '@/lib/api';
 import {
   useApp,
   useUpdateApp,
@@ -168,8 +169,10 @@ export default function AppDetailPage() {
   const [configGitRefType, setConfigGitRefType] = useState('branch');
   const [configGitSubdir, setConfigGitSubdir] = useState('');
   const [configEntrypoint, setConfigEntrypoint] = useState('');
-  const [configCredType, setConfigCredType] = useState<'link_account' | 'pat' | 'catalog_secret' | 'none'>('none');
+  const [configCredType, setConfigCredType] = useState<'link_account' | 'pat' | 'none'>('none');
+  const [patSource, setPatSource] = useState<'plain' | 'secret'>('plain');
   const [configSecretRef, setConfigSecretRef] = useState('');
+  const [catalogSecrets, setCatalogSecrets] = useState<Array<{ full_name: string; name: string }>>([]);
   const [configCredNickname, setConfigCredNickname] = useState('');
   const [configPat, setConfigPat] = useState('');
   const [showConfigPat, setShowConfigPat] = useState(false);
@@ -206,6 +209,20 @@ export default function AppDetailPage() {
 
 
   useEffect(() => {
+    let cancelled = false;
+    api.get<Array<{ full_name: string; name: string }>>('/catalog/secrets')
+      .then((res) => {
+        if (!cancelled) setCatalogSecrets(res.data || []);
+      })
+      .catch(() => {
+        if (!cancelled) setCatalogSecrets([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
     if (app) {
       setConfigName(app.name || '');
       setConfigDescription(app.description || '');
@@ -217,7 +234,9 @@ export default function AppDetailPage() {
       setConfigGitRefType(app.git_ref_type || 'branch');
       setConfigGitSubdir(app.git_subdir || '');
       setConfigEntrypoint(app.entrypoint || '');
-      setConfigCredType((app.git_credential_type as any) || (app.pat_configured ? 'pat' : 'none'));
+      const usesSecret = app.git_credential_type === 'catalog_secret' || !!app.git_secret_ref;
+      setConfigCredType(usesSecret ? 'pat' : ((app.git_credential_type as any) || (app.pat_configured ? 'pat' : 'none')));
+      setPatSource(usesSecret ? 'secret' : 'plain');
       setConfigSecretRef(app.git_secret_ref || '');
       setConfigCredNickname(app.git_credential_nickname || '');
 
@@ -360,6 +379,10 @@ export default function AppDetailPage() {
           },
         },
       };
+      if (configCredType === 'pat' && patSource === 'secret' && !configSecretRef) {
+        toast.error('Select a catalog secret.');
+        return;
+      }
       await updateMutation.mutateAsync({
         appId: resolvedAppId,
         payload: {
@@ -376,8 +399,8 @@ export default function AppDetailPage() {
           entrypoint: configEntrypoint.trim() || undefined,
           git_credential_type: configCredType,
           git_credential_nickname: configCredNickname.trim() || undefined,
-          git_pat: configCredType === 'pat' ? (configPat.trim() || undefined) : undefined,
-          git_secret_ref: configCredType === 'catalog_secret' ? configSecretRef.trim() : undefined,
+          git_pat: configCredType === 'pat' && patSource === 'plain' ? (configPat.trim() || undefined) : undefined,
+          git_secret_ref: configCredType === 'pat' && patSource === 'secret' ? configSecretRef : undefined,
           config: updatedConfig,
         },
       });
@@ -2729,40 +2752,6 @@ export default function AppDetailPage() {
                   </p>
                 </div>
 
-                <div
-                  onClick={() => {
-                    setConfigCredType('catalog_secret');
-                    setConfigDirty(true);
-                  }}
-                  style={{
-                    padding: '12px 14px',
-                    borderRadius: 8,
-                    border: configCredType === 'catalog_secret'
-                      ? '1.5px solid var(--color-primary, #1B6EF3)'
-                      : '1px solid var(--color-border)',
-                    background: configCredType === 'catalog_secret'
-                      ? 'var(--color-primary-bg, #EBF2FF)'
-                      : 'var(--color-surface)',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <input
-                      type="radio"
-                      name="config_cred_type"
-                      checked={configCredType === 'catalog_secret'}
-                      onChange={() => {
-                        setConfigCredType('catalog_secret');
-                        setConfigDirty(true);
-                      }}
-                    />
-                    <span style={{ fontWeight: 600, fontSize: '0.85rem' }}>Catalog secret</span>
-                  </div>
-                  <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--color-text-muted)', paddingLeft: 22 }}>
-                    Read a catalog.schema.name secret when the app clones.
-                  </p>
-                </div>
-
                 {/* Option 3: Link Git Account */}
                 <div
                   onClick={() => {
@@ -2805,72 +2794,112 @@ export default function AppDetailPage() {
 
               {/* Dynamic Inputs depending on configCredType */}
               {configCredType === 'pat' && (
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 8 }}>
-                  <label className="uc-field" style={{ marginBottom: 0 }}>
-                    <span className="uc-field-label">Credential Nickname</span>
-                    <input
-                      type="text"
-                      placeholder="e.g. GitHub Main Token"
-                      value={configCredNickname}
-                      onChange={(e) => {
-                        setConfigCredNickname(e.target.value);
-                        setConfigDirty(true);
-                      }}
-                      className="input-field"
-                    />
-                  </label>
-
-                  <label className="uc-field" style={{ marginBottom: 0 }}>
-                    <span className="uc-field-label">
-                      {app.pat_configured ? 'Update Personal Access Token (PAT)' : 'Personal Access Token (PAT)'}
-                    </span>
-                    <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-                      <Lock size={13} color="var(--color-text-muted)" style={{ position: 'absolute', left: 10 }} />
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 8 }}>
+                  <div style={{ display: 'flex', gap: 16 }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.82rem' }}>
                       <input
-                        type={showConfigPat ? 'text' : 'password'}
-                        placeholder={app.pat_configured ? '•••••••••••••••• (leave blank to keep current)' : 'ghp_••••••••••••••••••••••••'}
-                        value={configPat}
-                        onChange={(e) => {
-                          setConfigPat(e.target.value);
+                        type="radio"
+                        name="config_pat_source"
+                        checked={patSource === 'plain'}
+                        onChange={() => {
+                          setPatSource('plain');
                           setConfigDirty(true);
                         }}
-                        className="input-field"
-                        style={{ paddingLeft: 30, paddingRight: 32 }}
                       />
-                      <button
-                        type="button"
-                        onClick={() => setShowConfigPat((v) => !v)}
-                        style={{
-                          position: 'absolute',
-                          right: 8,
-                          background: 'none',
-                          border: 'none',
-                          cursor: 'pointer',
-                          color: 'var(--color-text-muted)',
-                          padding: 0,
+                      Plain token
+                    </label>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.82rem' }}>
+                      <input
+                        type="radio"
+                        name="config_pat_source"
+                        checked={patSource === 'secret'}
+                        onChange={() => {
+                          setPatSource('secret');
+                          setConfigDirty(true);
+                        }}
+                      />
+                      From secrets
+                    </label>
+                  </div>
+                  {patSource === 'plain' ? (
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+                      <label className="uc-field" style={{ marginBottom: 0 }}>
+                        <span className="uc-field-label">Credential Nickname</span>
+                        <input
+                          type="text"
+                          placeholder="e.g. GitHub Main Token"
+                          value={configCredNickname}
+                          onChange={(e) => {
+                            setConfigCredNickname(e.target.value);
+                            setConfigDirty(true);
+                          }}
+                          className="input-field"
+                        />
+                      </label>
+                      <label className="uc-field" style={{ marginBottom: 0 }}>
+                        <span className="uc-field-label">
+                          {app.pat_configured ? 'Update Personal Access Token (PAT)' : 'Personal Access Token (PAT)'}
+                        </span>
+                        <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                          <Lock size={13} color="var(--color-text-muted)" style={{ position: 'absolute', left: 10 }} />
+                          <input
+                            type={showConfigPat ? 'text' : 'password'}
+                            placeholder={app.pat_configured ? '•••••••••••••••• (leave blank to keep current)' : 'ghp_••••••••••••••••••••••••'}
+                            value={configPat}
+                            onChange={(e) => {
+                              setConfigPat(e.target.value);
+                              setConfigDirty(true);
+                            }}
+                            className="input-field"
+                            style={{ paddingLeft: 30, paddingRight: 32 }}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowConfigPat((v) => !v)}
+                            style={{
+                              position: 'absolute',
+                              right: 8,
+                              background: 'none',
+                              border: 'none',
+                              cursor: 'pointer',
+                              color: 'var(--color-text-muted)',
+                              padding: 0,
+                            }}
+                          >
+                            {showConfigPat ? <EyeOff size={14} /> : <Eye size={14} />}
+                          </button>
+                        </div>
+                      </label>
+                    </div>
+                  ) : (
+                    <label className="uc-field" style={{ marginBottom: 0 }}>
+                      <span className="uc-field-label">Catalog secret</span>
+                      <select
+                        className="input-field"
+                        value={configSecretRef}
+                        onChange={(e) => {
+                          setConfigSecretRef(e.target.value);
+                          setConfigDirty(true);
                         }}
                       >
-                        {showConfigPat ? <EyeOff size={14} /> : <Eye size={14} />}
-                      </button>
-                    </div>
-                  </label>
+                        <option value="">Select a secret</option>
+                        {configSecretRef && !catalogSecrets.some((secret) => secret.full_name === configSecretRef) && (
+                          <option value={configSecretRef}>{configSecretRef}</option>
+                        )}
+                        {catalogSecrets.map((secret) => (
+                          <option key={secret.full_name} value={secret.full_name}>
+                            {secret.full_name}
+                          </option>
+                        ))}
+                      </select>
+                      {catalogSecrets.length === 0 && !configSecretRef && (
+                        <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
+                          No catalog secrets are available.
+                        </span>
+                      )}
+                    </label>
+                  )}
                 </div>
-              )}
-
-              {configCredType === 'catalog_secret' && (
-                <label className="uc-field" style={{ marginBottom: 8 }}>
-                  <span className="uc-field-label">Catalog secret</span>
-                  <input
-                    type="text"
-                    placeholder="{{secrets/catalog.schema.name}}"
-                    value={configSecretRef}
-                    onChange={(e) => {
-                      setConfigSecretRef(e.target.value);
-                      setConfigDirty(true);
-                    }}
-                    className="input-field"
-                  />
-                </label>
               )}
 
               {configCredType === 'link_account' && (

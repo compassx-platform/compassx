@@ -8,10 +8,13 @@ import unittest
 
 from types import SimpleNamespace
 
+from unittest.mock import patch
+
 from app.agent_runtime.app_target import (
     _CLONE_SCRIPT,
     _env_view,
     _redact,
+    git_push_env,
     preview_hmr_hint,
     preview_url_for,
     same_repository,
@@ -87,6 +90,27 @@ class PreviewUrlTests(unittest.TestCase):
     def test_http_preview_tells_vite_port_80(self):
         hint = preview_hmr_hint("http://sb-24a043e1df.135.13.180.167.nip.io")
         self.assertIn("VITE_HMR_CLIENT_PORT=80", hint)
+
+
+class GitPushEnvTests(unittest.TestCase):
+    def test_github_pat_is_exported_for_the_sandbox_helper(self):
+        app = SimpleNamespace(git_repo_url="https://github.com/compassx-platform/FDRE.git")
+        with patch("app.agent_runtime.app_target._git_token", return_value="ghp_secret"):
+            env = git_push_env(app)
+        self.assertEqual(env, {"GIT_TOKEN": "ghp_secret", "GIT_USERNAME": "x-access-token"})
+
+    def test_other_hosts_use_the_oauth2_username(self):
+        app = SimpleNamespace(git_repo_url="https://gitlab.example.com/group/app.git")
+        with patch("app.agent_runtime.app_target._git_token", return_value="glpat"):
+            env = git_push_env(app)
+        self.assertEqual(env["GIT_USERNAME"], "oauth2")
+
+    def test_missing_token_exports_nothing(self):
+        app = SimpleNamespace(git_repo_url="https://github.com/compassx-platform/FDRE.git")
+        with patch("app.agent_runtime.app_target._git_token", return_value=""):
+            self.assertEqual(git_push_env(app), {})
+        with patch("app.agent_runtime.app_target._git_token", side_effect=ValueError("missing")):
+            self.assertEqual(git_push_env(app), {})
 
 
 class CloneScriptTests(unittest.TestCase):

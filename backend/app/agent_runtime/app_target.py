@@ -286,13 +286,30 @@ def _require_operate(session) -> None:
         raise ValueError("This session is not attached to a running app container.")
 
 
+def git_push_env(app) -> dict[str, str]:
+    """Environment the sandbox git credential helper reads.
+
+    The helper is installed in the sandbox image and uses ``GIT_TOKEN``.
+    The remote URL stays free of the token, so ``git remote -v`` cannot print it.
+    """
+    try:
+        token = (_git_token(app) or "").strip()
+    except ValueError:
+        return {}
+    if not token:
+        return {}
+    url = str(getattr(app, "git_repo_url", None) or "")
+    username = "x-access-token" if "github.com" in url else "oauth2"
+    return {"GIT_TOKEN": token, "GIT_USERNAME": username}
+
+
 def _git_token(app) -> str:
-    from app.catalog.secrets.errors import AppSecretUnavailable
+    from app.catalog.secrets.errors import AppSecretUnavailable, SecretExpired
     from app.catalog.secrets.git_token import git_token_for_app
 
     try:
         return git_token_for_app(app) or ""
-    except AppSecretUnavailable as exc:
+    except (AppSecretUnavailable, SecretExpired) as exc:
         raise ValueError(str(exc)) from None
 
 

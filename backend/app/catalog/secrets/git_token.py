@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import logging
 
-from app.catalog.secrets.errors import APP_SECRET_MISSING, AppSecretUnavailable, SecretUnavailable
+from app.catalog.secrets.errors import APP_SECRET_MISSING, AppSecretUnavailable, SecretExpired, SecretUnavailable
 from app.catalog.secrets.service import APP
 
 logger = logging.getLogger(__name__)
@@ -28,6 +28,9 @@ def git_token_for_app(app) -> str | None:
             from app.catalog.secrets.resolve import resolve_for_consumer
 
             return resolve_for_consumer(db, reference, APP, str(app.id))
+        except SecretExpired:
+            logger.info("catalog secret expired for app %s", getattr(app, "id", ""))
+            raise
         except SecretUnavailable:
             logger.info("catalog secret resolve failed for app %s", getattr(app, "id", ""))
             raise AppSecretUnavailable() from None

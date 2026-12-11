@@ -32,7 +32,10 @@ class NovaAgentLoop:
         print(f"Nova: {prompt}\n", flush=True)
         visible_tools = tool_definitions(self.tools.openai_tools(), selected)
         allowed = {((item.get("function") or {}).get("name")) for item in visible_tools}
-        for _ in range(self.settings.max_turns):
+        limit = self.settings.max_turns
+        steps = 0
+        while limit <= 0 or steps < limit:
+            steps += 1
             if self._stopped():
                 return
             payload = self.llm.complete(self.messages, visible_tools, model=model)
@@ -77,7 +80,8 @@ class NovaAgentLoop:
                     "tool_call_id": call.get("id") or name,
                     "content": result[:8000],
                 })
-        self.transcript.append("error", "Nova stopped after the maximum number of tool steps.")
+        if limit > 0:
+            self.transcript.append("error", "Nova stopped after the maximum number of tool steps.")
 
     def _stopped(self) -> bool:
         path = os.path.join(self.settings.state_dir, "stop")

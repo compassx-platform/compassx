@@ -305,6 +305,7 @@ async def lifespan(app: FastAPI):
                             name VARCHAR(255) NOT NULL,
                             value_enc TEXT NOT NULL,
                             comment TEXT,
+                            expires_at DATE,
                             created_by VARCHAR(255) NOT NULL,
                             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
                             updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -323,6 +324,7 @@ async def lifespan(app: FastAPI):
                             CONSTRAINT uq_catalog_secret_binding_consumer UNIQUE (secret_id, consumer_type, consumer_id)
                         );
                     """))
+                    _conn.execute(_text("ALTER TABLE catalog_v2_secrets ADD COLUMN IF NOT EXISTS expires_at DATE;"))
                     _conn.execute(_text("ALTER TABLE ai_providers ADD COLUMN IF NOT EXISTS base_url TEXT;"))
                     _conn.execute(_text("ALTER TABLE ai_providers ADD COLUMN IF NOT EXISTS config JSONB DEFAULT '{}'::jsonb;"))
                     _conn.execute(_text("ALTER TABLE ai_providers ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;"))

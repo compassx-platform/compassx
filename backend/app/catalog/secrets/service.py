@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import date, datetime, timezone
 
 from sqlalchemy.orm import Session, joinedload
 
@@ -12,7 +13,7 @@ from app.catalog.models import (
     UnifiedCatalogSchema,
     UnifiedCatalogSecret,
 )
-from app.catalog.secrets.errors import CatalogSecretError, SecretUnavailable
+from app.catalog.secrets.errors import CatalogSecretError, SecretExpired, SecretUnavailable
 from app.catalog.secrets.reference import (
     full_name,
     parse_secret_reference,
@@ -134,6 +135,7 @@ def create_secret(
     comment: str | None,
     created_by: str,
     workspace_id: str | None,
+    expires_at: date | None = None,
 ) -> UnifiedCatalogSecret:
     require_catalog_visible(db, catalog_name, workspace_id)
     schema = get_schema(db, catalog_name, schema_name)
@@ -155,6 +157,7 @@ def create_secret(
         value_enc=encrypt_field(clean_value),
         comment=(comment or "").strip() or None,
         created_by=created_by,
+        expires_at=_expiry_date(expires_at),
     )
     db.add(secret)
     db.flush()
@@ -322,4 +325,28 @@ def resolve_bound_value(db: Session, reference: str, consumer_type: str, consume
             consumer_id,
         )
         raise SecretUnavailable(secret.qualified_name)
+    if _is_expired(secret.expires_at):
+        logger.info(
+            "catalog secret expired secret=%s consumer=%s:%s",
+            secret.qualified_name,
+            consumer_type,
+            consumer_id,
+        )
+        raise SecretExpired(secret.qualified_name)
     return decrypt_field(secret.value_enc)
+
+
+def _expiry_date(value: date | datetime | None) -> date | None:
+    if value is None:
+        return None
+    day = value.date() if isinstance(value, datetime) else value
+    if day < datetime.now(timezone.utc).date():
+        raise CatalogSecretError("Expiry date must be today or later.")
+    return day
+
+
+def _is_expired(value: date | datetime | None) -> bool:
+    if value is None:
+        return False
+    day = value.date() if isinstance(value, datetime) else value
+    return day < datetime.now(timezone.utc).date()

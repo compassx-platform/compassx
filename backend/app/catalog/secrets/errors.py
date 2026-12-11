@@ -20,6 +20,18 @@ class SecretUnavailable(CatalogSecretError):
         )
 
 
+class SecretExpired(SecretUnavailable):
+    """The secret exists and is bound, but its expiry date has passed."""
+
+    def __init__(self, full_name: str) -> None:
+        self.full_name = full_name
+        CatalogSecretError.__init__(
+            self,
+            f"The catalog secret {full_name} has expired.",
+            status_code=400,
+        )
+
+
 APP_SECRET_MISSING = "The catalog secret for this app is missing or not bound."
 
 

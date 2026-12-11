@@ -16,7 +16,7 @@ class NovaSettings:
     gateway_key: str
     platform_url: str
     workspace_id: str
-    max_turns: int = 24
+    max_turns: int = 0
     tool_timeout_s: int = 30
 
     @classmethod
@@ -39,7 +39,7 @@ class NovaSettings:
             gateway_key=os.environ.get("OPENAI_API_KEY") or "",
             platform_url=platform,
             workspace_id=(os.environ.get("COMPASSX_WORKSPACE_ID") or "").strip(),
-            max_turns=int(os.environ.get("NOVA_MAX_TURNS") or 24),
+            max_turns=int(os.environ.get("NOVA_MAX_TURNS") or 0),
             tool_timeout_s=int(os.environ.get("NOVA_TOOL_TIMEOUT") or 30),
         )
 

@@ -176,6 +176,7 @@ type CatalogSecret = {
   name: string;
   full_name: string;
   comment?: string | null;
+  expires_at?: string | null;
   created_by: string;
   created_at: string;
   updated_at: string;
@@ -319,7 +320,7 @@ const catalogApi = {
   listTables: (catalog?: string, schema_name?: string) => api.get<CatalogTable[]>('/catalog/tables', { params: { catalog: catalog, schema_name: schema_name } }).then((r) => r.data),
   listVolumes: (catalog?: string, schema_name?: string) => api.get<CatalogVolume[]>('/catalog/volumes', { params: { catalog: catalog, schema_name: schema_name } }).then((r) => r.data),
   listSecrets: (catalog?: string, schema_name?: string) => api.get<CatalogSecret[]>('/catalog/secrets', { params: { catalog, schema_name } }).then((r) => r.data),
-  createSecret: (catalogName: string, schemaName: string, body: { name: string; value: string; comment?: string }) => api.post<CatalogSecret>(`/catalog/catalogs/${encodeURIComponent(catalogName)}/schemas/${encodeURIComponent(schemaName)}/secrets`, body).then((r) => r.data),
+  createSecret: (catalogName: string, schemaName: string, body: { name: string; value: string; comment?: string; expires_at?: string }) => api.post<CatalogSecret>(`/catalog/catalogs/${encodeURIComponent(catalogName)}/schemas/${encodeURIComponent(schemaName)}/secrets`, body).then((r) => r.data),
   rotateSecret: (catalogName: string, schemaName: string, name: string, value: string) => api.patch<CatalogSecret>(`/catalog/secrets/${encodeURIComponent(catalogName)}/${encodeURIComponent(schemaName)}/${encodeURIComponent(name)}`, { value }).then((r) => r.data),
   deleteSecret: (catalogName: string, schemaName: string, name: string) => api.delete(`/catalog/secrets/${encodeURIComponent(catalogName)}/${encodeURIComponent(schemaName)}/${encodeURIComponent(name)}`),
   listNotebooks: (catalog: string, schema_name: string) => api.get<CatalogNotebook[]>(`/catalog/catalogs/${encodeURIComponent(catalog)}/schemas/${encodeURIComponent(schema_name)}/notebooks`).then((r) => r.data),
@@ -599,7 +600,9 @@ export default function DataCatalog() {
   const [editingDbComment, setEditingDbComment] = useState<string | null>(null);
 
   // Schema overview subtab state
-  const [secretDraft, setSecretDraft] = useState({ name: '', value: '', comment: '' });
+  const [showSecretModal, setShowSecretModal] = useState(false);
+  const [secretFormError, setSecretFormError] = useState('');
+  const [secretDraft, setSecretDraft] = useState({ name: '', value: '', comment: '', expires_at: '' });
   const [rotateTarget, setRotateTarget] = useState<string | null>(null);
   const [rotateValue, setRotateValue] = useState('');
   const [schemaSubTab, setSchemaSubTab] = useState<'tables' | 'volumes' | 'notebooks' | 'dashboards' | 'tools' | 'queries' | 'models' | 'secrets'>(() => {
@@ -2423,6 +2426,18 @@ export default function DataCatalog() {
                           <strong>Create volume</strong>
                           <span>Create a new volume in this schema</span>
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowCreateDropdown(false);
+                            setSecretFormError('');
+                            setSecretDraft({ name: '', value: '', comment: '', expires_at: '' });
+                            setShowSecretModal(true);
+                          }}
+                        >
+                          <strong>Create secret</strong>
+                          <span>Store a value that apps and the AI Gateway can use</span>
+                        </button>
                         <button 
                           type="button"
                           onClick={() => {
@@ -2614,56 +2629,6 @@ export default function DataCatalog() {
           </div>
         </div>
 
-        {schemaSubTab === 'secrets' && selection && selection.kind === 'schema' && (
-          <form
-            onSubmit={async (event) => {
-              event.preventDefault();
-              const catalogName = selection.catalog;
-              const schemaName = selection.schema;
-              if (!catalogName || !schemaName || !secretDraft.name.trim() || !secretDraft.value) return;
-              try {
-                await catalogApi.createSecret(catalogName, schemaName, {
-                  name: secretDraft.name.trim(),
-                  value: secretDraft.value,
-                  comment: secretDraft.comment.trim() || undefined,
-                });
-                setSecretDraft({ name: '', value: '', comment: '' });
-                await schemaSecretsQuery.refetch();
-              } catch (err: any) {
-                window.alert(err?.response?.data?.detail || 'Could not create the secret.');
-              }
-            }}
-            style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}
-          >
-            <input className="input-field" placeholder="Name" value={secretDraft.name} onChange={(e) => setSecretDraft({ ...secretDraft, name: e.target.value })} />
-            <input className="input-field" placeholder="Value" type="password" value={secretDraft.value} onChange={(e) => setSecretDraft({ ...secretDraft, value: e.target.value })} />
-            <input className="input-field" placeholder="Comment" value={secretDraft.comment} onChange={(e) => setSecretDraft({ ...secretDraft, comment: e.target.value })} />
-            <button type="submit" className="btn btn-primary">Create secret</button>
-            {rotateTarget && (
-              <>
-                <input className="input-field" placeholder={`New value for ${rotateTarget}`} type="password" value={rotateValue} onChange={(e) => setRotateValue(e.target.value)} />
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={async () => {
-                    if (!rotateValue) return;
-                    try {
-                      await catalogApi.rotateSecret(selection.catalog, selection.schema, rotateTarget, rotateValue);
-                      setRotateTarget(null);
-                      setRotateValue('');
-                      await schemaSecretsQuery.refetch();
-                    } catch (err: any) {
-                      window.alert(err?.response?.data?.detail || 'Could not rotate the secret.');
-                    }
-                  }}
-                >
-                  Save new value
-                </button>
-              </>
-            )}
-          </form>
-        )}
-
         {/* Assets list */}
         <div className="uc-assets-table-wrap">
           <table className="uc-assets-table">
@@ -2691,6 +2656,7 @@ export default function DataCatalog() {
                   <th>Name</th>
                   <th>Comment</th>
                   <th>Used by</th>
+                  <th>Expires</th>
                   <th>Created at</th>
                   <th></th>
                 </tr>
@@ -2811,6 +2777,7 @@ export default function DataCatalog() {
                   <td style={{ fontWeight: 500 }}>{secret.name}</td>
                   <td>{secret.comment || '—'}</td>
                   <td>{(secret.bindings || []).map((binding: { consumer_type: string; consumer_id: string }) => `${binding.consumer_type} ${binding.consumer_id}`).join(', ') || '—'}</td>
+                  <td>{secret.expires_at ? secret.expires_at.slice(0, 10) : '—'}</td>
                   <td>{secret.created_at ? new Date(secret.created_at).toLocaleDateString() : '—'}</td>
                   <td>
                     <button
@@ -6560,6 +6527,135 @@ export default function DataCatalog() {
           </Dialog>
         );
       })()}
+
+      {showSecretModal && selection?.kind === 'schema' && (
+        <Dialog
+          title={`Create secret in ${selection.schema}`}
+          subtitle="The value is stored encrypted and is not shown again."
+          onClose={() => {
+            setShowSecretModal(false);
+            setSecretFormError('');
+            setSecretDraft({ name: '', value: '', comment: '', expires_at: '' });
+          }}
+        >
+          <form
+            onSubmit={async (event) => {
+              event.preventDefault();
+              if (!secretDraft.name.trim() || !secretDraft.value) {
+                setSecretFormError('Name and value are required.');
+                return;
+              }
+              setSecretFormError('');
+              try {
+                await catalogApi.createSecret(selection.catalog, selection.schema, {
+                  name: secretDraft.name.trim(),
+                  value: secretDraft.value,
+                  comment: secretDraft.comment.trim() || undefined,
+                  expires_at: secretDraft.expires_at || undefined,
+                });
+                setShowSecretModal(false);
+                setSecretDraft({ name: '', value: '', comment: '', expires_at: '' });
+                setSchemaSubTab('secrets');
+                await schemaSecretsQuery.refetch();
+              } catch (err: any) {
+                setSecretFormError(err?.response?.data?.detail || 'Could not create the secret.');
+              }
+            }}
+          >
+            <div className="uc-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <label className="uc-field">
+                <span className="uc-field-label">Name</span>
+                <input
+                  className="input-field"
+                  value={secretDraft.name}
+                  onChange={(e) => setSecretDraft({ ...secretDraft, name: e.target.value })}
+                  placeholder="e.g. github_pat"
+                  autoFocus
+                />
+              </label>
+              <label className="uc-field">
+                <span className="uc-field-label">Value</span>
+                <input
+                  className="input-field"
+                  type="password"
+                  value={secretDraft.value}
+                  onChange={(e) => setSecretDraft({ ...secretDraft, value: e.target.value })}
+                  placeholder="Secret value"
+                />
+              </label>
+              <label className="uc-field">
+                <span className="uc-field-label">Comment</span>
+                <input
+                  className="input-field"
+                  value={secretDraft.comment}
+                  onChange={(e) => setSecretDraft({ ...secretDraft, comment: e.target.value })}
+                  placeholder="Optional comment"
+                />
+              </label>
+              <label className="uc-field">
+                <span className="uc-field-label">Expiry date</span>
+                <input
+                  className="input-field"
+                  type="date"
+                  value={secretDraft.expires_at}
+                  min={new Date().toISOString().slice(0, 10)}
+                  onChange={(e) => setSecretDraft({ ...secretDraft, expires_at: e.target.value })}
+                />
+              </label>
+            </div>
+            {secretFormError && (
+              <div className="uc-banner is-error mt-4" style={{ backgroundColor: 'rgba(239, 68, 68, 0.1)', color: '#ef4444', padding: '10px', borderRadius: '4px', fontSize: '12px' }}>
+                <span>{secretFormError}</span>
+              </div>
+            )}
+            <div className="uc-modal-footer">
+              <button className="btn-primary" type="submit" disabled={!secretDraft.name.trim() || !secretDraft.value}>
+                Create secret
+              </button>
+            </div>
+          </form>
+        </Dialog>
+      )}
+
+      {rotateTarget && selection?.kind === 'schema' && (
+        <Dialog
+          title={`Rotate ${rotateTarget}`}
+          subtitle="The new value replaces the stored one. The name stays the same."
+          onClose={() => { setRotateTarget(null); setRotateValue(''); }}
+        >
+          <div className="uc-modal-body">
+            <label className="uc-field">
+              <span className="uc-field-label">New value</span>
+              <input
+                className="input-field"
+                type="password"
+                value={rotateValue}
+                onChange={(e) => setRotateValue(e.target.value)}
+                autoFocus
+              />
+            </label>
+          </div>
+          <div className="uc-modal-footer">
+            <button
+              className="btn-primary"
+              type="button"
+              disabled={!rotateValue}
+              onClick={async () => {
+                try {
+                  await catalogApi.rotateSecret(selection.catalog, selection.schema, rotateTarget, rotateValue);
+                  setRotateTarget(null);
+                  setRotateValue('');
+                  await schemaSecretsQuery.refetch();
+                } catch (err: any) {
+                  window.alert(err?.response?.data?.detail || 'Could not rotate the secret.');
+                }
+              }}
+            >
+              Save new value
+            </button>
+          </div>
+        </Dialog>
+      )}
 
       {showVolumeModal && selection?.kind === 'schema' && (
         <Dialog 

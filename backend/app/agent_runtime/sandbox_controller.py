@@ -37,7 +37,7 @@ class NovaSandboxController:
         refreshed = self._ensure_package(session.sandbox_id, exec_fn)
         env = self._runtime_env(session, llm_model)
         self._write_env_file(session.sandbox_id, exec_fn, env)
-        if refreshed:
+        if refreshed or self._nova_missing_git_token(session, exec_fn, bool(env.get("GIT_TOKEN"))):
             name = f"cx_{session.id.replace('-', '_')}"
             exec_fn(session.sandbox_id, f"tmux kill-session -t {name} 2>/dev/null || true", timeout=10)
         exec_fn(session.sandbox_id, f"rm -f /var/lib/compassx/nova/{session.id}/stop", timeout=10)
@@ -157,7 +157,7 @@ class NovaSandboxController:
                 token = get_or_create_workspace_gateway_token(workspace_id)
             except Exception:
                 logger.warning("Workspace gateway token unavailable for Nova sandbox", exc_info=True)
-        return {
+        env = {
             "NOVA_SESSION_ID": session.id,
             "NOVA_MODEL": (llm_model or session.llm_model or "").strip(),
             "NOVA_WORKSPACE": "/workspace",
@@ -166,13 +166,61 @@ class NovaSandboxController:
             "COMPASSX_API_URL": platform,
             "COMPASSX_WORKSPACE_ID": workspace_id,
         }
+        env.update(self._git_push_env(session))
+        return env
+
+    def _git_push_env(self, session: RuntimeSession) -> dict[str, str]:
+        app_id = str(getattr(session, "app_id", None) or "").strip()
+        if not app_id:
+            return {}
+        try:
+            from app.agent_runtime.app_target import git_push_env, load_workspace_app
+
+            app = load_workspace_app(app_id, getattr(session, "workspace_id", None))
+            return git_push_env(app)
+        except Exception:
+            logger.warning("Git credentials were not added for session %s", session.id)
+            return {}
+
+    def _nova_missing_git_token(self, session: RuntimeSession, exec_fn: ExecFn, required: bool) -> bool:
+        """True when this sandbox should restart Nova so git push can see GIT_TOKEN."""
+        if not required:
+            return False
+        script = (
+            "import pathlib\n"
+            "ok = False\n"
+            "proc = pathlib.Path('/proc')\n"
+            "if proc.is_dir():\n"
+            "    for entry in proc.iterdir():\n"
+            "        if not entry.name.isdigit():\n"
+            "            continue\n"
+            "        try:\n"
+            "            cmd = (entry / 'cmdline').read_bytes().replace(b'\\0', b' ').decode('utf-8', 'replace')\n"
+            "            env = (entry / 'environ').read_bytes().split(b'\\0')\n"
+            "        except OSError:\n"
+            "            continue\n"
+            "        if 'tmux' in cmd:\n"
+            "            continue\n"
+            "        serving = 'sandbox_nova serve' in cmd or 'nova serve' in cmd\n"
+            "        if serving and any(item.startswith(b'GIT_TOKEN=') and len(item) > len(b'GIT_TOKEN=') for item in env):\n"
+            "            ok = True\n"
+            "            break\n"
+            "print('present' if ok else 'absent')\n"
+        )
+        encoded = base64.b64encode(script.encode("utf-8")).decode("ascii")
+        result = exec_fn(
+            session.sandbox_id,
+            f"python3 -c \"import base64; exec(base64.b64decode('{encoded}').decode())\"",
+            timeout=10,
+        )
+        return "present" not in (result.stdout or "")
 
     def _write_env_file(self, sandbox_id: str, exec_fn: ExecFn, env: dict[str, str]) -> None:
         command = (
-            "python3 -c \"import os, pathlib; "
+            "python3 -c \"import os, pathlib, shlex; "
             "pathlib.Path('/run/compassx').mkdir(parents=True, exist_ok=True); "
-            "keys=['NOVA_SESSION_ID','NOVA_MODEL','NOVA_WORKSPACE','OPENAI_BASE_URL','OPENAI_API_KEY','COMPASSX_API_URL','COMPASSX_WORKSPACE_ID']; "
-            "lines=[k+'='+os.environ.get(k,'') for k in keys if os.environ.get(k)]; "
+            "keys=['NOVA_SESSION_ID','NOVA_MODEL','NOVA_WORKSPACE','OPENAI_BASE_URL','OPENAI_API_KEY','COMPASSX_API_URL','COMPASSX_WORKSPACE_ID','GIT_TOKEN','GIT_USERNAME']; "
+            "lines=[k+'='+shlex.quote(os.environ[k]) for k in keys if os.environ.get(k)]; "
             "pathlib.Path('/run/compassx/nova.env').write_text(chr(10).join(lines)+chr(10)); "
             "os.chmod('/run/compassx/nova.env', 0o600)\""
         )

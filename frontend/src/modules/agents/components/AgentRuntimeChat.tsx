@@ -227,11 +227,20 @@ export function AgentRuntimeChat({
     .slice()
     .sort((left, right) => (left.timestamp || '').localeCompare(right.timestamp || ''));
   const lastUserAt = [...visibleMessages].reverse().find((message) => message.role === 'user')?.timestamp || '';
-  const answered = visibleMessages.some((message) => {
-    if (message.role !== 'assistant' || (message.timestamp || '') <= lastUserAt) return false;
-    return message.kind === 'reply' || message.kind === 'plan' || message.kind === 'debug' || message.kind === 'error' || !message.kind;
-  });
-  const working = sending || (Boolean(lastUserAt) && !answered);
+  const latest = visibleMessages[visibleMessages.length - 1];
+  const turnFinished = Boolean(
+    latest
+    && latest.role === 'assistant'
+    && (latest.timestamp || '') > lastUserAt
+    && (latest.kind === 'reply' || latest.kind === 'plan' || latest.kind === 'debug' || latest.kind === 'error' || !latest.kind),
+  );
+  const working = sending || (Boolean(lastUserAt) && !turnFinished);
+  const activeTool = working
+    ? [...visibleMessages].reverse().find((message) => message.kind === 'tool' && (message.timestamp || '') >= lastUserAt)
+    : undefined;
+  const workingLabel = activeTool
+    ? `Running ${toolTitle(parseToolCall(activeTool.content).name)}`
+    : `${agentLabel} is working`;
 
   useEffect(() => {
     onWorkingChange?.(working);
@@ -490,7 +499,7 @@ export function AgentRuntimeChat({
               }}
             >
               <Loader2 size={14} className="spin" aria-hidden="true" />
-              {agentLabel} is working
+              {workingLabel}
               <button
                 type="button"
                 aria-label="Stop"
