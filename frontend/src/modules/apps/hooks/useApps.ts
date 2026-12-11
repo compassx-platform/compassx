@@ -23,6 +23,7 @@ export interface AppItem {
   git_credential_nickname?: string;
   git_connection_id?: number;
   pat_configured: boolean;
+  git_secret_ref?: string | null;
   workspace_identity?: {
     identity_id: string;
     principal_type: string;
@@ -53,6 +54,7 @@ export interface CreateAppPayload {
   git_credential_nickname?: string;
   git_connection_id?: number | null;
   git_pat?: string;
+  git_secret_ref?: string;
   config?: Record<string, any>;
 }
 

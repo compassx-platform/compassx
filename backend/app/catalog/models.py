@@ -490,3 +490,71 @@ class CatalogModelAlias(Base):
     version: Mapped[int] = mapped_column(Integer, nullable=False)
 
     model: Mapped[CatalogRegisteredModel] = relationship(back_populates="aliases")
+
+
+class UnifiedCatalogSecret(Base):
+    """An encrypted value addressed as catalog.schema.name.
+
+    value_enc is the only stored form. API responses must not include it.
+    """
+
+    __tablename__ = "catalog_v2_secrets"
+    __table_args__ = (
+        UniqueConstraint("schema_id", "name", name="uq_catalog_v2_secret_name"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    schema_id: Mapped[str] = mapped_column(
+        ForeignKey("catalog_v2_schemas.id", ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    value_enc: Mapped[str] = mapped_column(Text, nullable=False)
+    comment: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_by: Mapped[str] = mapped_column(String(255), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+    schema: Mapped[UnifiedCatalogSchema] = relationship()
+    bindings: Mapped[list["CatalogSecretBinding"]] = relationship(
+        back_populates="secret", cascade="all, delete-orphan"
+    )
+
+    @property
+    def catalog_name(self) -> str:
+        return self.schema.catalog.name
+
+    @property
+    def schema_name(self) -> str:
+        return self.schema.name
+
+    @property
+    def qualified_name(self) -> str:
+        return f"{self.catalog_name}.{self.schema_name}.{self.name}"
+
+
+class CatalogSecretBinding(Base):
+    """One consumer allowed to read one secret. This is not a governance grant."""
+
+    __tablename__ = "catalog_secret_bindings"
+    __table_args__ = (
+        UniqueConstraint(
+            "secret_id",
+            "consumer_type",
+            "consumer_id",
+            name="uq_catalog_secret_binding_consumer",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    secret_id: Mapped[str] = mapped_column(
+        ForeignKey("catalog_v2_secrets.id", ondelete="CASCADE"), nullable=False
+    )
+    consumer_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    consumer_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    workspace_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_by: Mapped[str] = mapped_column(String(255), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    secret: Mapped[UnifiedCatalogSecret] = relationship(back_populates="bindings")

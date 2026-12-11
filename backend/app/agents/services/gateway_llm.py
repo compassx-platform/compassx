@@ -11,6 +11,8 @@ logger = logging.getLogger(__name__)
 
 def connection_from_gateway_model(model_name: str | None, workspace_id: str | None) -> LLMConnection | None:
     """Resolve a gateway endpoint by name/id and map it onto LLMConnection."""
+    from app.catalog.secrets.errors import SecretUnavailable
+
     name = (model_name or "").strip()
     if not name:
         return None
@@ -33,11 +35,18 @@ def connection_from_gateway_model(model_name: str | None, workspace_id: str | No
             llm_provider = LLMProvider(str(raw_type))
         except ValueError:
             llm_provider = LLMProvider.compatible
+        from app.catalog.secrets.resolve import provider_api_key
+        from app.services.encryption import encrypt_field
+
+        try:
+            api_key = provider_api_key(db, provider)
+        except SecretUnavailable:
+            raise
         conn = LLMConnection(
             name=endpoint.name,
             provider=llm_provider,
             model_name=endpoint.upstream_model_name or endpoint.name,
-            api_key_enc=provider.api_key_enc,
+            api_key_enc=encrypt_field(api_key) if api_key else None,
             base_url=provider.base_url,
             timeout_s=endpoint.timeout_s or 120,
             max_tokens=endpoint.max_tokens,
@@ -46,6 +55,8 @@ def connection_from_gateway_model(model_name: str | None, workspace_id: str | No
             cost_currency=endpoint.cost_currency,
         )
         return conn
+    except SecretUnavailable:
+        raise
     except Exception as exc:
         logger.warning("Failed to map AI Gateway model '%s': %s", name, exc)
         return None

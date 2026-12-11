@@ -65,6 +65,7 @@ export default function AppsHomePage() {
         git_credential_nickname: payload.gitCredentialNickname,
         git_connection_id: payload.gitConnectionId,
         git_pat: payload.gitPat,
+        git_secret_ref: payload.gitSecretRef,
       });
       setIsCreateModalOpen(false);
       toast.success(`App "${payload.name}" created and registered in system DB.`);

@@ -51,8 +51,9 @@ def _get_workspace_id(request: Request) -> str | None:
     return None
 
 def _to_provider_response(provider: AIProvider) -> AIProviderResponse:
+    secret_ref = getattr(provider, "secret_ref", None)
     plain_key = None
-    if provider.api_key_enc:
+    if provider.api_key_enc and not secret_ref:
         try:
             plain_key = decrypt_field(provider.api_key_enc)
         except Exception:
@@ -71,8 +72,9 @@ def _to_provider_response(provider: AIProvider) -> AIProviderResponse:
         schema_name=provider.schema_name,
         name=provider.name,
         provider_type=p_enum,
-        has_api_key=bool(provider.api_key_enc),
-        masked_api_key=mask_key(plain_key) if plain_key else None,
+        has_api_key=bool(provider.api_key_enc or secret_ref),
+        masked_api_key=None if secret_ref else (mask_key(plain_key) if plain_key else None),
+        secret_ref=secret_ref,
         base_url=provider.base_url,
         config=provider.config or {},
         is_active=provider.is_active,

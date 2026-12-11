@@ -297,6 +297,32 @@ async def lifespan(app: FastAPI):
                     _conn.execute(_text("ALTER TABLE ai_providers ADD COLUMN IF NOT EXISTS catalog_name VARCHAR(255);"))
                     _conn.execute(_text("ALTER TABLE ai_providers ADD COLUMN IF NOT EXISTS schema_name VARCHAR(255);"))
                     _conn.execute(_text("ALTER TABLE ai_providers ADD COLUMN IF NOT EXISTS api_key_enc TEXT;"))
+                    _conn.execute(_text("ALTER TABLE ai_providers ADD COLUMN IF NOT EXISTS secret_ref VARCHAR(800);"))
+                    _conn.execute(_text("""
+                        CREATE TABLE IF NOT EXISTS catalog_v2_secrets (
+                            id VARCHAR(36) PRIMARY KEY,
+                            schema_id VARCHAR(36) NOT NULL REFERENCES catalog_v2_schemas(id) ON DELETE CASCADE,
+                            name VARCHAR(255) NOT NULL,
+                            value_enc TEXT NOT NULL,
+                            comment TEXT,
+                            created_by VARCHAR(255) NOT NULL,
+                            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                            CONSTRAINT uq_catalog_v2_secret_name UNIQUE (schema_id, name)
+                        );
+                    """))
+                    _conn.execute(_text("""
+                        CREATE TABLE IF NOT EXISTS catalog_secret_bindings (
+                            id VARCHAR(36) PRIMARY KEY,
+                            secret_id VARCHAR(36) NOT NULL REFERENCES catalog_v2_secrets(id) ON DELETE CASCADE,
+                            consumer_type VARCHAR(32) NOT NULL,
+                            consumer_id VARCHAR(64) NOT NULL,
+                            workspace_id VARCHAR(64) NOT NULL,
+                            created_by VARCHAR(255) NOT NULL,
+                            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                            CONSTRAINT uq_catalog_secret_binding_consumer UNIQUE (secret_id, consumer_type, consumer_id)
+                        );
+                    """))
                     _conn.execute(_text("ALTER TABLE ai_providers ADD COLUMN IF NOT EXISTS base_url TEXT;"))
                     _conn.execute(_text("ALTER TABLE ai_providers ADD COLUMN IF NOT EXISTS config JSONB DEFAULT '{}'::jsonb;"))
                     _conn.execute(_text("ALTER TABLE ai_providers ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;"))
@@ -388,6 +414,9 @@ async def lifespan(app: FastAPI):
                 with system_engine.connect() as _conn:
                     _conn.execute(_text(
                         "ALTER TABLE apps.portal_configs ADD COLUMN IF NOT EXISTS settings JSONB DEFAULT '{}'::jsonb;"
+                    ))
+                    _conn.execute(_text(
+                        "ALTER TABLE apps.apps ADD COLUMN IF NOT EXISTS git_secret_ref VARCHAR(800);"
                     ))
                     _conn.commit()
             except Exception as _portal_mig_err:

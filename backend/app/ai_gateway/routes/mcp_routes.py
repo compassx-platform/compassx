@@ -39,6 +39,7 @@ from app.ai_gateway.schemas.mcp import (
 )
 
 from app.database import get_account_db
+from app.governance.dependencies import Guard, get_guard
 
 from app.services.encryption import encrypt_field
 
@@ -272,9 +273,10 @@ async def create_mcp_server(
     body: MCPServerCreate,
     request: Request,
     db: Session = Depends(get_account_db),
+    guard: Guard = Depends(get_guard),
 ):
     """Register a new MCP server (Native, Remote SSE, or Subprocess) and auto-sync tools."""
-    return await create_mcp_server_action(body=body, request=request, db=db)
+    return await create_mcp_server_action(body=body, request=request, db=db, guard=guard)
 
 @router.get("/servers/{server_id}", response_model=MCPServerResponse)
 def get_mcp_server(
@@ -291,9 +293,10 @@ async def update_mcp_server(
     body: MCPServerUpdate,
     request: Request,
     db: Session = Depends(get_account_db),
+    guard: Guard = Depends(get_guard),
 ):
     """Update MCP server configuration and refresh tools."""
-    return await update_mcp_server_action(server_id=server_id, body=body, request=request, db=db)
+    return await update_mcp_server_action(server_id=server_id, body=body, request=request, db=db, guard=guard)
 
 @router.delete("/servers/{server_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_mcp_server(

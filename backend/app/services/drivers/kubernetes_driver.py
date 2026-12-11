@@ -120,12 +120,8 @@ class KubernetesAppDriver(BaseAppDriver):
 
         git_url = app.git_repo_url
         git_token = None
-        if hasattr(app, "git_pat_enc") and app.git_pat_enc:
-            try:
-                from app.services.encryption import decrypt_field
-                git_token = decrypt_field(app.git_pat_enc)
-            except Exception:
-                pass
+        from app.catalog.secrets.git_token import git_token_for_app
+        git_token = git_token_for_app(app)
         auth_url = git_url
         if git_token and "github.com" in git_url and not ("@" in git_url.split("//")[-1]):
             auth_url = git_url.replace("https://", f"https://x-access-token:{git_token}@")
@@ -1108,12 +1104,8 @@ class KubernetesDevDriver(BaseDevDriver):
                 # 1. Dev Pod
                 git_url = getattr(app, "git_repo_url", None)
                 git_token = None
-                if hasattr(app, "git_pat_enc") and app.git_pat_enc:
-                    try:
-                        from app.services.encryption import decrypt_field
-                        git_token = decrypt_field(app.git_pat_enc)
-                    except Exception:
-                        pass
+                from app.catalog.secrets.git_token import git_token_for_app
+                git_token = git_token_for_app(app)
                 auth_url = git_url
                 if git_token and git_url and not ("@" in git_url.split("//")[-1]):
                     if "github.com" in git_url:
@@ -2513,12 +2505,8 @@ class KubernetesDevDriver(BaseDevDriver):
 
         git_url = getattr(app, "git_repo_url", None)
         git_token = None
-        if hasattr(app, "git_pat_enc") and app.git_pat_enc:
-            try:
-                from app.services.encryption import decrypt_field
-                git_token = decrypt_field(app.git_pat_enc)
-            except Exception:
-                pass
+        from app.catalog.secrets.git_token import git_token_for_app
+        git_token = git_token_for_app(app)
         auth_url = git_url or ""
         if git_token and git_url and "github.com" in git_url and not ("@" in git_url.split("//")[-1]):
             auth_url = git_url.replace("https://", f"https://x-access-token:{git_token}@")

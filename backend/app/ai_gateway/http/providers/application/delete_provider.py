@@ -19,5 +19,7 @@ def delete_provider(
     if not provider:
         raise HTTPException(status_code=404, detail="Provider not found")
     db.delete(provider)
+    from app.catalog.secrets.service import AI_PROVIDER, clear_consumer_bindings
+    clear_consumer_bindings(db, consumer_type=AI_PROVIDER, consumer_id=str(provider_id))
     db.commit()
     return None

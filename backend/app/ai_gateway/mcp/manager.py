@@ -93,21 +93,9 @@ class MCPManager:
             builtin = BUILTIN_MCP_SERVERS.get(server.name)
             tools = builtin.list_tools() if builtin else []
         else:
-            auth_headers = {}
-            if server.auth_config_enc:
-                try:
-                    dec = decrypt_field(server.auth_config_enc)
-                    auth_headers = json.loads(dec) if dec else {}
-                except Exception as e:
-                    logger.warning("Could not decrypt auth config for MCP server %s: %s", server.name, e)
+            from app.catalog.secrets.consumers import load_mcp_runtime_maps
 
-            env_vars = {}
-            if server.env_vars_enc:
-                try:
-                    dec = decrypt_field(server.env_vars_enc)
-                    env_vars = json.loads(dec) if dec else {}
-                except Exception as e:
-                    logger.warning("Could not decrypt env vars for MCP server %s: %s", server.name, e)
+            auth_headers, env_vars = load_mcp_runtime_maps(db, server)
 
             client = MCPClient(
                 endpoint_url=server.endpoint_url,

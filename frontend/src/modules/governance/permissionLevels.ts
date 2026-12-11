@@ -17,6 +17,7 @@ const LEVEL_TYPES = new Set<SecurableType>([
   'query',
   'tool',
   'model',
+  'secret',
   'compute',
   'connection',
 ]);

@@ -93,13 +93,27 @@ class GatewayService:
 
     @staticmethod
     def get_provider_credentials(provider: AIProvider) -> ProviderCredentials:
-        """Extract and decrypt credentials for a provider."""
+        """Extract credentials for a provider. A catalog secret is read only when this provider is bound to it."""
+        from sqlalchemy.orm import object_session
+
+        from app.catalog.secrets.errors import SecretUnavailable
+        from app.catalog.secrets.resolve import provider_api_key
+
         api_key = None
-        if provider.api_key_enc:
-            try:
-                api_key = decrypt_field(provider.api_key_enc)
-            except Exception as e:
-                logger.warning("Failed to decrypt API key for provider %s: %s", provider.name, e)
+        db = object_session(provider)
+        owns_session = False
+        if db is None:
+            from app.database import AccountSessionLocal
+
+            db = AccountSessionLocal()
+            owns_session = True
+        try:
+            api_key = provider_api_key(db, provider)
+        except SecretUnavailable:
+            raise
+        finally:
+            if owns_session and db is not None:
+                db.close()
 
         return ProviderCredentials(
             provider_type=provider.provider_type,

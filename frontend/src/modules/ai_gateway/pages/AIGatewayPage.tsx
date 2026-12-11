@@ -851,7 +851,8 @@ export default function AIGatewayPage() {
           schema_name: providerForm.schema_name.trim(),
           name: providerForm.name.trim(),
           provider_type: providerForm.provider_type,
-          api_key: providerForm.api_key ? providerForm.api_key : undefined,
+          api_key: authType === 'secret_scope' ? undefined : (providerForm.api_key ? providerForm.api_key : undefined),
+          secret_ref: authType === 'secret_scope' ? (providerForm.api_key || null) : null,
           base_url: providerForm.base_url || undefined,
           config,
           is_active: providerForm.is_active,
@@ -864,7 +865,8 @@ export default function AIGatewayPage() {
           schema_name: providerForm.schema_name.trim(),
           name: providerForm.name.trim(),
           provider_type: providerForm.provider_type,
-          api_key: providerForm.api_key || undefined,
+          api_key: authType === 'secret_scope' ? undefined : (providerForm.api_key || undefined),
+          secret_ref: authType === 'secret_scope' ? (providerForm.api_key || null) : null,
           base_url: providerForm.base_url || undefined,
           config,
           is_active: providerForm.is_active,
@@ -965,7 +967,13 @@ export default function AIGatewayPage() {
     try {
       let authHeaders: Record<string, string> | undefined = undefined;
       if (mcpForm.auth_token?.trim()) {
-        authHeaders = { Authorization: `Bearer ${mcpForm.auth_token.trim()}` };
+        const token = mcpForm.auth_token.trim();
+        if (mcpAuthType === 'secret_scope') {
+          const braced = token.startsWith('{{secrets/') ? token : `{{secrets/${token}}}`;
+          authHeaders = { Authorization: `Bearer ${braced}` };
+        } else {
+          authHeaders = { Authorization: `Bearer ${token}` };
+        }
       } else if (mcpForm.auth_header?.trim()) {
         authHeaders = { Authorization: mcpForm.auth_header.trim() };
       }
@@ -2288,7 +2296,7 @@ export default function AIGatewayPage() {
                       type={showApiKey ? 'text' : 'password'}
                       placeholder={
                         authType === 'secret_scope'
-                          ? '{{secrets/scope/key}}'
+                          ? '{{secrets/catalog.schema.name}}'
                           : viewMode === 'edit_provider'
                           ? '•••••••••••••••• (Leave blank to keep existing)'
                           : 'Enter your API key or secret reference'
@@ -3194,7 +3202,7 @@ export default function AIGatewayPage() {
                           type={showMcpToken ? 'text' : 'password'}
                           placeholder={
                             mcpAuthType === 'secret_scope'
-                              ? '{{secrets/scope/mcp_token}}'
+                              ? '{{secrets/catalog.schema.name}}'
                               : viewMode === 'edit_mcp'
                               ? '•••••••••••••••• (Leave blank to keep existing)'
                               : 'Enter authorization token or secret key'

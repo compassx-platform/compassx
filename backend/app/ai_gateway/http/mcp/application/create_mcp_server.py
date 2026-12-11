@@ -13,6 +13,7 @@ async def create_mcp_server(
     body: MCPServerCreate,
     request: Request,
     db: Session = Depends(get_account_db),
+    guard=None,
 ):
     """Register a new MCP server (Native, Remote SSE, or Subprocess) and auto-sync tools."""
     ws_id = _get_workspace_id(request)
@@ -24,8 +25,8 @@ async def create_mcp_server(
     if existing:
         raise HTTPException(status_code=400, detail=f"MCP server '{body.name}' already registered.")
 
-    auth_enc = encrypt_field(json.dumps(body.auth_headers)) if body.auth_headers else None
-    env_enc = encrypt_field(json.dumps(body.env_vars)) if body.env_vars else None
+    auth_enc = None
+    env_enc = None
     s_type = body.server_type.value if hasattr(body.server_type, "value") else str(body.server_type)
     user_email = getattr(request.state, "user_email", None) or "system"
 
@@ -45,6 +46,24 @@ async def create_mcp_server(
         cached_tools=[],
     )
     db.add(server)
+    db.flush()
+    if body.auth_headers is not None or body.env_vars is not None:
+        from app.catalog.secrets.consumers import apply_mcp_material
+        from app.catalog.secrets.errors import CatalogSecretError
+
+        try:
+            apply_mcp_material(
+                db,
+                guard,
+                server,
+                auth_headers=body.auth_headers,
+                env_vars=body.env_vars,
+                auth_set=body.auth_headers is not None,
+                env_set=body.env_vars is not None,
+            )
+        except CatalogSecretError as exc:
+            db.rollback()
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from None
     db.commit()
     db.refresh(server)
 

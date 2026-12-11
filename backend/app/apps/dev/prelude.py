@@ -127,12 +127,8 @@ def _build_app_sandbox_spec(app: App) -> SandboxSpec:
 
     git_url = getattr(app, "git_repo_url", None)
     git_token = None
-    if hasattr(app, "git_pat_enc") and app.git_pat_enc:
-        try:
-            from app.services.encryption import decrypt_field
-            git_token = decrypt_field(app.git_pat_enc)
-        except Exception:
-            pass
+    from app.catalog.secrets.git_token import git_token_for_app
+    git_token = git_token_for_app(app)
 
     auth_url = git_url or ""
     if git_token and git_url and not ("@" in git_url.split("//")[-1]):

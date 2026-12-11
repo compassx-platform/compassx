@@ -56,6 +56,7 @@ class MCPServerResponse(BaseModel):
     server_type: MCPServerType
     endpoint_url: str | None
     has_auth: bool
+    secret_names: list[str] = Field(default_factory=list)
     command: str | None
     is_enabled: bool
     created_by: str | None = None

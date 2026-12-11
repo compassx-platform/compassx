@@ -58,6 +58,7 @@ def _to_response(app: App) -> AppResponse:
         git_credential_nickname=app.git_credential_nickname,
         git_connection_id=app.git_connection_id,
         pat_configured=bool(app.git_pat_enc),
+        git_secret_ref=getattr(app, "git_secret_ref", None),
         workspace_identity=app.workspace_identity,
         config=app.config,
         created_by_user_id=app.created_by_user_id,

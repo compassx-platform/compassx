@@ -19,12 +19,14 @@ async def ping_provider(
     if not provider:
         raise HTTPException(status_code=404, detail="Provider not found")
 
+    from app.catalog.secrets.errors import SecretUnavailable
+    from app.catalog.secrets.resolve import provider_api_key
+
     plain_key = None
-    if provider.api_key_enc:
-        try:
-            plain_key = decrypt_field(provider.api_key_enc)
-        except Exception:
-            plain_key = None
+    try:
+        plain_key = provider_api_key(db, provider)
+    except SecretUnavailable as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
     adapter = get_provider_adapter(provider.provider_type)
     creds = ProviderCredentials(
         provider_type=provider.provider_type,

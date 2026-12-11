@@ -27,6 +27,7 @@ from app.ai_gateway.schemas.provider import (
 from app.ai_gateway.services.gateway_service import GatewayService
 
 from app.database import get_account_db
+from app.governance.dependencies import Guard, get_guard
 
 from app.services.encryption import decrypt_field, encrypt_field, mask_key
 
@@ -52,7 +53,7 @@ def _get_workspace_id(request: Request) -> str | None:
 
 def _to_provider_response(provider: AIProvider) -> AIProviderResponse:
     plain_key = None
-    if provider.api_key_enc:
+    if provider.api_key_enc and not getattr(provider, "secret_ref", None):
         try:
             plain_key = decrypt_field(provider.api_key_enc)
         except Exception:
@@ -71,8 +72,9 @@ def _to_provider_response(provider: AIProvider) -> AIProviderResponse:
         schema_name=provider.schema_name,
         name=provider.name,
         provider_type=p_enum,
-        has_api_key=bool(provider.api_key_enc),
-        masked_api_key=mask_key(plain_key) if plain_key else None,
+        has_api_key=bool(provider.api_key_enc or getattr(provider, "secret_ref", None)),
+        masked_api_key=None if getattr(provider, "secret_ref", None) else (mask_key(plain_key) if plain_key else None),
+        secret_ref=getattr(provider, "secret_ref", None),
         base_url=provider.base_url,
         config=provider.config or {},
         is_active=provider.is_active,
@@ -111,9 +113,10 @@ def create_provider(
     body: AIProviderCreate,
     request: Request,
     db: Session = Depends(get_account_db),
+    guard: Guard = Depends(get_guard),
 ):
     """Create a new AI Provider configuration."""
-    return create_provider_action(body=body, request=request, db=db)
+    return create_provider_action(body=body, request=request, db=db, guard=guard)
 
 @router.get("/{provider_id}", response_model=AIProviderResponse)
 def get_provider(
@@ -130,9 +133,10 @@ def update_provider(
     body: AIProviderUpdate,
     request: Request,
     db: Session = Depends(get_account_db),
+    guard: Guard = Depends(get_guard),
 ):
     """Update AI Provider configuration."""
-    return update_provider_action(provider_id=provider_id, body=body, request=request, db=db)
+    return update_provider_action(provider_id=provider_id, body=body, request=request, db=db, guard=guard)
 
 @router.delete("/{provider_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_provider(

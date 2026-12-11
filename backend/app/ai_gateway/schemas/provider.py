@@ -20,6 +20,7 @@ class AIProviderCreate(BaseModel):
     catalog_name: str | None = None
     schema_name: str | None = None
     api_key: str | None = None
+    secret_ref: str | None = None
     base_url: str | None = None
     config: dict[str, Any] = Field(default_factory=dict)
     is_active: bool = True
@@ -33,6 +34,7 @@ class AIProviderUpdate(BaseModel):
     catalog_name: str | None = None
     schema_name: str | None = None
     api_key: str | None = None
+    secret_ref: str | None = None
     base_url: str | None = None
     config: dict[str, Any] | None = None
     is_active: bool | None = None
@@ -49,6 +51,7 @@ class AIProviderResponse(BaseModel):
     provider_type: AIProviderType
     has_api_key: bool
     masked_api_key: str | None = None
+    secret_ref: str | None = None
     base_url: str | None
     config: dict[str, Any]
     is_active: bool

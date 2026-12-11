@@ -81,25 +81,11 @@ def build_mcp_configs_from_gateway(
         endpoint = s.endpoint_url
         cmd = s.command
 
-        # Decrypt auth headers if present
-        auth_headers: Dict[str, str] = {}
-        if s.auth_config_enc:
-            try:
-                dec = decrypt_field(s.auth_config_enc)
-                if dec:
-                    auth_headers = json.loads(dec)
-            except Exception:
-                pass
+        from app.catalog.secrets.consumers import load_mcp_runtime_maps
 
-        # Decrypt env vars if present
-        env_vars: Dict[str, str] = {}
-        if s.env_vars_enc:
-            try:
-                dec = decrypt_field(s.env_vars_enc)
-                if dec:
-                    env_vars = json.loads(dec)
-            except Exception:
-                pass
+        auth_headers, env_vars = ({}, {})
+        if db is not None:
+            auth_headers, env_vars = load_mcp_runtime_maps(db, s)
 
         if "sse" in s_type or "http" in s_type or endpoint:
             mcp_entry: Dict[str, Any] = {

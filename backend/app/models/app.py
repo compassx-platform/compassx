@@ -47,6 +47,7 @@ class App(SystemBase):
     git_credential_nickname = Column(String(255), nullable=True)
     git_connection_id = Column(Integer, nullable=True)
     git_pat_enc = Column(Text, nullable=True)
+    git_secret_ref = Column(String(800), nullable=True)
 
     # Workspace Scoped Identity & Workload Execution Config
     workspace_identity = Column(JSON().with_variant(JSONB, "postgresql"), nullable=True)

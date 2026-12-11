@@ -38,9 +38,13 @@ def create_app(
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
 
-    # Encrypt Git PAT if supplied
-    git_pat_enc = encrypt_field(body.git_pat) if body.git_pat else None
+    # Encrypt a pasted Git token. A catalog secret is bound after the app id exists.
+    from app.catalog.secrets.consumers import apply_app_secret
+
     git_ref = body.git_ref or body.git_branch or "main"
+    credential_type = body.git_credential_type or ("pat" if body.git_pat else "none")
+    if body.git_secret_ref:
+        credential_type = "catalog_secret"
 
     app_id = f"app_{uuid.uuid4().hex[:16]}"
     app = App(
@@ -60,17 +64,32 @@ def create_app(
         git_branch=git_ref,
         git_subdir=body.git_subdir,
         entrypoint=body.entrypoint,
-        git_credential_type=body.git_credential_type or ("pat" if body.git_pat else "none"),
+        git_credential_type=credential_type,
         git_credential_nickname=body.git_credential_nickname,
         git_connection_id=body.git_connection_id,
-        git_pat_enc=git_pat_enc,
+        git_pat_enc=None,
+        git_secret_ref=None,
         workspace_identity=workspace_identity,
         config=body.config or {},
         created_by_user_id=str(guard.principal.id) if guard.principal else None,
     )
+    apply_app_secret(
+        guard,
+        app,
+        reference=body.git_secret_ref,
+        pasted_token=None if body.git_secret_ref else body.git_pat,
+        credential_type=credential_type,
+    )
 
     db.add(app)
-    db.commit()
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        if app.git_secret_ref:
+            from app.catalog.secrets.consumers import _clear_app_binding
+            _clear_app_binding(app)
+        raise
     db.refresh(app)
     logger.info("Created app '%s' (id=%s) for workspace '%s'", app.name, app.id, workspace_id)
 

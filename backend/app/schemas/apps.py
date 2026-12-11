@@ -34,6 +34,7 @@ class AppCreate(BaseModel):
     git_credential_nickname: Optional[str] = None
     git_connection_id: Optional[int] = None
     git_pat: Optional[str] = None
+    git_secret_ref: Optional[str] = None
 
     config: Optional[Dict[str, Any]] = None
 
@@ -57,6 +58,7 @@ class AppUpdate(BaseModel):
     git_credential_nickname: Optional[str] = None
     git_connection_id: Optional[int] = None
     git_pat: Optional[str] = None
+    git_secret_ref: Optional[str] = None
 
     config: Optional[Dict[str, Any]] = None
 
@@ -84,6 +86,7 @@ class AppResponse(BaseModel):
     git_credential_nickname: Optional[str] = None
     git_connection_id: Optional[int] = None
     pat_configured: bool = False
+    git_secret_ref: Optional[str] = None
 
     workspace_identity: Optional[Dict[str, Any]] = None
     config: Optional[Dict[str, Any]] = None

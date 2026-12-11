@@ -118,44 +118,38 @@ class MCPExecutionProxy:
                 target_server_name = matched_server.name
                 server_id = matched_server.id
 
-                auth_headers = {}
-                if matched_server.auth_config_enc:
-                    try:
-                        dec = decrypt_field(matched_server.auth_config_enc)
-                        auth_headers = json.loads(dec) if dec else {}
-                    except Exception:
-                        pass
-
-                env_vars = {}
-                if matched_server.env_vars_enc:
-                    try:
-                        dec = decrypt_field(matched_server.env_vars_enc)
-                        env_vars = json.loads(dec) if dec else {}
-                    except Exception:
-                        pass
-
-                client = MCPClient(
-                    endpoint_url=matched_server.endpoint_url,
-                    auth_headers=auth_headers,
-                    command=matched_server.command,
-                    env_vars=env_vars,
-                    timeout_s=30.0,
-                )
+                from app.catalog.secrets.consumers import load_mcp_runtime_maps
+                from app.catalog.secrets.errors import SecretUnavailable
 
                 try:
-                    res = await client.call_tool(tool_name, arguments)
-                    is_error = res.isError
-                    if res.content:
-                        text_contents = [c.text for c in res.content if c.text]
-                        final_result = "\n".join(text_contents)
-                    else:
-                        final_result = ""
-                    if is_error:
-                        error_msg = final_result
-                except Exception as e:
+                    auth_headers, env_vars = load_mcp_runtime_maps(db, matched_server)
+                except SecretUnavailable as exc:
                     is_error = True
-                    error_msg = f"MCP tool execution failed: {str(e)}"
+                    error_msg = str(exc)
                     final_result = error_msg
+                else:
+                    client = MCPClient(
+                        endpoint_url=matched_server.endpoint_url,
+                        auth_headers=auth_headers,
+                        command=matched_server.command,
+                        env_vars=env_vars,
+                        timeout_s=30.0,
+                    )
+
+                    try:
+                        res = await client.call_tool(tool_name, arguments)
+                        is_error = res.isError
+                        if res.content:
+                            text_contents = [c.text for c in res.content if c.text]
+                            final_result = "\n".join(text_contents)
+                        else:
+                            final_result = ""
+                        if is_error:
+                            error_msg = final_result
+                    except Exception as e:
+                        is_error = True
+                        error_msg = f"MCP tool execution failed: {str(e)}"
+                        final_result = error_msg
 
         # 3. Apply safe truncation
         if isinstance(final_result, str):

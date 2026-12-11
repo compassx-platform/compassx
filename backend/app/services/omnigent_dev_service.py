@@ -189,7 +189,8 @@ class OmnigentDevService:
         try:
             from app.database import AccountSessionLocal
             from app.ai_gateway.models.provider import AIProvider
-            from app.services.encryption import decrypt_field
+            from app.catalog.secrets.errors import SecretUnavailable
+            from app.catalog.secrets.resolve import provider_api_key
 
             with AccountSessionLocal() as db:
                 query = db.query(AIProvider).filter(AIProvider.is_active == True)  # noqa: E712
@@ -198,7 +199,11 @@ class OmnigentDevService:
                 connections = query.all()
 
                 for conn in connections:
-                    key = decrypt_field(conn.api_key_enc) if conn.api_key_enc else ""
+                    try:
+                        key = provider_api_key(db, conn) or ""
+                    except SecretUnavailable as exc:
+                        logger.info("catalog secret resolve failed %s", exc)
+                        continue
                     provider_str = str(conn.provider_type).lower()
                     if "azure" in provider_str:
                         if key and "AZURE_OPENAI_API_KEY" not in env_vars:
@@ -1199,12 +1204,8 @@ class OmnigentDevService:
         """Resolve authenticated Git URL with decrypted PAT for GitHub/GitLab."""
         git_url = getattr(app, "git_repo_url", None) or ""
         git_token = None
-        if hasattr(app, "git_pat_enc") and app.git_pat_enc:
-            try:
-                from app.services.encryption import decrypt_field
-                git_token = decrypt_field(app.git_pat_enc)
-            except Exception as enc_err:
-                logger.warning("Could not decrypt PAT token: %s", enc_err)
+        from app.catalog.secrets.git_token import git_token_for_app
+        git_token = git_token_for_app(app)
 
         auth_url = git_url
         if git_token and git_url and "github.com" in git_url and not ("@" in git_url.split("//")[-1]):

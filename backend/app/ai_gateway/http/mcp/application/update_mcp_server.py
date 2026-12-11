@@ -14,6 +14,7 @@ async def update_mcp_server(
     body: MCPServerUpdate,
     request: Request,
     db: Session = Depends(get_account_db),
+    guard=None,
 ):
     """Update MCP server configuration and refresh tools."""
     ws_id = _get_workspace_id(request)
@@ -33,12 +34,25 @@ async def update_mcp_server(
         server.server_type = body.server_type.value if hasattr(body.server_type, "value") else str(body.server_type)
     if body.endpoint_url is not None:
         server.endpoint_url = body.endpoint_url
-    if body.auth_headers is not None:
-        server.auth_config_enc = encrypt_field(json.dumps(body.auth_headers)) if body.auth_headers else None
+    if body.auth_headers is not None or body.env_vars is not None:
+        from app.catalog.secrets.consumers import apply_mcp_material
+        from app.catalog.secrets.errors import CatalogSecretError
+
+        try:
+            apply_mcp_material(
+                db,
+                guard,
+                server,
+                auth_headers=body.auth_headers,
+                env_vars=body.env_vars,
+                auth_set=body.auth_headers is not None,
+                env_set=body.env_vars is not None,
+            )
+        except CatalogSecretError as exc:
+            db.rollback()
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from None
     if body.command is not None:
         server.command = body.command
-    if body.env_vars is not None:
-        server.env_vars_enc = encrypt_field(json.dumps(body.env_vars)) if body.env_vars else None
     if body.is_enabled is not None:
         server.is_enabled = body.is_enabled
 

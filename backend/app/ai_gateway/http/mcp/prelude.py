@@ -84,6 +84,7 @@ def _to_mcp_response(server: MCPServer, base_url: str = "") -> MCPServerResponse
         server_type=server.server_type,
         endpoint_url=endpoint,
         has_auth=bool(server.auth_config_enc),
+        secret_names=_mcp_secret_names(server),
         command=server.command,
         is_enabled=server.is_enabled,
         created_by=server.created_by,
@@ -92,6 +93,18 @@ def _to_mcp_response(server: MCPServer, base_url: str = "") -> MCPServerResponse
         created_at=server.created_at,
         updated_at=server.updated_at,
     )
+
+
+def _mcp_secret_names(server) -> list:
+    from sqlalchemy.orm import object_session
+
+    db = object_session(server)
+    if db is None:
+        return []
+    from app.catalog.secrets.consumers import mcp_secret_names
+
+    return mcp_secret_names(db, server.id)
+
 
 def _resolve_mcp_server(
     identifier: str,

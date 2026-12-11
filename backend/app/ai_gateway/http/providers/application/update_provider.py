@@ -14,6 +14,7 @@ def update_provider(
     body: AIProviderUpdate,
     request: Request,
     db: Session = Depends(get_account_db),
+    guard=None,
 ):
     """Update AI Provider configuration."""
     provider = db.query(AIProvider).filter(AIProvider.id == provider_id).first()
@@ -28,8 +29,23 @@ def update_provider(
         provider.catalog_name = body.catalog_name
     if body.schema_name is not None:
         provider.schema_name = body.schema_name
-    if body.api_key is not None:
-        provider.api_key_enc = encrypt_field(body.api_key) if body.api_key else None
+    secret_ref_set = "secret_ref" in (body.model_fields_set if hasattr(body, "model_fields_set") else body.__fields_set__)
+    if body.api_key is not None or secret_ref_set:
+        from app.catalog.secrets.consumers import apply_provider_secret
+        from app.catalog.secrets.errors import CatalogSecretError
+
+        try:
+            apply_provider_secret(
+                db,
+                guard,
+                provider,
+                api_key=body.api_key,
+                secret_ref=body.secret_ref,
+                secret_ref_set=secret_ref_set,
+            )
+        except CatalogSecretError as exc:
+            db.rollback()
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from None
     if body.base_url is not None:
         provider.base_url = body.base_url
     if body.config is not None:

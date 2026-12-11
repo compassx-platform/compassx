@@ -17,6 +17,7 @@ export type SecurableType =
   | 'query'
   | 'tool'
   | 'model'
+  | 'secret'
   | 'job'
   | 'agent'
   | 'compute'

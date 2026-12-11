@@ -50,8 +50,17 @@ def update_app(
         app.git_credential_nickname = body.git_credential_nickname
     if body.git_connection_id is not None:
         app.git_connection_id = body.git_connection_id
-    if body.git_pat is not None:
-        app.git_pat_enc = encrypt_field(body.git_pat) if body.git_pat else None
+    if body.git_secret_ref or body.git_pat is not None or body.git_credential_type is not None:
+        from app.catalog.secrets.consumers import apply_app_secret
+        apply_app_secret(
+            guard,
+            app,
+            reference=body.git_secret_ref,
+            pasted_token=body.git_pat,
+            credential_type=body.git_credential_type,
+        )
+    elif body.git_credential_type is not None:
+        app.git_credential_type = body.git_credential_type
     if body.config is not None:
         app.config = body.config
         flag_modified(app, "config")

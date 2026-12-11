@@ -142,6 +142,7 @@ _SEARCH_TYPE_TO_SECURABLE = {
     "dashboard": Securable.dashboard,
     "query": Securable.query,
     "model": Securable.model,
+    "secret": Securable.secret,
 }
 
 
@@ -2979,5 +2980,10 @@ async def optimize_table_route(
         "z_order_by": active_z_order,
         "execution_ms": duration_ms,
     }
+
+
+from app.catalog.secrets.routes import router as secrets_router
+
+router.include_router(secrets_router)
 
 

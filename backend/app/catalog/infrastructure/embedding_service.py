@@ -83,17 +83,28 @@ def _get_embedding_connection():
                 llm_provider = LLMProvider(str(raw_type))
             except ValueError:
                 llm_provider = LLMProvider.compatible
+            from app.catalog.secrets.errors import SecretUnavailable
+            from app.catalog.secrets.resolve import provider_api_key
+            from app.services.encryption import encrypt_field
+
+            try:
+                api_key = provider_api_key(db, ep.provider)
+            except SecretUnavailable:
+                raise
             return LLMConnection(
                 name=ep.name,
                 provider=llm_provider,
                 model_name=ep.upstream_model_name or ep.name,
-                api_key_enc=ep.provider.api_key_enc,
+                api_key_enc=encrypt_field(api_key) if api_key else None,
                 base_url=ep.provider.base_url,
                 timeout_s=ep.timeout_s or 120,
             )
         finally:
             db.close()
     except Exception as exc:
+        from app.catalog.secrets.errors import SecretUnavailable
+        if isinstance(exc, SecretUnavailable):
+            raise
         logger.warning("Could not query embedding connection: %s", exc)
         return None
 

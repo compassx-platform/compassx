@@ -169,6 +169,19 @@ type CatalogVolume = {
   created_at: string;
 };
 
+type CatalogSecret = {
+  id: string;
+  catalog: string;
+  schema_name: string;
+  name: string;
+  full_name: string;
+  comment?: string | null;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  bindings: Array<{ consumer_type: string; consumer_id: string }>;
+};
+
 type CatalogNotebook = {
   id: string;
   catalog_name: string;
@@ -305,6 +318,10 @@ const catalogApi = {
   syncCatalog: (name: string) => api.post(`/catalog/catalogs/${encodeURIComponent(name)}/sync`).then((r) => r.data),
   listTables: (catalog?: string, schema_name?: string) => api.get<CatalogTable[]>('/catalog/tables', { params: { catalog: catalog, schema_name: schema_name } }).then((r) => r.data),
   listVolumes: (catalog?: string, schema_name?: string) => api.get<CatalogVolume[]>('/catalog/volumes', { params: { catalog: catalog, schema_name: schema_name } }).then((r) => r.data),
+  listSecrets: (catalog?: string, schema_name?: string) => api.get<CatalogSecret[]>('/catalog/secrets', { params: { catalog, schema_name } }).then((r) => r.data),
+  createSecret: (catalogName: string, schemaName: string, body: { name: string; value: string; comment?: string }) => api.post<CatalogSecret>(`/catalog/catalogs/${encodeURIComponent(catalogName)}/schemas/${encodeURIComponent(schemaName)}/secrets`, body).then((r) => r.data),
+  rotateSecret: (catalogName: string, schemaName: string, name: string, value: string) => api.patch<CatalogSecret>(`/catalog/secrets/${encodeURIComponent(catalogName)}/${encodeURIComponent(schemaName)}/${encodeURIComponent(name)}`, { value }).then((r) => r.data),
+  deleteSecret: (catalogName: string, schemaName: string, name: string) => api.delete(`/catalog/secrets/${encodeURIComponent(catalogName)}/${encodeURIComponent(schemaName)}/${encodeURIComponent(name)}`),
   listNotebooks: (catalog: string, schema_name: string) => api.get<CatalogNotebook[]>(`/catalog/catalogs/${encodeURIComponent(catalog)}/schemas/${encodeURIComponent(schema_name)}/notebooks`).then((r) => r.data),
   createNotebook: (catalog: string, schema_name: string, body: { name: string; comment?: string }) => api.post<CatalogNotebook>(`/catalog/catalogs/${encodeURIComponent(catalog)}/schemas/${encodeURIComponent(schema_name)}/notebooks`, body).then((r) => r.data),
   getNotebook: (catalog: string, schema_name: string, notebook: string) => api.get<CatalogNotebook>(`/catalog/catalogs/${encodeURIComponent(catalog)}/schemas/${encodeURIComponent(schema_name)}/notebooks/${encodeURIComponent(notebook)}`).then((r) => r.data),
@@ -526,6 +543,7 @@ export default function DataCatalog() {
   const [loadingSchemaTables, setLoadingSchemaTables] = useState<Record<string, boolean>>({});
 
   const [schemaVolumesCache, setSchemaVolumesCache] = useState<Record<string, CatalogVolume[]>>({});
+  const [schemaSecretsCache, setSchemaSecretsCache] = useState<Record<string, CatalogSecret[]>>({});
   const [loadingSchemaVolumes, setLoadingSchemaVolumes] = useState<Record<string, boolean>>({});
 
   const [schemaNotebooksCache, setSchemaNotebooksCache] = useState<Record<string, CatalogNotebook[]>>({});
@@ -581,7 +599,10 @@ export default function DataCatalog() {
   const [editingDbComment, setEditingDbComment] = useState<string | null>(null);
 
   // Schema overview subtab state
-  const [schemaSubTab, setSchemaSubTab] = useState<'tables' | 'volumes' | 'notebooks' | 'dashboards' | 'tools' | 'queries' | 'models'>(() => {
+  const [secretDraft, setSecretDraft] = useState({ name: '', value: '', comment: '' });
+  const [rotateTarget, setRotateTarget] = useState<string | null>(null);
+  const [rotateValue, setRotateValue] = useState('');
+  const [schemaSubTab, setSchemaSubTab] = useState<'tables' | 'volumes' | 'notebooks' | 'dashboards' | 'tools' | 'queries' | 'models' | 'secrets'>(() => {
     if (urlModel) return 'models';
     if (urlNotebook || searchParams.get('kind') === 'notebook' || urlTable?.endsWith('.ipynb')) return 'notebooks';
     if (urlVolume || searchParams.get('kind') === 'volume') return 'volumes';
@@ -987,6 +1008,12 @@ export default function DataCatalog() {
     enabled: !!activeCatalog && !!activeSchema,
   });
 
+  const schemaSecretsQuery = useQuery({
+    queryKey: ['uc-schema-secrets', activeCatalog, activeSchema],
+    queryFn: () => catalogApi.listSecrets(activeCatalog || undefined, activeSchema || undefined),
+    enabled: !!activeCatalog && !!activeSchema,
+  });
+
   const schemaNotebooksQuery = useQuery({
     queryKey: ['uc-schema-notebooks', activeCatalog, activeSchema],
     queryFn: () => catalogApi.listNotebooks(activeCatalog!, activeSchema!),
@@ -1348,6 +1375,16 @@ export default function DataCatalog() {
       }));
     }
   }, [schemaVolumesQuery.data, activeCatalog, activeSchema]);
+
+  useEffect(() => {
+    if (schemaSecretsQuery.data && activeCatalog && activeSchema) {
+      const key = `${activeCatalog}.${activeSchema}`;
+      setSchemaSecretsCache((prev) => ({
+        ...prev,
+        [key]: schemaSecretsQuery.data,
+      }));
+    }
+  }, [schemaSecretsQuery.data, activeCatalog, activeSchema]);
 
   // Keep notebooks cache updated
   useEffect(() => {
@@ -2452,6 +2489,7 @@ export default function DataCatalog() {
   const renderSchemaOverviewTab = (tables: CatalogTable[]) => {
     const schemaKey = selection && selection.kind === 'schema' ? `${selection.catalog}.${selection.schema}` : '';
     const volumes = schemaVolumesCache[schemaKey] || [];
+    const secrets = schemaSecretsCache[schemaKey] || [];
     const notebooks = schemaNotebooksCache[schemaKey] || [];
     const models = schemaModelsCache[schemaKey] || [];
     const dashboards = schemaDashboardsCache[schemaKey] || [];
@@ -2463,6 +2501,8 @@ export default function DataCatalog() {
       itemsToRender = tables;
     } else if (schemaSubTab === 'volumes') {
       itemsToRender = volumes;
+    } else if (schemaSubTab === 'secrets') {
+      itemsToRender = secrets;
     } else if (schemaSubTab === 'notebooks') {
       itemsToRender = notebooks;
     } else if (schemaSubTab === 'models') {
@@ -2517,6 +2557,13 @@ export default function DataCatalog() {
             >
               Volumes {volumes.length}
             </button>
+            <button
+              type="button"
+              className={cx("uc-subtab-btn", schemaSubTab === 'secrets' && "is-active")}
+              onClick={() => { setSchemaSubTab('secrets'); setSchemaTableFilter(''); }}
+            >
+              Secrets {secrets.length}
+            </button>
             <button 
               type="button" 
               className={cx("uc-subtab-btn", schemaSubTab === 'notebooks' && "is-active")}
@@ -2567,6 +2614,56 @@ export default function DataCatalog() {
           </div>
         </div>
 
+        {schemaSubTab === 'secrets' && selection && selection.kind === 'schema' && (
+          <form
+            onSubmit={async (event) => {
+              event.preventDefault();
+              const catalogName = selection.catalog;
+              const schemaName = selection.schema;
+              if (!catalogName || !schemaName || !secretDraft.name.trim() || !secretDraft.value) return;
+              try {
+                await catalogApi.createSecret(catalogName, schemaName, {
+                  name: secretDraft.name.trim(),
+                  value: secretDraft.value,
+                  comment: secretDraft.comment.trim() || undefined,
+                });
+                setSecretDraft({ name: '', value: '', comment: '' });
+                await schemaSecretsQuery.refetch();
+              } catch (err: any) {
+                window.alert(err?.response?.data?.detail || 'Could not create the secret.');
+              }
+            }}
+            style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}
+          >
+            <input className="input-field" placeholder="Name" value={secretDraft.name} onChange={(e) => setSecretDraft({ ...secretDraft, name: e.target.value })} />
+            <input className="input-field" placeholder="Value" type="password" value={secretDraft.value} onChange={(e) => setSecretDraft({ ...secretDraft, value: e.target.value })} />
+            <input className="input-field" placeholder="Comment" value={secretDraft.comment} onChange={(e) => setSecretDraft({ ...secretDraft, comment: e.target.value })} />
+            <button type="submit" className="btn btn-primary">Create secret</button>
+            {rotateTarget && (
+              <>
+                <input className="input-field" placeholder={`New value for ${rotateTarget}`} type="password" value={rotateValue} onChange={(e) => setRotateValue(e.target.value)} />
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={async () => {
+                    if (!rotateValue) return;
+                    try {
+                      await catalogApi.rotateSecret(selection.catalog, selection.schema, rotateTarget, rotateValue);
+                      setRotateTarget(null);
+                      setRotateValue('');
+                      await schemaSecretsQuery.refetch();
+                    } catch (err: any) {
+                      window.alert(err?.response?.data?.detail || 'Could not rotate the secret.');
+                    }
+                  }}
+                >
+                  Save new value
+                </button>
+              </>
+            )}
+          </form>
+        )}
+
         {/* Assets list */}
         <div className="uc-assets-table-wrap">
           <table className="uc-assets-table">
@@ -2587,6 +2684,15 @@ export default function DataCatalog() {
                   <th>Storage Location</th>
                   <th>Created by</th>
                   <th>Created at</th>
+                </tr>
+              )}
+              {schemaSubTab === 'secrets' && (
+                <tr>
+                  <th>Name</th>
+                  <th>Comment</th>
+                  <th>Used by</th>
+                  <th>Created at</th>
+                  <th></th>
                 </tr>
               )}
               {schemaSubTab === 'notebooks' && (
@@ -2699,6 +2805,47 @@ export default function DataCatalog() {
                   </tr>
                 );
               })}
+
+              {schemaSubTab === 'secrets' && sorted.map((secret) => (
+                <tr key={secret.id}>
+                  <td style={{ fontWeight: 500 }}>{secret.name}</td>
+                  <td>{secret.comment || '—'}</td>
+                  <td>{(secret.bindings || []).map((binding) => `${binding.consumer_type} ${binding.consumer_id}`).join(', ') || '—'}</td>
+                  <td>{secret.created_at ? new Date(secret.created_at).toLocaleDateString() : '—'}</td>
+                  <td>
+                    <button
+                      type="button"
+                      className="uc-subtab-btn"
+                      onClick={() => {
+                        setRotateTarget(secret.name);
+                        setRotateValue('');
+                      }}
+                    >
+                      Rotate
+                    </button>
+                    <button
+                      type="button"
+                      className="uc-subtab-btn"
+                      onClick={async () => {
+                        if (!selection || selection.kind !== 'schema') return;
+                        if (!window.confirm(`Delete secret ${secret.name}? Anything using it will fail until it is bound to another secret.`)) return;
+                        try {
+                          await catalogApi.deleteSecret(selection.catalog, selection.schema, secret.name);
+                          if (rotateTarget === secret.name) {
+                            setRotateTarget(null);
+                            setRotateValue('');
+                          }
+                          await schemaSecretsQuery.refetch();
+                        } catch (err: any) {
+                          window.alert(err?.response?.data?.detail || 'Could not delete the secret.');
+                        }
+                      }}
+                    >
+                      Delete
+                    </button>
+                  </td>
+                </tr>
+              ))}
 
               {schemaSubTab === 'notebooks' && sorted.map(nb => {
                 return (

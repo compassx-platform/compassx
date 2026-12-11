@@ -18,6 +18,7 @@ export interface AIProvider {
   provider_type: AIProviderType;
   has_api_key: boolean;
   masked_api_key?: string | null;
+  secret_ref?: string | null;
   base_url?: string | null;
   config: Record<string, any>;
   is_active: boolean;
@@ -64,6 +65,7 @@ export interface MCPServer {
   server_type: MCPServerType;
   endpoint_url?: string | null;
   has_auth: boolean;
+  secret_names?: string[];
   command?: string | null;
   is_enabled: boolean;
   created_by?: string | null;

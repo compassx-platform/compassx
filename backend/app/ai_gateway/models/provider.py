@@ -50,6 +50,7 @@ class AIProvider(AccountBase):
     name = Column(String(100), nullable=False)
     provider_type = Column(String(50), nullable=False)
     api_key_enc = Column(Text, nullable=True)
+    secret_ref = Column(String(800), nullable=True)
     base_url = Column(Text, nullable=True)
     config = Column(JSONB, default=dict)
     is_active = Column(Boolean, default=True, nullable=False)

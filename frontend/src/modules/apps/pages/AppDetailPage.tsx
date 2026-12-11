@@ -168,7 +168,8 @@ export default function AppDetailPage() {
   const [configGitRefType, setConfigGitRefType] = useState('branch');
   const [configGitSubdir, setConfigGitSubdir] = useState('');
   const [configEntrypoint, setConfigEntrypoint] = useState('');
-  const [configCredType, setConfigCredType] = useState<'link_account' | 'pat' | 'none'>('none');
+  const [configCredType, setConfigCredType] = useState<'link_account' | 'pat' | 'catalog_secret' | 'none'>('none');
+  const [configSecretRef, setConfigSecretRef] = useState('');
   const [configCredNickname, setConfigCredNickname] = useState('');
   const [configPat, setConfigPat] = useState('');
   const [showConfigPat, setShowConfigPat] = useState(false);
@@ -217,6 +218,7 @@ export default function AppDetailPage() {
       setConfigGitSubdir(app.git_subdir || '');
       setConfigEntrypoint(app.entrypoint || '');
       setConfigCredType((app.git_credential_type as any) || (app.pat_configured ? 'pat' : 'none'));
+      setConfigSecretRef(app.git_secret_ref || '');
       setConfigCredNickname(app.git_credential_nickname || '');
 
       if (app.config?.env_vars) {
@@ -374,7 +376,8 @@ export default function AppDetailPage() {
           entrypoint: configEntrypoint.trim() || undefined,
           git_credential_type: configCredType,
           git_credential_nickname: configCredNickname.trim() || undefined,
-          git_pat: configPat.trim() || undefined,
+          git_pat: configCredType === 'pat' ? (configPat.trim() || undefined) : undefined,
+          git_secret_ref: configCredType === 'catalog_secret' ? configSecretRef.trim() : undefined,
           config: updatedConfig,
         },
       });
@@ -2634,6 +2637,11 @@ export default function AppDetailPage() {
                     Configure credentials used for cloning repositories, running dev pods, and pushing commits.
                   </p>
                 </div>
+                {app.git_secret_ref && (
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: '0.78rem', color: '#16a34a', background: 'rgba(22, 163, 74, 0.1)', padding: '3px 8px', borderRadius: 4, fontWeight: 500 }}>
+                    <ShieldCheck size={13} /> {app.git_secret_ref}
+                  </span>
+                )}
                 {app.pat_configured && (
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: '0.78rem', color: '#16a34a', background: 'rgba(22, 163, 74, 0.1)', padding: '3px 8px', borderRadius: 4, fontWeight: 500 }}>
                     <ShieldCheck size={13} /> PAT Configured
@@ -2642,7 +2650,7 @@ export default function AppDetailPage() {
               </div>
 
               {/* 3 Options: None / Public, Personal Access Token (PAT), Linked Account */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12, marginBottom: 16 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, marginBottom: 16 }}>
                 {/* Option 1: None (Public) */}
                 <div
                   onClick={() => {
@@ -2718,6 +2726,40 @@ export default function AppDetailPage() {
                   </div>
                   <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--color-text-muted)', paddingLeft: 22 }}>
                     Use a GitHub/GitLab/Azure DevOps PAT.
+                  </p>
+                </div>
+
+                <div
+                  onClick={() => {
+                    setConfigCredType('catalog_secret');
+                    setConfigDirty(true);
+                  }}
+                  style={{
+                    padding: '12px 14px',
+                    borderRadius: 8,
+                    border: configCredType === 'catalog_secret'
+                      ? '1.5px solid var(--color-primary, #1B6EF3)'
+                      : '1px solid var(--color-border)',
+                    background: configCredType === 'catalog_secret'
+                      ? 'var(--color-primary-bg, #EBF2FF)'
+                      : 'var(--color-surface)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <input
+                      type="radio"
+                      name="config_cred_type"
+                      checked={configCredType === 'catalog_secret'}
+                      onChange={() => {
+                        setConfigCredType('catalog_secret');
+                        setConfigDirty(true);
+                      }}
+                    />
+                    <span style={{ fontWeight: 600, fontSize: '0.85rem' }}>Catalog secret</span>
+                  </div>
+                  <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--color-text-muted)', paddingLeft: 22 }}>
+                    Read a catalog.schema.name secret when the app clones.
                   </p>
                 </div>
 
@@ -2813,6 +2855,22 @@ export default function AppDetailPage() {
                     </div>
                   </label>
                 </div>
+              )}
+
+              {configCredType === 'catalog_secret' && (
+                <label className="uc-field" style={{ marginBottom: 8 }}>
+                  <span className="uc-field-label">Catalog secret</span>
+                  <input
+                    type="text"
+                    placeholder="{{secrets/catalog.schema.name}}"
+                    value={configSecretRef}
+                    onChange={(e) => {
+                      setConfigSecretRef(e.target.value);
+                      setConfigDirty(true);
+                    }}
+                    className="input-field"
+                  />
+                </label>
               )}
 
               {configCredType === 'link_account' && (

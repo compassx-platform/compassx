@@ -27,5 +27,10 @@ def delete_app(
 
     db.delete(app)
     db.commit()
+    try:
+        from app.catalog.secrets.consumers import _clear_app_binding
+        _clear_app_binding(app)
+    except Exception as e:
+        logger.warning("Error releasing catalog secret for %s: %s", app.id, e)
     logger.info("Deleted app '%s' (id=%s)", app.name, app.id)
     return None

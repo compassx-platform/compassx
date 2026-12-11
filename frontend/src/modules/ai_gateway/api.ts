@@ -33,7 +33,7 @@ export async function fetchAIModelEndpoints(): Promise<AIModelEndpoint[]> {
 }
 
 export async function createAIProvider(
-  payload: Partial<AIProvider> & { api_key?: string; allowed_models?: string[] }
+  payload: Partial<AIProvider> & { api_key?: string; secret_ref?: string | null; allowed_models?: string[] }
 ): Promise<AIProvider> {
   const { data } = await api.post('/ai-gateway/providers', payload);
   return data;
@@ -41,7 +41,7 @@ export async function createAIProvider(
 
 export async function updateAIProvider(
   id: number,
-  payload: Partial<AIProvider> & { api_key?: string; allowed_models?: string[] }
+  payload: Partial<AIProvider> & { api_key?: string; secret_ref?: string | null; allowed_models?: string[] }
 ): Promise<AIProvider> {
   const { data } = await api.put(`/ai-gateway/providers/${id}`, payload);
   return data;

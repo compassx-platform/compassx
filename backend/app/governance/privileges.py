@@ -32,6 +32,7 @@ class SecurableType(str, enum.Enum):
     QUERY = "query"
     TOOL = "tool"
     MODEL = "model"
+    SECRET = "secret"
 
     # Workspace-scoped securables — no catalog path, one level of inheritance
     # from the workspace role only.
@@ -52,6 +53,7 @@ CATALOG_PATH_SECURABLES: frozenset[SecurableType] = frozenset({
     SecurableType.QUERY,
     SecurableType.TOOL,
     SecurableType.MODEL,
+    SecurableType.SECRET,
 })
 
 #: Securables scoped directly to a workspace, with no catalog path.
@@ -116,6 +118,9 @@ APPLICABLE_PRIVILEGES: dict[SecurableType, frozenset[Privilege]] = {
     }),
     SecurableType.MODEL: frozenset({
         Privilege.BROWSE, Privilege.EXECUTE, Privilege.EDIT, Privilege.MANAGE,
+    }),
+    SecurableType.SECRET: frozenset({
+        Privilege.BROWSE, Privilege.MANAGE,
     }),
     SecurableType.JOB: frozenset({
         Privilege.BROWSE, Privilege.EXECUTE, Privilege.EDIT, Privilege.MANAGE,

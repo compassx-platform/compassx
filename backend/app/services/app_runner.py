@@ -48,12 +48,8 @@ class AppRunnerService:
 
         # Check for PAT auth
         git_token = None
-        if hasattr(app, "git_pat_enc") and app.git_pat_enc:
-            try:
-                from app.services.encryption import decrypt_field
-                git_token = decrypt_field(app.git_pat_enc)
-            except Exception as e:
-                logger.warning("Failed to decrypt app PAT: %s", e)
+        from app.catalog.secrets.git_token import git_token_for_app
+        git_token = git_token_for_app(app)
 
         auth_url = git_url
         if git_token and git_url and not ("@" in git_url.split("//")[-1]):
@@ -115,12 +111,8 @@ class AppRunnerService:
 
         git_ref = git_ref or getattr(app, "git_ref", None) or getattr(app, "git_branch", None) or "main"
         git_token = None
-        if hasattr(app, "git_pat_enc") and app.git_pat_enc:
-            try:
-                from app.services.encryption import decrypt_field
-                git_token = decrypt_field(app.git_pat_enc)
-            except Exception:
-                pass
+        from app.catalog.secrets.git_token import git_token_for_app
+        git_token = git_token_for_app(app)
 
         # 1. Try GitHub REST API
         m_gh = re.search(r"github\.com[:/]([^/]+)/([^/.]+)(?:\.git)?", git_url)

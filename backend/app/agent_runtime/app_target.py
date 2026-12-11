@@ -287,15 +287,13 @@ def _require_operate(session) -> None:
 
 
 def _git_token(app) -> str:
-    encrypted = getattr(app, "git_pat_enc", None)
-    if not encrypted:
-        return ""
+    from app.catalog.secrets.errors import AppSecretUnavailable
+    from app.catalog.secrets.git_token import git_token_for_app
+
     try:
-        from app.services.encryption import decrypt_field
-        return decrypt_field(encrypted) or ""
-    except Exception as exc:
-        logger.warning("Failed to decrypt app git credential: %s", exc)
-        return ""
+        return git_token_for_app(app) or ""
+    except AppSecretUnavailable as exc:
+        raise ValueError(str(exc)) from None
 
 
 def _redact(text: str, token: str) -> str:
