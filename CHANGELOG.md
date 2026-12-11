@@ -5,6 +5,15 @@ All notable changes to the CompassX Platform will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.17.14] - 2026-12-11
+
+### Added
+- **Catalog Secret Management (`b04b1d0`)**: Store encrypted secrets in the Data Catalog (`catalog.schema.name`) with dedicated CRUD/rotation routes, governance privileges/securable support, and consumer binding resolution at use time for App Git clones, AI Gateway providers, and MCP server credentials without copying secret values onto consumers.
+- **Catalog Secrets UI & Alembic Migrations**: Added schema Secrets tab (`DataCatalog.tsx`) with create, rotate, delete, and consumer binding visibility, plus App and AI Gateway secret-reference pickers (`0007_catalog_secrets`, `0015_app_git_secret_ref`).
+
+### Fixed
+- **Catalog Secrets TypeScript Build (`e093bf3`)**: Explicitly typed the secret binding parameter in `DataCatalog.tsx` to resolve `TS7006` during `tsc -b`.
+
 ## [0.17.13] - 2026-12-07
 
 ### ✨ Features & Enhancements

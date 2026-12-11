@@ -611,7 +611,7 @@ app = FastAPI(
     lifespan=lifespan,
     title="CompassX API",
     description="CompassX Platform API",
-    version="0.17.13",
+    version="0.17.14",
     docs_url="/api/swagger/docs",
     openapi_url="/api/swagger.json",
 )
