@@ -2810,7 +2810,7 @@ export default function DataCatalog() {
                 <tr key={secret.id}>
                   <td style={{ fontWeight: 500 }}>{secret.name}</td>
                   <td>{secret.comment || '—'}</td>
-                  <td>{(secret.bindings || []).map((binding) => `${binding.consumer_type} ${binding.consumer_id}`).join(', ') || '—'}</td>
+                  <td>{(secret.bindings || []).map((binding: { consumer_type: string; consumer_id: string }) => `${binding.consumer_type} ${binding.consumer_id}`).join(', ') || '—'}</td>
                   <td>{secret.created_at ? new Date(secret.created_at).toLocaleDateString() : '—'}</td>
                   <td>
                     <button
