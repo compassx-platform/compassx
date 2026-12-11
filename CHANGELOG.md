@@ -5,6 +5,15 @@ All notable changes to the CompassX Platform will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.17.15] - 2026-12-11
+
+### Added
+- **Catalog Secret Expiry Dates (`838f1f2`)**: Added optional `expires_at` (`DATE`) support on catalog secrets (`0008_secret_expiry`), returning `SecretExpired` (`400`) when resolving expired secrets, plus expiry date display and editing in `DataCatalog.tsx`.
+- **Sandbox Nova Git Credential Injection (`838f1f2`)**: Bumped `sandbox_nova` package (`modes-3`) and injected `GIT_TOKEN` / `GIT_USERNAME` from bound catalog secrets into the sandbox environment via `git_push_env` and `NovaSandboxController`, keeping tokens out of `git remote -v` URLs.
+
+### Changed
+- **Apps, Agents & Catalog UI Refinements (`838f1f2`)**: Updated `CreateAppModal.tsx`, `AppDetailPage.tsx`, `AgentRuntimeChat.tsx`, and `DataCatalog.tsx` for catalog secret expiry and app target binding flows.
+
 ## [0.17.14] - 2026-12-11
 
 ### Added
