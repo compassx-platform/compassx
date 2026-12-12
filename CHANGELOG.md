@@ -5,6 +5,12 @@ All notable changes to the CompassX Platform will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.17.16] - 2026-12-12
+
+### Fixed
+- **App Deployment Status & Rollout Reconciliation**: Keep deployments in `starting`/`in_progress` until runtime/build logs prove completion (`_rollout_status`) instead of marking success immediately upon creating Kubernetes objects; added unit coverage (`test_app_deployment_status.py`) and updated `AppDetailPage.tsx` status badges (`Deploying`/`Failed`/`Success`).
+- **Sandbox Interactive Shell Environment & Terminal Visibility**: Added `sandbox_shell_env()` to load `/run/compassx/nova.env` in interactive user shells across Docker and Kubernetes sandbox drivers so `GIT_TOKEN` is available in terminals, and kept the Terminal tab accessible in `AgentRuntimePage.tsx`.
+
 ## [0.17.15] - 2026-12-11
 
 ### Added
