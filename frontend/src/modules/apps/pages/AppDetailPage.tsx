@@ -2236,7 +2236,8 @@ export default function AppDetailPage() {
                     const isSelected = (selectedDeploymentId || allDeployments[0]?.deployment_id) === dep.deployment_id;
                     const isSuccess = dep.status === 'succeeded' || dep.status === 'success';
                     const isFailed = dep.status === 'failed';
-                    const isInProgress = dep.status === 'in_progress';
+                    const isInProgress = dep.status === 'in_progress' || dep.status === 'building' || dep.status === 'starting' || dep.status === 'queued' || dep.status === 'pending';
+                    const statusLabel = isInProgress ? 'Deploying' : isFailed ? 'Failed' : isSuccess ? 'Success' : dep.status;
 
                     return (
                       <div
@@ -2260,8 +2261,10 @@ export default function AppDetailPage() {
                               <Loader2 size={13} className="spin" color="#0284c7" />
                             ) : isFailed ? (
                               <XCircle size={13} color="#dc2626" />
-                            ) : (
+                            ) : isSuccess ? (
                               <CheckCircle2 size={13} color="#16a34a" />
+                            ) : (
+                              <Loader2 size={13} color="#64748b" />
                             )}
                             <code style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--color-text)' }}>
                               {dep.deployment_id}
@@ -2274,11 +2277,11 @@ export default function AppDetailPage() {
                               textTransform: 'uppercase',
                               padding: '1px 6px',
                               borderRadius: 4,
-                              color: isInProgress ? '#0369a1' : isFailed ? '#b91c1c' : '#15803d',
-                              background: isInProgress ? '#e0f2fe' : isFailed ? '#fee2e2' : '#dcfce7',
+                              color: isInProgress ? '#0369a1' : isFailed ? '#b91c1c' : isSuccess ? '#15803d' : '#64748b',
+                              background: isInProgress ? '#e0f2fe' : isFailed ? '#fee2e2' : isSuccess ? '#dcfce7' : '#f1f5f9',
                             }}
                           >
-                            {dep.status}
+                            {statusLabel}
                           </span>
                         </div>
 
@@ -2291,7 +2294,7 @@ export default function AppDetailPage() {
 
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.72rem', color: 'var(--color-text-muted)' }}>
                           <span>{new Date(dep.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                          <span>{dep.duration_seconds ? `${dep.duration_seconds}s` : '3.2s'}</span>
+                          <span>{isInProgress ? '…' : (dep.duration_seconds ? `${dep.duration_seconds}s` : '')}</span>
                         </div>
                       </div>
                     );

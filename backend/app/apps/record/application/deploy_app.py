@@ -68,7 +68,12 @@ def deploy_app(
 
     app.config = cfg
     flag_modified(app, "config")
-    app.status = "active" if deploy_status in ("success", "in_progress") else "error"
+    if deploy_status == "in_progress":
+        app.status = "starting"
+    elif deploy_status == "success":
+        app.status = "active"
+    else:
+        app.status = "error"
     db.commit()
     db.refresh(app)
 

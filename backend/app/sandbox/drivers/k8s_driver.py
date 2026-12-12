@@ -803,9 +803,9 @@ class KubernetesSandboxDriver(BaseSandboxDriver):
         ns = self.namespace
         workdir = working_dir or instance.working_dir or "/workspace"
 
-        from app.sandbox.agent_cli import interactive_shell_command
+        from app.sandbox.agent_cli import interactive_shell_command, sandbox_shell_env
 
-        cli_cmd = interactive_shell_command(agent, session_id, workdir, command=command)
+        cli_cmd = sandbox_shell_env() + interactive_shell_command(agent, session_id, workdir, command=command)
 
         from app.ai_gateway.mcp.omnigent_sync import get_mcp_sync_shell_script
         mcp_sync_cmd = get_mcp_sync_shell_script()

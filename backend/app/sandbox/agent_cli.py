@@ -64,6 +64,15 @@ def interactive_shell_command(
     return cli_cmd
 
 
+def sandbox_shell_env() -> str:
+    """Load the credentials written for this sandbox before a user shell starts.
+
+    ``/run/compassx/nova.env`` holds ``GIT_TOKEN`` for the image git helper.
+    A user terminal is a new process, so it does not inherit Nova's environment.
+    """
+    return "set -a; [ -f /run/compassx/nova.env ] && . /run/compassx/nova.env; set +a; "
+
+
 def detached_start_command(agent: str, session_id: str, workdir: str = DEFAULT_WORKDIR) -> str:
     """Start the agent in tmux if that session does not already exist."""
     name = shlex.quote(tmux_session_name(session_id))

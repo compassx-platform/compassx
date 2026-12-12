@@ -1610,15 +1610,13 @@ export default function AgentRuntimePage() {
                       {activeSession.title}
                     </div>
                   </div>
+                  <button type="button" aria-label="Terminal" title="Terminal" onClick={() => { setRailOpen(true); setRailRequest({ kind: 'terminal', nonce: Date.now() }); }} style={mobileToolButton}><Terminal size={16} /></button>
                   <button type="button" aria-label="Canvas" title="Canvas" onClick={() => setRailRequest({ kind: 'canvas', nonce: Date.now() })} style={mobileToolButton}><LayoutDashboard size={16} /></button>
                   {isMobile && (
                     <div style={{ display: 'flex', alignItems: 'center', flexShrink: 0 }}>
                       <button type="button" aria-label="Files" title="Files" onClick={() => setRailRequest({ kind: 'files', nonce: Date.now() })} style={mobileToolButton}><File size={16} /></button>
                       <button type="button" aria-label="Browser" title="Browser" onClick={() => setRailRequest({ kind: 'browser', nonce: Date.now() })} style={mobileToolButton}><Globe size={16} /></button>
                       <button type="button" aria-label="Changes" title="Changes" onClick={() => setRailRequest({ kind: 'changes', nonce: Date.now() })} style={mobileToolButton}><GitCompare size={16} /></button>
-                      {showCliSurface && (
-                        <button type="button" aria-label="Terminal" title="Terminal" onClick={() => setRailRequest({ kind: 'terminal', nonce: Date.now() })} style={mobileToolButton}><Terminal size={16} /></button>
-                      )}
                     </div>
                   )}
                   {showCliSurface && (
@@ -1745,7 +1743,7 @@ export default function AgentRuntimePage() {
                   setRailOpen(false);
                 }}
                 onOpen={() => setRailOpen(true)}
-                showTerminal={showCliSurface}
+                showTerminal
                 overlay={isMobile}
                 openRequest={railRequest}
                 plan={planDoc}

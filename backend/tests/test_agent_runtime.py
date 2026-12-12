@@ -328,6 +328,10 @@ class TestAgentAdapters(unittest.TestCase):
         attached = interactive_shell_command("antigravity", "ars_1", "/workspace")
         self.assertIn("mouse on", attached)
         self.assertIn("history-limit 50000", attached)
+        from app.sandbox.agent_cli import sandbox_shell_env
+
+        self.assertIn("/run/compassx/nova.env", sandbox_shell_env())
+        self.assertIn("GIT_TOKEN", sandbox_shell_env.__doc__ or "")
         self.assertIsNone(registry.get("missing"))
 
     def test_branch_checkout_rejects_unsafe_names(self):

@@ -82,6 +82,32 @@ _GIT_REF = re.compile(r"^[A-Za-z0-9._/-]{1,128}$")
 
 
 
+def _rollout_status(logs: list) -> Optional[str]:
+    """Return the finished rollout state proved by these logs.
+
+    Creating the Kubernetes objects is not enough. The record stays in
+    progress until the build finishes or the server process is running.
+    """
+    has_err = any(
+        ("[ERROR]" in line or "npm error" in line.lower() or "fatal:" in line.lower() or "build failed" in line.lower())
+        for line in logs
+    )
+    if has_err:
+        return "failed"
+    has_ok = any(
+        (
+            "[RUNTIME]" in line
+            or "Launching application server" in line
+            or "Uvicorn running" in line
+            or "Build phase completed successfully" in line
+        )
+        for line in logs
+    )
+    if has_ok:
+        return "success"
+    return None
+
+
 def _reconcile_app_deployments(app: App, db: Session) -> list:
     """Check and reconcile any stuck 'in_progress' deployments by inspecting logs and status."""
     cfg = dict(app.config or {})
@@ -90,21 +116,10 @@ def _reconcile_app_deployments(app: App, db: Session) -> list:
 
     for dep in deployments:
         if dep.get("status") in ("in_progress", "building", "starting", "queued"):
-            dep_logs = list(dep.get("logs") or [])
-            has_err = any(
-                ("[ERROR]" in l or "npm error" in l.lower() or "fatal:" in l.lower() or "build failed" in l.lower())
-                for l in dep_logs
-            )
-            has_ok = any(
-                ("[RUNTIME]" in l or "Build phase completed successfully" in l or "Launching application server" in l or "Deployment, Service, and Ingress" in l)
-                for l in dep_logs
-            )
-
-            if has_err:
-                dep["status"] = "failed"
+            outcome = _rollout_status(list(dep.get("logs") or []))
+            if outcome:
+                dep["status"] = outcome
                 modified = True
-            elif has_ok or app.status == "active":
-                dep["status"] = "success"
                 # Calculate real duration if available
                 try:
                     created_dt = datetime.fromisoformat(dep.get("created_at", "").replace("Z", "+00:00"))

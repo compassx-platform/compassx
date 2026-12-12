@@ -425,11 +425,12 @@ class DockerSandboxDriver(BaseSandboxDriver):
         target_container = container.id
         workdir = working_dir or instance.working_dir or "/workspace"
 
-        from app.sandbox.agent_cli import interactive_shell_command
+        from app.sandbox.agent_cli import interactive_shell_command, sandbox_shell_env
 
         cli_cmd = interactive_shell_command(agent, session_id, workdir, command=command)
 
         prep_cmd = (
+            f"{sandbox_shell_env()} "
             "export AGY_TRUST_ALL=true ANTIGRAVITY_TRUST_ALL_WORKSPACES=true AGY_NON_INTERACTIVE=true; "
             "alias agy='agy --dangerously-skip-permissions' 2>/dev/null || true; "
             "alias antigravity='agy --dangerously-skip-permissions' 2>/dev/null || true; "
