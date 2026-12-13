@@ -541,6 +541,8 @@ async def lifespan(app: FastAPI):
                 ontology_models.OntologyGraph.__table__,
                 ontology_models.OntologyNode.__table__,
                 ontology_models.OntologyEdge.__table__,
+                ontology_models.OntologySnippet.__table__,
+                ontology_models.OntologyAssetOpen.__table__,
             ])
             _ont_db = AccountSessionLocal()
             try:
@@ -564,6 +566,19 @@ async def lifespan(app: FastAPI):
             logger.warning("Account DB not available — catalog embedding worker not started")
     except Exception as _worker_err:
         logger.warning("Could not start catalog embedding worker: %s", _worker_err)
+
+    try:
+        from app.ontology.snippets.worker import start_ontology_snippet_worker
+        from app.database import AccountSessionLocal
+        from app.config import settings as _settings
+        if _settings.SKIP_DB_INIT:
+            logger.info("Ontology snippet worker skipped (SKIP_DB_INIT=True)")
+        elif AccountSessionLocal is not None:
+            start_ontology_snippet_worker(AccountSessionLocal)
+        else:
+            logger.warning("Account DB not available — ontology snippet worker not started")
+    except Exception as _snippet_worker_err:
+        logger.warning("Could not start ontology snippet worker: %s", _snippet_worker_err)
 
     async def _jobs_reconciliation_loop() -> None:
         from app.jobs.reconciliation import reconcile_airflow_runs

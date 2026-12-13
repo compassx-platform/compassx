@@ -66,6 +66,9 @@ class CreateSchema:
         catalog = db.query(UnifiedCatalog).filter(UnifiedCatalog.name == catalog_name).first()
         if not catalog:
             raise ValueError(f"Catalog '{catalog_name}' not found.")
+        if catalog.catalog_type == "managed_postgres":
+            from app.catalog.managed_postgres.records import create_managed_schema
+            return create_managed_schema(db, catalog, body, user)
 
         existing = (
             db.query(UnifiedCatalogSchema)

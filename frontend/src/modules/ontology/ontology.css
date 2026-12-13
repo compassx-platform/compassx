@@ -324,6 +324,105 @@
   border: 1px solid rgba(51, 65, 85, 0.6);
 }
 
+/* Learned snippets sit beside the canvas. */
+.ontology-learned {
+  width: 320px;
+  flex: 0 0 320px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  box-sizing: border-box;
+  border-left: 1px solid #23293d;
+  background: #10131c;
+  color: #e2e8f0;
+  user-select: text;
+  z-index: 2;
+}
+
+.ontology-learned-header {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.ontology-learned-filter {
+  width: 100%;
+  box-sizing: border-box;
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid #2b3553;
+  background: #161b28;
+  color: inherit;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.ontology-learned-list {
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+.ontology-learned-row {
+  text-align: left;
+  border: 1px solid #2b3553;
+  background: #141824;
+  color: inherit;
+  border-radius: 8px;
+  padding: 8px;
+  cursor: pointer;
+}
+
+.ontology-learned-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ontology-learned-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.ontology-learned-body,
+.ontology-learned-path,
+.ontology-learned-empty {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.ontology-learned-path {
+  color: #94a3b8;
+}
+
+.ontology-page-root[data-theme="light"] .ontology-learned {
+  background: #ffffff;
+  color: #1e293b;
+  border-left-color: #e2e8f0;
+}
+
+.ontology-page-root[data-theme="light"] .ontology-learned-filter,
+.ontology-page-root[data-theme="light"] .ontology-learned-row {
+  background: #f8fafc;
+  color: #1e293b;
+  border-color: #e2e8f0;
+}
+
+.ontology-page-root[data-theme="light"] .ontology-learned-meta,
+.ontology-page-root[data-theme="light"] .ontology-learned-path {
+  color: #64748b;
+}
+
 /* Side Inspector Drawer */
 .ontology-side-drawer {
   position: absolute;

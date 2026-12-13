@@ -22,6 +22,12 @@ def update_account_settings(
     if account is None:
         raise HTTPException(status_code=404, detail="Account not found")
 
+    from app.ontology.snippets.settings import ontology_interval_error
+
+    interval_error = ontology_interval_error(body)
+    if interval_error:
+        raise HTTPException(status_code=400, detail=interval_error)
+
     existing = dict(getattr(account, "settings", None) or {})
     for key, value in body.items():
         if isinstance(value, dict) and key in existing and isinstance(existing[key], dict):

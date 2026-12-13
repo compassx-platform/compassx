@@ -4,10 +4,15 @@ from __future__ import annotations
 
 import logging
 from typing import List
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
+from pydantic import BaseModel, Field
+
 from app.database import get_account_db
+from app.governance.dependencies import get_guard, Guard
+from app.ontology.snippets.store import list_snippets, privilege_for, record_open, securable_for
+from app.ontology.snippets.text import KINDS
 from app.ontology.schemas.ontology import (
     TypeDefinitionCreate,
     TypeDefinitionUpdate,
@@ -199,6 +204,47 @@ def add_graph_edge(payload: GraphEdgeCreate, db: Session = Depends(get_account_d
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(err))
     except Exception as err:
         logger.error("Failed to add edge: %s", err)
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(err))
+
+
+class SnippetOpenRequest(BaseModel):
+    asset_kind: str = Field(..., min_length=1)
+    catalog_name: str = Field(..., min_length=1)
+    schema_name: str = Field(..., min_length=1)
+    asset_name: str = Field(..., min_length=1)
+
+
+@router.get("/snippets")
+def get_snippets(
+    q: str | None = Query(default=None),
+    db: Session = Depends(get_account_db),
+    guard: Guard = Depends(get_guard),
+):
+    """Learned snippets the caller can already open, ranked for the side list."""
+
+    def can(privilege, catalog: str, schema: str, name: str, kind: str) -> bool:
+        return guard.can(privilege, securable_for(kind, catalog, schema, name))
+
+    return list_snippets(db, q, can)
+
+
+@router.post("/opens", status_code=status.HTTP_204_NO_CONTENT)
+def post_open(
+    body: SnippetOpenRequest,
+    db: Session = Depends(get_account_db),
+    guard: Guard = Depends(get_guard),
+):
+    """Count one open of an asset the caller is allowed to open."""
+    if body.asset_kind not in KINDS:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unknown asset kind.")
+    guard.require(
+        privilege_for(body.asset_kind),
+        securable_for(body.asset_kind, body.catalog_name, body.schema_name, body.asset_name),
+    )
+    try:
+        record_open(db, body.asset_kind, body.catalog_name, body.schema_name, body.asset_name)
+    except Exception as err:
+        logger.exception("Failed to record ontology open")
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(err))
 
 

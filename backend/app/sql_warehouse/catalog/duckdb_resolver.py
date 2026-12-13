@@ -36,6 +36,19 @@ def _quote_literal(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
 
 
+def _platform_pg_attach_string(database: str) -> str:
+    from app.config import settings
+
+    parts = {
+        "host": settings.PG_HOST or "localhost",
+        "port": str(settings.PG_PORT or 5432),
+        "dbname": database,
+        "user": settings.PG_USER or "postgres",
+        "password": settings.PG_PASSWORD or "",
+    }
+    return " ".join(f"{key}={value}" for key, value in parts.items())
+
+
 def _pg_attach_string(connection: DBConnection, database: str | None) -> str:
     username = decrypt_field(connection.username_enc) if connection.username_enc else ""
     password = decrypt_field(connection.password_enc) if connection.password_enc else ""
@@ -203,6 +216,16 @@ def build_duckdb_catalog_plan(db: Session, sql: str | None = None) -> DuckDBCata
                         "INSTALL postgres",
                         "LOAD postgres",
                         f"ATTACH IF NOT EXISTS {_quote_literal(_pg_attach_string(conn_map.get(catalog.connection_id), catalog.database_name))} "
+                        f"AS {_quote_ident(catalog.name)} (TYPE postgres)",
+                    ])
+                continue
+
+            if catalog.catalog_type == "managed_postgres" and catalog.database_name:
+                if not is_reserved:
+                    setup.extend([
+                        "INSTALL postgres",
+                        "LOAD postgres",
+                        f"ATTACH IF NOT EXISTS {_quote_literal(_platform_pg_attach_string(catalog.database_name))} "
                         f"AS {_quote_ident(catalog.name)} (TYPE postgres)",
                     ])
                 continue

@@ -36,6 +36,7 @@ import { OntologySideDrawer } from '../components/OntologySideDrawer';
 import { OntologySearchModal } from '../components/OntologySearchModal';
 import { OntologyAddNodeModal } from '../components/OntologyAddNodeModal';
 import { OntologyLegend } from '../components/OntologyLegend';
+import { LearnedSnippets } from '../components/LearnedSnippets';
 import type { MapArrangement } from '../shared/appearance-preferences';
 import '../ontology.css';
 
@@ -301,7 +302,7 @@ export default function OntologyPage() {
   // Update an existing node in the active Knowledge Graph DB
   const handleUpdateNode = async (
     nodeId: string,
-    updates: { title?: string; description?: string; tags?: string[]; status?: string }
+    updates: { title?: string; description?: string; tags?: string[]; status?: string; properties?: Record<string, unknown> }
   ): Promise<boolean> => {
     const updatedGraph = await updateGraphNode(nodeId, updates);
     const processed = processRawOntologyData(updatedGraph);
@@ -344,9 +345,10 @@ export default function OntologyPage() {
 
   return (
     <div
-      className="ontology-page-root relative w-full h-full flex flex-col overflow-hidden select-none"
+      className="ontology-page-root relative w-full h-full flex flex-row overflow-hidden select-none"
       data-theme={themeMode}
     >
+      <div className="relative flex-1 min-w-0 h-full">
       {/* Verbatim Ported TopologyMapV2 Canvas Engine */}
       <div className="flex-1 w-full h-full min-h-0 relative">
         <TopologyMapV2
@@ -520,6 +522,8 @@ export default function OntologyPage() {
         initialParentId={addNodeParentId}
         onAddNode={handleAddNode}
       />
+      </div>
+      <LearnedSnippets onSelectNode={(nodeId) => handleSelectNode(nodeId)} />
     </div>
   );
 }

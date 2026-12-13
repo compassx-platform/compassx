@@ -20,6 +20,7 @@ def _uuid() -> str:
 class CatalogTableType(str, Enum):
     POSTGRES_NATIVE = "postgres_native"
     ICEBERG = "iceberg"
+    MANAGED_POSTGRES = "managed_postgres"
 
 
 
@@ -115,7 +116,7 @@ class UnifiedCatalogTable(Base):
     schema_id: Mapped[str] = mapped_column(ForeignKey("catalog_v2_schemas.id", ondelete="CASCADE"), nullable=False)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     table_type: Mapped[CatalogTableType] = mapped_column(
-        SqlEnum(CatalogTableType, native_enum=False, validate_strings=True), nullable=False
+        SqlEnum(CatalogTableType, native_enum=False, validate_strings=True, length=32), nullable=False
     )
     connection_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     source_database: Mapped[str | None] = mapped_column(String(255), nullable=True)

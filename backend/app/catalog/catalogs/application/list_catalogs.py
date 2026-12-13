@@ -76,9 +76,10 @@ class ListCatalogs:
                 (CatalogWorkspaceBinding.workspace_id == workspace_id)
             )
         catalogs = query.all()
+        from app.catalog.managed_postgres.names import uses_connected_postgres
         result: list[CatalogSummary] = []
         for catalog in catalogs:
-            if catalog.catalog_type == "postgres" and catalog.connection_id and catalog.database_name:
+            if uses_connected_postgres(catalog):
                 try:
                     # Query schemas from the connection dynamically
                     remote_schemas = browse_connection_schemas(db, catalog.connection_id, catalog.database_name)

@@ -9,6 +9,7 @@ __pycache__/
 .codex-pycache/
 .compassx/
 **/.compassx/
+.superpowers/
 *kubeconfig*.yaml
 *kubeconfig*.yml
 node_modules/

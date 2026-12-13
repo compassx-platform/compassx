@@ -74,6 +74,9 @@ class CreateTable:
         )
         if not schema:
             raise ValueError(f"Schema '{schema_name}' not found in catalog '{catalog_name}'.")
+        if catalog.catalog_type == "managed_postgres":
+            from app.catalog.managed_postgres.records import create_managed_table
+            return create_managed_table(db, catalog, schema, body, user, search_index=self.search_index)
 
         existing = (
             db.query(UnifiedCatalogTable)

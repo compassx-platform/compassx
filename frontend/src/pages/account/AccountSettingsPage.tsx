@@ -29,6 +29,7 @@ import {
   VmSizeOption,
 } from '@/lib/accountSettingsApi';
 import { useToast } from '@/lib/toast';
+import OntologyRebuildSetting from './OntologyRebuildSetting';
 import '../workspace/workspace-settings.css';
 
 export default function AccountSettingsPage({ embedded = false }: { embedded?: boolean }) {
@@ -564,6 +565,7 @@ export default function AccountSettingsPage({ embedded = false }: { embedded?: b
       </div>
 
       <div className="ws-settings-container">
+        <OntologyRebuildSetting />
         {/* Section 1: App Compute & Node Pool Isolation */}
         <div className="ws-section">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>

@@ -770,6 +770,10 @@ async def create_iceberg_schema_endpoint(
     Writes a .schema marker file to blob storage and sets base_path on the schema row.
     """
     guard.require(Privilege.CREATE, Securable.catalog_(catalog))
+    from app.catalog.models import UnifiedCatalog
+    existing = db.query(UnifiedCatalog).filter(UnifiedCatalog.name == catalog).first()
+    if existing and existing.catalog_type == "managed_postgres":
+        raise HTTPException(status_code=400, detail="Iceberg schemas cannot be created in a managed Postgres catalog.")
     from app.catalog.service import create_iceberg_schema
     try:
         result = await create_iceberg_schema(
@@ -809,6 +813,10 @@ async def create_iceberg_table_endpoint(
     guard.require(
         Privilege.CREATE, Securable.schema_(payload.catalog, payload.schema_name)
     )
+    from app.catalog.models import UnifiedCatalog
+    catalog = db.query(UnifiedCatalog).filter(UnifiedCatalog.name == payload.catalog).first()
+    if catalog and catalog.catalog_type == "managed_postgres":
+        raise HTTPException(status_code=400, detail="Iceberg tables cannot be created in a managed Postgres catalog.")
     from app.catalog.service import create_iceberg_table
     try:
         table = await create_iceberg_table(
@@ -2432,6 +2440,15 @@ async def create_table_from_notebook(
             catalog = ensure_default_catalog(db, created_by=actor)
         else:
             raise HTTPException(404, {"status": "error", "error_type": "catalog_not_found", "message": f"Catalog '{catalog_name}' not found."})
+    if catalog.catalog_type == "managed_postgres":
+        raise HTTPException(
+            400,
+            {
+                "status": "error",
+                "error_type": "unsupported_catalog",
+                "message": "Notebook table writes are not available for a managed Postgres catalog.",
+            },
+        )
 
     # Resolve Schema (ensure exists)
     schema = (

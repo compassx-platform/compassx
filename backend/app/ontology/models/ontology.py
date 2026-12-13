@@ -136,3 +136,55 @@ class OntologyEdge(Base):
     updated_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow, onupdate=_utcnow)
 
     graph = relationship("OntologyGraph", back_populates="edges")
+
+
+class OntologySnippet(Base):
+    """Learned text for one catalog asset. Rebuilt on a timer from the asset itself."""
+
+    __tablename__ = "ontology_snippets"
+
+    id = Column(String(36), primary_key=True)
+    asset_kind = Column(String(32), nullable=False)
+    catalog_name = Column(String(255), nullable=False)
+    schema_name = Column(String(255), nullable=False)
+    asset_name = Column(String(255), nullable=False)
+    full_name = Column(String(765), nullable=False)
+    title = Column(String(255), nullable=False)
+    body = Column(Text, nullable=False)
+    origin = Column(String(32), nullable=False)
+    source_updated_at = Column(DateTime(timezone=True), nullable=True)
+    built_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
+
+    __table_args__ = (
+        UniqueConstraint(
+            "asset_kind",
+            "catalog_name",
+            "schema_name",
+            "asset_name",
+            name="uq_ontology_snippet_asset",
+        ),
+    )
+
+
+class OntologyAssetOpen(Base):
+    """Shared open count for a catalog asset. Holds no snippet text and no user id."""
+
+    __tablename__ = "ontology_asset_opens"
+
+    id = Column(String(36), primary_key=True)
+    asset_kind = Column(String(32), nullable=False)
+    catalog_name = Column(String(255), nullable=False)
+    schema_name = Column(String(255), nullable=False)
+    asset_name = Column(String(255), nullable=False)
+    open_count = Column(Integer, nullable=False, default=0)
+    last_opened_at = Column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (
+        UniqueConstraint(
+            "asset_kind",
+            "catalog_name",
+            "schema_name",
+            "asset_name",
+            name="uq_ontology_asset_open",
+        ),
+    )

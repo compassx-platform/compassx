@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, File, Folder, FolderOpen, GitCompare, Globe, LayoutDashboard, ListChecks, LucideIcon, Maximize2, Minimize2, Plus, Search, Terminal, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ChevronDown, ChevronRight, File, Folder, FolderOpen, GitCompare, Globe, LayoutDashboard, ListChecks, LucideIcon, Maximize2, Minimize2, MoreHorizontal, Plus, RotateCw, Search, Terminal, X } from 'lucide-react';
 import { computeApi } from '@/modules/compute/computeApi';
 import { SandboxTerminal } from '@/components/sandbox/SandboxTerminal';
 import {
@@ -974,6 +974,42 @@ function normalizeUrl(value: string) {
   return `https://${raw}`;
 }
 
+function chromeButton(disabled: boolean): React.CSSProperties {
+  return {
+    width: 22,
+    height: 22,
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    border: 'none',
+    borderRadius: 6,
+    background: 'transparent',
+    color: disabled ? '#cbd5e1' : '#3f3f46',
+    cursor: disabled ? 'default' : 'pointer',
+    flexShrink: 0,
+    padding: 0,
+  };
+}
+
+function cacheBust(url: string) {
+  try {
+    const next = new URL(url);
+    next.searchParams.set('_cxreload', String(Date.now()));
+    return next.toString();
+  } catch {
+    const join = url.includes('?') ? '&' : '?';
+    return `${url}${join}_cxreload=${Date.now()}`;
+  }
+}
+
+function frameDocument(frame: HTMLIFrameElement | null) {
+  try {
+    return frame?.contentDocument ?? null;
+  } catch {
+    return null;
+  }
+}
+
 function BrowserPanel({
   sandboxId,
   initialUrl = '',
@@ -987,10 +1023,41 @@ function BrowserPanel({
   onTitle?: (title: string) => void;
   onSent?: (message: AgentChatMessage) => void;
 }) {
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const indexRef = useRef(initialUrl ? 0 : -1);
   const [draft, setDraft] = useState(initialUrl);
   const [currentUrl, setCurrentUrl] = useState(initialUrl);
+  const [frameSrc, setFrameSrc] = useState(initialUrl);
+  const [frameKey, setFrameKey] = useState(0);
+  const [entries, setEntries] = useState<string[]>(() => (initialUrl ? [initialUrl] : []));
+  const [index, setIndex] = useState(() => (initialUrl ? 0 : -1));
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [addressHover, setAddressHover] = useState(false);
+  const [addressFocus, setAddressFocus] = useState(false);
+  const addressActive = addressHover || addressFocus;
   const [recents, setRecents] = useState<string[]>(() => readRecents());
   const [sandboxUrls, setSandboxUrls] = useState<string[]>([]);
+
+  useEffect(() => {
+    indexRef.current = index;
+  }, [index]);
+
+  useEffect(() => {
+    if (!notice) return undefined;
+    const timer = window.setTimeout(() => setNotice(''), 4000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const close = (event: MouseEvent) => {
+      if (!menuRef.current?.contains(event.target as Node)) setMenuOpen(false);
+    };
+    window.addEventListener('mousedown', close);
+    return () => window.removeEventListener('mousedown', close);
+  }, [menuOpen]);
 
   useEffect(() => {
     if (!sandboxId) return undefined;
@@ -1005,11 +1072,7 @@ function BrowserPanel({
     };
   }, [sandboxId]);
 
-  const visit = (value: string) => {
-    const url = normalizeUrl(value);
-    if (!url) return;
-    setCurrentUrl(url);
-    setDraft(url);
+  const remember = (url: string) => {
     try {
       onTitle?.(new URL(url).host || url);
     } catch {
@@ -1022,32 +1085,179 @@ function BrowserPanel({
     });
   };
 
-  const suggestions = [...sandboxUrls, ...recents.filter((url) => !sandboxUrls.includes(url))];
+  const show = (url: string) => {
+    setCurrentUrl(url);
+    setDraft(url);
+    setFrameSrc(url);
+    remember(url);
+  };
 
-  return (
-    <section style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', background: '#f8fafc' }}>
+  const visit = (value: string) => {
+    const url = normalizeUrl(value);
+    if (!url) return;
+    const base = entries.slice(0, indexRef.current + 1);
+    const next = base[base.length - 1] === url ? base : [...base, url];
+    setEntries(next);
+    setIndex(next.length - 1);
+    show(url);
+  };
+
+  const go = (nextIndex: number) => {
+    const url = entries[nextIndex];
+    if (!url) return;
+    setIndex(nextIndex);
+    show(url);
+  };
+
+  const reload = (hard: boolean) => {
+    if (!currentUrl) return;
+    setFrameSrc(hard ? cacheBust(currentUrl) : currentUrl);
+    setFrameKey((key) => key + 1);
+  };
+
+  const copyUrl = async () => {
+    if (!currentUrl) return;
+    try {
+      await navigator.clipboard.writeText(currentUrl);
+      setNotice('Copied the page address.');
+    } catch {
+      setNotice('The page address could not be copied.');
+    }
+  };
+
+  const clearHistory = () => {
+    localStorage.removeItem(BROWSER_RECENTS_KEY);
+    setRecents([]);
+    const kept = currentUrl ? [currentUrl] : [];
+    setEntries(kept);
+    setIndex(kept.length ? 0 : -1);
+    setNotice('Browsing history cleared.');
+  };
+
+  const clearCookies = () => {
+    const doc = frameDocument(iframeRef.current);
+    if (!doc) {
+      setNotice('This page is on another address, so its cookies stay in the browser.');
+      return;
+    }
+    const cookies = doc.cookie ? doc.cookie.split(';') : [];
+    cookies.forEach((cookie) => {
+      const name = cookie.split('=')[0]?.trim();
+      if (name) doc.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/`;
+    });
+    setNotice(cookies.length ? 'Cookies cleared for this page.' : 'No cookies on this page.');
+    reload(true);
+  };
+
+  const takeScreenshot = () => {
+    const frame = iframeRef.current;
+    const doc = frameDocument(frame);
+    if (!frame || !doc?.documentElement) {
+      setNotice('This page is on another address, so it cannot be captured from here.');
+      return;
+    }
+    const width = Math.max(1, Math.round(frame.clientWidth));
+    const height = Math.max(1, Math.round(frame.clientHeight));
+    const serialized = new XMLSerializer().serializeToString(doc.documentElement);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><foreignObject width="100%" height="100%">${serialized}</foreignObject></svg>`;
+    const image = new Image();
+    const objectUrl = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+    image.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      canvas.getContext('2d')?.drawImage(image, 0, 0);
+      URL.revokeObjectURL(objectUrl);
+      const link = document.createElement('a');
+      link.href = canvas.toDataURL('image/png');
+      link.download = 'browser.png';
+      link.click();
+      setNotice('Screenshot saved.');
+    };
+    image.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      setNotice('Could not capture this page.');
+    };
+    image.src = objectUrl;
+  };
+
+  const suggestions = [...sandboxUrls, ...recents.filter((url) => !sandboxUrls.includes(url))];
+  const canBack = index > 0;
+  const canForward = index >= 0 && index < entries.length - 1;
+  const menuActions = [
+    { id: 'shot', label: 'Take Screenshot', disabled: !currentUrl, run: takeScreenshot },
+    { id: 'hard', label: 'Hard Reload', disabled: !currentUrl, run: () => reload(true) },
+    { id: 'copy', label: 'Copy Current URL', disabled: !currentUrl, run: () => void copyUrl() },
+    { id: 'history', label: 'Clear Browsing History', disabled: !recents.length && entries.length < 2, run: clearHistory },
+    { id: 'cookies', label: 'Clear Cookies', disabled: !currentUrl, run: clearCookies },
+    { id: 'cache', label: 'Clear Cache', disabled: !currentUrl, run: () => { reload(true); setNotice('Cache bypassed. The page reloaded.'); } },
+  ];
+
+  const addressBar = (
+    <>
+      <button type="button" aria-label="Back" title="Back" disabled={!canBack} onClick={() => go(index - 1)} style={chromeButton(!canBack)}><ArrowLeft size={14} /></button>
+      <button type="button" aria-label="Forward" title="Forward" disabled={!canForward} onClick={() => go(index + 1)} style={chromeButton(!canForward)}><ArrowRight size={14} /></button>
+      <button type="button" aria-label="Reload" title="Reload" disabled={!currentUrl} onClick={() => reload(false)} style={chromeButton(!currentUrl)}><RotateCw size={13} /></button>
       <form
         onSubmit={(event) => {
           event.preventDefault();
           visit(draft);
         }}
-        style={{ padding: '10px 10px 8px' }}
+        style={{ flex: 1, minWidth: 0 }}
       >
-        <label style={{ display: 'flex', alignItems: 'center', gap: 8, background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 999, padding: '6px 10px' }}>
-          <Search size={14} color="#94a3b8" />
+        <label
+          onMouseEnter={() => setAddressHover(true)}
+          onMouseLeave={() => setAddressHover(false)}
+          style={{ display: 'flex', alignItems: 'center', gap: 6, height: 24, background: addressActive ? '#ffffff' : 'transparent', border: addressActive ? '1px solid #e4e4e7' : '1px solid transparent', borderRadius: 4, padding: '0 8px' }}
+        >
+          <Search size={12} color="#a1a1aa" />
           <input
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
+            onFocus={() => setAddressFocus(true)}
+            onBlur={() => setAddressFocus(false)}
             placeholder="Search or enter URL"
             aria-label="Search or enter URL"
-            style={{ flex: 1, border: 'none', outline: 'none', background: 'transparent', fontSize: '0.78rem', color: '#0f172a' }}
+            style={{ flex: 1, minWidth: 0, border: 'none', outline: 'none', background: 'transparent', fontSize: '12px', color: '#18181b' }}
           />
         </label>
       </form>
+      <div ref={menuRef} style={{ position: 'relative', flexShrink: 0 }}>
+        <button type="button" aria-label="Browser options" title="Browser options" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)} style={chromeButton(false)}><MoreHorizontal size={14} /></button>
+        {menuOpen && (
+          <div style={{ position: 'absolute', top: 'calc(100% + 6px)', right: 0, zIndex: 40, minWidth: 196, padding: '4px 0', background: '#2a2a2a', borderRadius: 8, boxShadow: '0 8px 24px rgba(0,0,0,0.28)' }}>
+            {menuActions.map((action, actionIndex) => (
+              <React.Fragment key={action.id}>
+                {actionIndex === 3 && <div style={{ height: 1, background: '#3f3f46', margin: '4px 0' }} />}
+                <button
+                  type="button"
+                  disabled={action.disabled}
+                  onClick={() => {
+                    setMenuOpen(false);
+                    action.run();
+                  }}
+                  style={{ display: 'block', width: '100%', textAlign: 'left', border: 'none', background: 'transparent', padding: '6px 12px', cursor: action.disabled ? 'default' : 'pointer', fontSize: '13px', color: action.disabled ? '#71717a' : '#f4f4f5' }}
+                >
+                  {action.label}
+                </button>
+              </React.Fragment>
+            ))}
+          </div>
+        )}
+      </div>
+    </>
+  );
+
+  return (
+    <section style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', background: '#f8fafc' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 2, height: 32, padding: '0 6px', borderBottom: '1px solid #e4e4e7', background: '#f3f4f6', flexShrink: 0 }}>{addressBar}</div>
+      {notice && <div style={{ padding: '4px 10px 0', fontSize: '0.72rem', color: '#64748b' }}>{notice}</div>}
       {currentUrl ? (
         <iframe
+          key={frameKey}
+          ref={iframeRef}
           title="App preview"
-          src={currentUrl}
+          src={frameSrc || currentUrl}
           style={{ flex: 1, width: '100%', minHeight: 0, border: 'none', background: '#ffffff' }}
         />
       ) : (

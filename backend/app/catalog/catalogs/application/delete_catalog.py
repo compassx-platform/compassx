@@ -72,6 +72,9 @@ class DeleteCatalog:
         catalog = db.query(UnifiedCatalog).filter(UnifiedCatalog.name == catalog_name).first()
         if not catalog:
             raise ValueError(f"Catalog '{catalog_name}' not found.")
+        if catalog.catalog_type == "managed_postgres":
+            from app.catalog.managed_postgres.store import ManagedPostgres
+            ManagedPostgres().drop_database(catalog.database_name or "")
         db.delete(catalog)
         db.commit()
 

@@ -99,6 +99,20 @@ class GetSampleData:
         if not table:
             raise ValueError(f"Table '{fqn}' not found")
 
+        if table.table_type == CatalogTableType.MANAGED_POSTGRES:
+            from app.catalog.managed_postgres.store import ManagedPostgres
+            rows_raw = ManagedPostgres().sample(
+                table.source_database or "",
+                table.pg_schema or "",
+                table.pg_table or "",
+                limit,
+            )
+            if not rows_raw:
+                return SampleDataRead(columns=[], rows=[], row_count=0)
+            columns = list(rows_raw[0].keys())
+            rows = [[str(v) if v is not None else None for v in row.values()] for row in rows_raw]
+            return SampleDataRead(columns=columns, rows=rows, row_count=len(rows))
+
         if table.table_type == CatalogTableType.POSTGRES_NATIVE and table.connection_id:
             conn = _connect_record(_get_connection(db, table.connection_id), table.source_database)
             try:

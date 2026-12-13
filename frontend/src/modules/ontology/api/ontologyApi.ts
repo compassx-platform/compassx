@@ -129,6 +129,7 @@ export async function fetchActiveKnowledgeGraph(graphId: string = 'default'): Pr
       path: n.path,
       tags: n.tags || [],
       status: n.status || 'active',
+      properties: n.properties || {},
       ...n.properties,
     })),
     edges: (res.data.edges || []).map((e: any) => ({
@@ -140,6 +141,36 @@ export async function fetchActiveKnowledgeGraph(graphId: string = 'default'): Pr
       ...e.properties,
     })),
   };
+}
+
+export interface LearnedSnippet {
+  asset_kind: 'table' | 'query' | 'dashboard' | 'notebook' | string;
+  full_name: string;
+  title: string;
+  body: string;
+  origin: 'described' | 'structural' | string;
+  open_count: number;
+  last_opened_at: string | null;
+  source_updated_at: string | null;
+  built_at: string;
+  defined_in_graph: boolean;
+  linked_node_id: string | null;
+}
+
+export async function fetchLearnedSnippets(q?: string): Promise<LearnedSnippet[]> {
+  const res = await api.get<LearnedSnippet[]>('/ontology/snippets', {
+    params: q && q.trim() ? { q: q.trim() } : {},
+  });
+  return res.data;
+}
+
+export async function recordAssetOpen(body: {
+  asset_kind: string;
+  catalog_name: string;
+  schema_name: string;
+  asset_name: string;
+}): Promise<void> {
+  await api.post('/ontology/opens', body);
 }
 
 export async function validateKnowledgeGraph(payload: {
@@ -257,6 +288,7 @@ export async function updateGraphNode(
       path: n.path,
       tags: n.tags || [],
       status: n.status || 'active',
+      properties: n.properties || {},
       ...n.properties,
     })),
     edges: (res.data.edges || []).map((e: any) => ({

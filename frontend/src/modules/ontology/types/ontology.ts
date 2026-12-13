@@ -17,6 +17,8 @@ export interface OntologyNode {
   path?: string;
   status?: 'active' | 'draft' | 'archived' | 'deprecated';
   lastUpdated?: string;
+  properties?: Record<string, unknown>;
+  source_asset?: { kind: string; catalog: string; schema: string; name: string };
   // Transitive properties computed by parser
   directChildCount?: number;
   totalDescendantCount?: number;

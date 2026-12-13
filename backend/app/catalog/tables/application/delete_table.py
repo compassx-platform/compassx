@@ -83,7 +83,10 @@ class DeleteTable:
         if not table:
             raise ValueError(f"Table '{table_name}' not found in '{catalog_name}.{schema_name}'.")
 
-        if table.table_type != CatalogTableType.ICEBERG:
+        if table.table_type == CatalogTableType.MANAGED_POSTGRES:
+            from app.catalog.managed_postgres.store import ManagedPostgres
+            ManagedPostgres().drop_table(table.source_database or "", table.pg_schema or "", table.pg_table or "")
+        elif table.table_type != CatalogTableType.ICEBERG:
             table_type_val = table.table_type.value if hasattr(table.table_type, 'value') else str(table.table_type)
             raise ValueError(f"Only Iceberg tables can be deleted from the catalog. Table '{table_name}' is of type '{table_type_val}'.")
 

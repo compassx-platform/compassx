@@ -62,11 +62,20 @@ class CatalogTableRead(BaseModel):
     columns: list[CatalogColumnRead] = Field(default_factory=list)
 
 
+class TableColumnSpec(BaseModel):
+    name: str
+    data_type: str
+    nullable: bool = True
+    dimension: int | None = None
+    similarity_index: str | None = None
+
+
 class TableCreate(BaseModel):
     name: str
     description: str | None = None
     table_type: str = "iceberg"
     z_order_by: list[str] | None = None
+    columns: list[TableColumnSpec] | None = None
 
 
 class NotebookTableColumnDef(BaseModel):

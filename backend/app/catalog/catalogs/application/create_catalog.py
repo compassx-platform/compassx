@@ -62,6 +62,9 @@ class CreateCatalog:
         self.postgres = postgres
 
     def execute(self, db: Session, body: CatalogCreate, user: dict) -> UnifiedCatalog:
+        if (body.catalog_type or "") == "managed_postgres":
+            from app.catalog.managed_postgres.records import create_managed_catalog
+            return create_managed_catalog(db, body, user)
         existing = db.query(UnifiedCatalog).filter(UnifiedCatalog.name == body.name).first()
         if existing:
             raise ValueError(f"Catalog with name '{body.name}' already exists.")

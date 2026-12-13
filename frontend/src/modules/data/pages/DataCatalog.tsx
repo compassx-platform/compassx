@@ -1,5 +1,6 @@
 import { useMemo, useState, useEffect, useRef, useCallback, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { recordAssetOpen } from '@/modules/ontology/api/ontologyApi';
 import {
   ChevronDown,
   ChevronRight,
@@ -267,7 +268,7 @@ type SampleData = {
 type CatalogForm = {
   name: string;
   description: string;
-  catalog_type: 'postgres' | 'iceberg';
+  catalog_type: 'postgres' | 'iceberg' | 'managed_postgres';
   connection_id: string;
   database_name: string;
   storageBackend: string;
@@ -619,7 +620,7 @@ export default function DataCatalog() {
   // Create Table state
   const [showTableModal, setShowTableModal] = useState(false);
   const [tableForm, setTableForm] = useState({ name: '', description: '' });
-  const [tableColumns, setTableColumns] = useState<Array<{ name: string; data_type: string; nullable: boolean }>>([]);
+  const [tableColumns, setTableColumns] = useState<Array<{ name: string; data_type: string; nullable: boolean; dimension?: string; similarity_index?: boolean }>>([]);
 
   // Create Table from File Upload state
   const [realUploadedFile, setRealUploadedFile] = useState<File | null>(null);
@@ -1183,6 +1184,38 @@ export default function DataCatalog() {
     enabled: !!selection && selection.kind === 'query',
   });
 
+  const openedAsset = (() => {
+    if (!selection) return null;
+    if (selection.kind === 'table' && tableQuery.isSuccess) {
+      return { asset_kind: 'table', catalog_name: selection.catalog, schema_name: selection.schema, asset_name: selection.table };
+    }
+    if (selection.kind === 'notebook' && notebookQuery.isSuccess) {
+      return { asset_kind: 'notebook', catalog_name: selection.catalog, schema_name: selection.schema, asset_name: selection.notebook };
+    }
+    if (selection.kind === 'dashboard' && dashboardQuery.isSuccess) {
+      return { asset_kind: 'dashboard', catalog_name: selection.catalog, schema_name: selection.schema, asset_name: (selection as { dashboard: string }).dashboard };
+    }
+    if (selection.kind === 'query' && queryQuery.isSuccess) {
+      return { asset_kind: 'query', catalog_name: selection.catalog, schema_name: selection.schema, asset_name: selection.query };
+    }
+    return null;
+  })();
+  const openedAssetKey = openedAsset
+    ? `${openedAsset.asset_kind}:${openedAsset.catalog_name}.${openedAsset.schema_name}.${openedAsset.asset_name}`
+    : '';
+
+  const recordedOpenKey = useRef('');
+  const openedAssetRef = useRef(openedAsset);
+  openedAssetRef.current = openedAsset;
+  useEffect(() => {
+    const asset = openedAssetRef.current;
+    if (!asset || !openedAssetKey || recordedOpenKey.current === openedAssetKey) return;
+    recordedOpenKey.current = openedAssetKey;
+    void recordAssetOpen(asset).catch(() => {
+      if (recordedOpenKey.current === openedAssetKey) recordedOpenKey.current = '';
+    });
+  }, [openedAssetKey]);
+
   const queryVersionsQuery = useQuery({
     queryKey: ['uc-query-versions', selection?.kind === 'query' ? selection.catalog : null, selection?.kind === 'query' ? selection.schema : null, selection?.kind === 'query' ? selection.query : null],
     queryFn: () => catalogApi.getQueryVersions((selection as any).catalog, (selection as any).schema, (selection as any).query),
@@ -1718,7 +1751,7 @@ export default function DataCatalog() {
       catalog_type: catalogForm.catalog_type,
       connection_id: catalogForm.catalog_type === 'postgres' ? (catalogForm.connection_id || null) : null,
       database_name: catalogForm.catalog_type === 'postgres' ? catalogForm.database_name : null,
-      storage_backend_id: catalogForm.storageBackend
+      storage_backend_id: catalogForm.catalog_type === 'iceberg' && catalogForm.storageBackend
         ? (storageBackends.find(b => b.name === catalogForm.storageBackend)?.id ?? null)
         : null,
     }),
@@ -1741,8 +1774,9 @@ export default function DataCatalog() {
   const createSchemaMutation = useMutation({
     mutationFn: () => {
       if (selection?.kind !== 'catalog') throw new Error('No catalog selected');
+      const selectedType = catalogsQuery.data?.find(c => c.name === selection.catalog)?.catalog_type;
       // If user picked a storage backend, use the Iceberg schema endpoint
-      if (schemaForm.storageBackend) {
+      if (schemaForm.storageBackend && selectedType !== 'managed_postgres') {
         return catalogApi.createIcebergSchema(
           selection.catalog,
           schemaForm.name,
@@ -1765,6 +1799,21 @@ export default function DataCatalog() {
   const createTableMutation = useMutation({
     mutationFn: () => {
       if (selection?.kind !== 'schema') throw new Error('No schema selected');
+      const selectedType = catalogsQuery.data?.find(c => c.name === selection.catalog)?.catalog_type;
+      if (selectedType === 'managed_postgres') {
+        return catalogApi.createTable(selection.catalog, selection.schema, {
+          name: tableForm.name,
+          description: tableForm.description || null,
+          table_type: 'managed_postgres',
+          columns: tableColumns.map((column) => ({
+            name: column.name,
+            data_type: column.data_type,
+            nullable: column.nullable,
+            dimension: column.data_type === 'vector' ? Number(column.dimension) : null,
+            similarity_index: column.data_type === 'vector' && column.similarity_index ? 'cosine' : '',
+          })),
+        });
+      }
       return catalogApi.createTable(selection.catalog, selection.schema, {
         name: tableForm.name,
         description: tableForm.description || null
@@ -2202,10 +2251,14 @@ export default function DataCatalog() {
     const isFav = !!favorites[fqn];
 
     let isIcebergCatalog = false;
+    let isManagedCatalog = false;
     if (selection && selection.kind !== 'root') {
       const cat = catalogsQuery.data?.find(c => c.name === selection.catalog);
       if (cat?.catalog_type === 'iceberg') {
         isIcebergCatalog = true;
+      }
+      if (cat?.catalog_type === 'managed_postgres') {
+        isManagedCatalog = true;
       }
     }
     return (
@@ -2391,7 +2444,7 @@ export default function DataCatalog() {
                     className="uc-action-dropdown-menu" 
                     style={{ right: 0 }}
                   >
-                    {kind === 'catalog' && isIcebergCatalog && canCreateInSelection && (
+                    {kind === 'catalog' && (isIcebergCatalog || isManagedCatalog) && canCreateInSelection && (
                       <button 
                         type="button"
                         onClick={() => {
@@ -2721,7 +2774,7 @@ export default function DataCatalog() {
                     </td>
                     <td>
                       <span className="uc-chip" style={{ fontSize: 11 }}>
-                        {isIceberg ? 'Iceberg' : 'Postgres Native'}
+                        {isIceberg ? 'Iceberg' : t.table_type === 'managed_postgres' ? 'Managed Postgres' : 'Postgres Native'}
                       </span>
                     </td>
                     <td>{t.owner || '—'}</td>
@@ -4319,6 +4372,19 @@ export default function DataCatalog() {
         return <div className="uc-empty-state"><p>Failed to load table details.</p></div>;
       }
       const lineage = lineageQuery.data;
+      const numericSampleTypes = new Set([
+        'int32', 'int64', 'float32', 'float64', 'decimal',
+        'integer', 'bigint', 'smallint', 'real', 'double', 'double precision', 'numeric', 'number',
+      ]);
+      const sampleColumns = (sampleDataQuery.data?.columns ?? []).map((name) => {
+        const catalogColumn = table.columns.find((column) => column.name.toLowerCase() === name.toLowerCase());
+        const dataType = catalogColumn?.data_type;
+        return {
+          name: catalogColumn?.name ?? name,
+          dataType,
+          numeric: !!dataType && numericSampleTypes.has(dataType.toLowerCase()),
+        };
+      });
       
       const tableTabs = [
         { value: 'overview', label: 'Overview' },
@@ -4347,7 +4413,7 @@ export default function DataCatalog() {
                     <div><span>Catalog</span><strong>{table.catalog}</strong></div>
                     <div><span>Schema</span><strong>{table.schema_name}</strong></div>
                     <div><span>Table</span><strong>{table.name}</strong></div>
-                    <div><span>Type</span><strong>{table.table_type === 'iceberg' ? 'Iceberg' : 'Postgres Native'}</strong></div>
+                    <div><span>Type</span><strong>{table.table_type === 'iceberg' ? 'Iceberg' : table.table_type === 'managed_postgres' ? 'Managed Postgres' : 'Postgres Native'}</strong></div>
                     {table.connection_name && <div><span>Connection</span><strong>{table.connection_name}</strong></div>}
                     {table.source_database && <div><span>Database</span><strong>{table.source_database}</strong></div>}
                     {table.storage_location && <div><span>Storage</span><strong style={{ wordBreak: 'break-all', fontSize: 11 }}>{table.storage_location}</strong></div>}
@@ -4444,22 +4510,36 @@ export default function DataCatalog() {
                 <div className="uc-empty-inline">No rows returned.</div>
               )}
               {sampleDataQuery.data && sampleDataQuery.data.columns.length > 0 && (
-                <>
-                  <div className="uc-section-header" style={{ marginBottom: 12 }}>
-                    <h3>Sample Data</h3>
-                    <span className="uc-chip">{sampleDataQuery.data.row_count} rows</span>
+                <div className="uc-sample">
+                  <div className="uc-sample-meta">
+                    <span>Showing {sampleDataQuery.data.row_count} {sampleDataQuery.data.row_count === 1 ? 'row' : 'rows'}</span>
+                    <span className="uc-sample-meta-sep" />
+                    <span>{sampleColumns.length} {sampleColumns.length === 1 ? 'column' : 'columns'}</span>
                   </div>
                   <div className="uc-sample-table-wrap">
-                    <table className="uc-columns-table uc-sample-table">
+                    <table className="uc-sample-table">
                       <thead>
-                        <tr>{sampleDataQuery.data.columns.map(c => <th key={c}>{c}</th>)}</tr>
+                        <tr>
+                          <th className="uc-sample-index" aria-label="Row">#</th>
+                          {sampleColumns.map((column) => (
+                            <th key={column.name} className={column.numeric ? 'is-numeric' : undefined}>
+                              <span className="uc-sample-col-name">{column.name}</span>
+                              {column.dataType && <span className="uc-sample-col-type">{column.dataType}</span>}
+                            </th>
+                          ))}
+                        </tr>
                       </thead>
                       <tbody>
                         {sampleDataQuery.data.rows.map((row, ri) => (
                           <tr key={ri}>
+                            <td className="uc-sample-index">{ri + 1}</td>
                             {row.map((cell, ci) => (
-                              <td key={ci} style={{ fontFamily: 'monospace', fontSize: 12, maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                {cell === null ? <span style={{ color: 'var(--color-text-muted)', fontStyle: 'italic' }}>NULL</span> : cell}
+                              <td
+                                key={ci}
+                                className={sampleColumns[ci]?.numeric ? 'is-numeric' : undefined}
+                                title={cell ?? undefined}
+                              >
+                                {cell === null ? <span className="uc-sample-null">null</span> : cell}
                               </td>
                             ))}
                           </tr>
@@ -4467,7 +4547,7 @@ export default function DataCatalog() {
                       </tbody>
                     </table>
                   </div>
-                </>
+                </div>
               )}
             </div>
           )}
@@ -5559,7 +5639,11 @@ export default function DataCatalog() {
   });
 
   if (showTableModal) {
-    return renderCreateTableFromFileFlow();
+    const managedTable = selection && selection.kind !== 'root'
+      && (catalogsQuery.data || []).find((catalog) => catalog.name === selection.catalog)?.catalog_type === 'managed_postgres';
+    if (!managedTable) {
+      return renderCreateTableFromFileFlow();
+    }
   }
 
   return (
@@ -6255,12 +6339,18 @@ export default function DataCatalog() {
               <select 
                 className="input-field" 
                 value={catalogForm.catalog_type} 
-                onChange={(e) => setCatalogForm({ ...catalogForm, catalog_type: e.target.value as 'postgres' | 'iceberg', connection_id: '', database_name: '' })}
+                onChange={(e) => setCatalogForm({ ...catalogForm, catalog_type: e.target.value as 'postgres' | 'iceberg' | 'managed_postgres', connection_id: '', database_name: '', storageBackend: '' })}
               >
                 <option value="iceberg">Iceberg</option>
                 <option value="postgres">Postgres</option>
+                <option value="managed_postgres">Managed Postgres</option>
               </select>
             </label>
+            {catalogForm.catalog_type === 'managed_postgres' && (
+              <p style={{ fontSize: '12px', color: 'var(--color-text-muted)', margin: 0 }}>
+                Creates a database with this catalog name on the platform Postgres server.
+              </p>
+            )}
 
             {catalogForm.catalog_type === 'postgres' && (
               <>
@@ -6380,6 +6470,7 @@ export default function DataCatalog() {
               />
             </label>
 
+            {catalogsQuery.data?.find((c) => c.name === selection.catalog)?.catalog_type !== 'managed_postgres' && (
             <label className="uc-field">
               <span className="uc-field-label" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                 Storage Override
@@ -6402,6 +6493,7 @@ export default function DataCatalog() {
                 </button>
               </div>
             </label>
+            )}
           </div>
 
           {createSchemaMutation.isError && (
@@ -6420,16 +6512,23 @@ export default function DataCatalog() {
       )}
 
       {showTableModal && selection?.kind === 'schema' && (() => {
-        const hasStorageBackend = (() => {
-          // Can't know from frontend alone; the user will find out on submit if the schema has no backend
-          return true; // Always show Iceberg column builder if user wants
-        })();
-        const useIceberg = tableColumns.length > 0;
+        const isManaged = (catalogsQuery.data || []).find((c) => c.name === selection.catalog)?.catalog_type === 'managed_postgres';
+        const useIceberg = !isManaged && tableColumns.length > 0;
+        const vectorReady = (column: { data_type: string; dimension?: string }) => (
+          column.data_type !== 'vector'
+          || (/^\d+$/.test(column.dimension || '') && Number(column.dimension) >= 1 && Number(column.dimension) <= 2000)
+        );
+        const managedReady = !isManaged || (
+          tableColumns.length > 0
+          && tableColumns.every((column) => column.name.trim() && vectorReady(column))
+        );
 
         return (
           <Dialog 
             title={`Create table in ${selection.schema}`}
-            subtitle="Define a table — add columns below to create an Iceberg table with blob storage metadata."
+            subtitle={isManaged
+              ? 'Add columns. Choose vector for an embedding, with a dimension from 1 to 2000. The cosine index is optional.'
+              : 'Define a table — add columns below to create an Iceberg table with blob storage metadata.'}
             onClose={() => { setShowTableModal(false); setTableForm({ name: '', description: '' }); setTableColumns([]); }}
           >
             <div className="uc-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -6459,6 +6558,7 @@ export default function DataCatalog() {
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
                   <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--color-text)' }}>
                     Columns {useIceberg && <span style={{ fontSize: '10px', color: 'var(--color-primary)', marginLeft: '4px' }}>• Iceberg mode</span>}
+                    {isManaged && <span style={{ fontSize: '10px', color: 'var(--color-primary)', marginLeft: '4px' }}>• Managed Postgres</span>}
                   </span>
                   <button type="button" className="btn-primary" style={{ padding: '3px 10px', fontSize: '11px' }}
                     onClick={() => setTableColumns([...tableColumns, { name: '', data_type: 'string', nullable: true }])}
@@ -6468,11 +6568,14 @@ export default function DataCatalog() {
                 </div>
                 {tableColumns.length === 0 && (
                   <div style={{ fontSize: '11px', color: 'var(--color-text-subtle)', fontStyle: 'italic' }}>
-                    No columns defined. Add columns to create an Iceberg table with blob storage metadata, or leave empty to register a metadata-only table.
+                    {isManaged
+                      ? 'Add at least one column. Choose vector to store an embedding.'
+                      : 'No columns defined. Add columns to create an Iceberg table with blob storage metadata, or leave empty to register a metadata-only table.'}
                   </div>
                 )}
                 {tableColumns.map((col, idx) => (
-                  <div key={idx} style={{ display: 'grid', gridTemplateColumns: '1fr 140px 80px 28px', gap: '6px', marginBottom: '6px', alignItems: 'center' }}>
+                  <div key={idx}>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 140px 80px 28px', gap: '6px', marginBottom: '6px', alignItems: 'center' }}>
                     <input
                       className="input-field" style={{ padding: '4px 8px', fontSize: '12px' }}
                       placeholder="column name"
@@ -6488,7 +6591,10 @@ export default function DataCatalog() {
                         const cols = [...tableColumns]; cols[idx] = { ...cols[idx], data_type: e.target.value }; setTableColumns(cols);
                       }}
                     >
-                      {['string','int32','int64','float64','float32','bool','timestamp','date','decimal','binary','json'].map(t => (
+                      {(isManaged
+                        ? ['string','int32','int64','float64','float32','bool','timestamp','date','decimal','binary','json','vector']
+                        : ['string','int32','int64','float64','float32','bool','timestamp','date','decimal','binary','json']
+                      ).map(t => (
                         <option key={t} value={t}>{t}</option>
                       ))}
                     </select>
@@ -6501,6 +6607,33 @@ export default function DataCatalog() {
                     <button type="button" style={{ color: 'var(--color-danger, #ef4444)', background: 'none', border: 'none', cursor: 'pointer', fontSize: '14px', lineHeight: 1 }}
                       onClick={() => setTableColumns(tableColumns.filter((_, i) => i !== idx))}>×</button>
                   </div>
+                  {isManaged && col.data_type === 'vector' && (
+                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center', margin: '0 0 8px' }}>
+                      <input
+                        className="input-field"
+                        style={{ padding: '4px 8px', fontSize: '12px', width: '120px' }}
+                        type="number"
+                        min={1}
+                        max={2000}
+                        placeholder="Dimension"
+                        value={col.dimension ?? ''}
+                        onChange={(e) => {
+                          const cols = [...tableColumns]; cols[idx] = { ...cols[idx], dimension: e.target.value }; setTableColumns(cols);
+                        }}
+                      />
+                      <label style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '11px', cursor: 'pointer' }}>
+                        <input
+                          type="checkbox"
+                          checked={!!col.similarity_index}
+                          onChange={(e) => {
+                            const cols = [...tableColumns]; cols[idx] = { ...cols[idx], similarity_index: e.target.checked }; setTableColumns(cols);
+                          }}
+                        />
+                        Cosine index
+                      </label>
+                    </div>
+                  )}
+                </div>
                 ))}
               </div>
             </div>
@@ -6512,7 +6645,12 @@ export default function DataCatalog() {
             )}
 
             <div className="uc-modal-footer">
-              {useIceberg ? (
+              {isManaged ? (
+                <button className="btn-primary" onClick={() => createTableMutation.mutate()} disabled={createTableMutation.isPending || !tableForm.name.trim() || !managedReady}>
+                  {createTableMutation.isPending && <Loader2 size={14} className="spin" />}
+                  Create Table
+                </button>
+              ) : useIceberg ? (
                 <button className="btn-primary" onClick={() => createIcebergTableMutation.mutate()} disabled={createIcebergTableMutation.isPending || !tableForm.name.trim() || tableColumns.some(c => !c.name.trim())}>
                   {createIcebergTableMutation.isPending && <Loader2 size={14} className="spin" />}
                   Create Iceberg Table
@@ -7204,6 +7342,7 @@ export default function DataCatalog() {
       {showDeleteCatalogModal && selection?.kind === 'catalog' && (() => {
         const cat = (catalogsQuery.data || []).find(c => c.name === selection.catalog);
         const isPostgres = cat?.catalog_type === 'postgres';
+        const isManaged = cat?.catalog_type === 'managed_postgres';
         const nameMatch = deleteCatalogConfirmText === selection.catalog;
         return (
           <div className="uc-modal-overlay" onClick={() => { setShowDeleteCatalogModal(false); setDeleteCatalogConfirmText(''); }}>
@@ -7233,7 +7372,9 @@ export default function DataCatalog() {
                   <strong style={{ color: '#ef4444' }}>⚠ Warning — irreversible action</strong>
                   <p style={{ margin: '6px 0 0' }}>
                     Deleting <strong>{selection.catalog}</strong> will permanently remove the catalog registration from CompassX.
-                    {isPostgres
+                    {isManaged
+                      ? ' This drops the database on the platform Postgres server, including its schemas and tables.'
+                      : isPostgres
                       ? ' Because this is a Postgres catalog, only the catalog metadata is deleted — schemas and tables in the underlying database are NOT affected.'
                       : ' All registered schemas and table metadata within this catalog will also be removed.'}
                   </p>
@@ -7344,7 +7485,11 @@ export default function DataCatalog() {
                 color: 'var(--color-text-muted)',
                 lineHeight: 1.4,
               }}>
-                <strong>Soft delete:</strong> This operation deletes the table metadata registration from the CompassX Data Catalog. The actual data files in the storage backend will <strong>not</strong> be deleted.
+                <strong>{(catalogsQuery.data || []).find(c => c.name === tableToDelete.catalog)?.catalog_type === 'managed_postgres' ? 'Drop table:' : 'Soft delete:'}</strong> {(catalogsQuery.data || []).find(c => c.name === tableToDelete.catalog)?.catalog_type === 'managed_postgres'
+                  ? 'This drops the table in the managed database.'
+                  : 'This operation deletes the table metadata registration from the CompassX Data Catalog. The actual data files in the storage backend will '}
+                {(catalogsQuery.data || []).find(c => c.name === tableToDelete.catalog)?.catalog_type === 'managed_postgres' ? null : <strong>not</strong>}
+                {(catalogsQuery.data || []).find(c => c.name === tableToDelete.catalog)?.catalog_type === 'managed_postgres' ? '' : ' be deleted.'}
               </div>
 
               <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>

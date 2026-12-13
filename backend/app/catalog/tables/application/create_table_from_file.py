@@ -70,6 +70,8 @@ class CreateTableFromFile:
         catalog = db.query(UnifiedCatalog).filter(UnifiedCatalog.name == catalog_name).first()
         if not catalog:
             raise ValueError(f"Catalog '{catalog_name}' not found.")
+        from app.catalog.managed_postgres.store import ensure_file_upload_allowed
+        ensure_file_upload_allowed(catalog.catalog_type)
 
         schema = (
             db.query(UnifiedCatalogSchema)

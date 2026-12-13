@@ -88,6 +88,10 @@ class DeleteSchema:
             names = ", ".join([db_item.name for db_item in blocking_dashboards])
             raise ValueError(f"Cannot delete schema '{schema_name}' because it contains registered dashboards: {names}.")
 
+        if catalog.catalog_type == "managed_postgres":
+            from app.catalog.managed_postgres.store import ManagedPostgres
+            ManagedPostgres().drop_schema(catalog.database_name or "", schema.name)
+
         db.delete(schema)
         db.commit()
 

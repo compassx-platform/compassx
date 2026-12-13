@@ -29,7 +29,7 @@ interface OntologySideDrawerProps {
   onSelectNode: (nodeId: string) => void;
   onIsolateArea: (nodeId: string) => void;
   onOpenAddChildNode?: (parentId: string) => void;
-  onUpdateNode?: (nodeId: string, updates: { title?: string; description?: string; tags?: string[]; status?: string }) => Promise<boolean>;
+  onUpdateNode?: (nodeId: string, updates: { title?: string; description?: string; tags?: string[]; status?: string; properties?: Record<string, unknown> }) => Promise<boolean>;
   onDeleteNode?: (nodeId: string) => Promise<boolean>;
   onAddEdge?: (edge: { source: string; target: string; type: string; description?: string }) => Promise<boolean>;
   kindsConfig?: KindConfig[];
@@ -69,6 +69,12 @@ export const OntologySideDrawer: React.FC<OntologySideDrawerProps> = ({
   // Delete Confirmation state
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [sourceKind, setSourceKind] = useState('table');
+  const [sourceCatalog, setSourceCatalog] = useState('');
+  const [sourceSchema, setSourceSchema] = useState('');
+  const [sourceName, setSourceName] = useState('');
+  const [sourceError, setSourceError] = useState<string | null>(null);
+  const [isSavingSource, setIsSavingSource] = useState(false);
 
   useEffect(() => {
     if (node) {
@@ -81,6 +87,14 @@ export const OntologySideDrawer: React.FC<OntologySideDrawerProps> = ({
       setIsConfirmingDelete(false);
       setEditError(null);
       setEdgeError(null);
+      const stored = (node.properties?.source_asset || node.source_asset) as
+        | { kind?: string; catalog?: string; schema?: string; name?: string }
+        | undefined;
+      setSourceKind(stored?.kind || 'table');
+      setSourceCatalog(stored?.catalog || '');
+      setSourceSchema(stored?.schema || '');
+      setSourceName(stored?.name || '');
+      setSourceError(null);
     }
   }, [node]);
 
@@ -186,6 +200,35 @@ ${node.description || ''}
       setEditError(err?.response?.data?.detail || err.message || 'Failed to update node');
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleSaveSource = async (clear: boolean) => {
+    if (!onUpdateNode) return;
+    if (!clear && (!sourceCatalog.trim() || !sourceSchema.trim() || !sourceName.trim())) {
+      setSourceError('Catalog, schema, and name are required.');
+      return;
+    }
+    const current: Record<string, unknown> = { ...(node.properties || {}) };
+    if (clear) {
+      delete current.source_asset;
+    } else {
+      current.source_asset = {
+        kind: sourceKind,
+        catalog: sourceCatalog.trim(),
+        schema: sourceSchema.trim(),
+        name: sourceName.trim(),
+      };
+    }
+    setSourceError(null);
+    setIsSavingSource(true);
+    try {
+      const ok = await onUpdateNode(node.id, { properties: current });
+      if (!ok) setSourceError('Could not save the source asset.');
+    } catch (err: any) {
+      setSourceError(err?.response?.data?.detail || err.message || 'Could not save the source asset.');
+    } finally {
+      setIsSavingSource(false);
     }
   };
 
@@ -424,6 +467,32 @@ ${node.description || ''}
           </div>
         ) : (
           <>
+            {onUpdateNode && (
+              <div>
+                <div className="cx-kg-drawer-section-title">Source asset</div>
+                <div className="cx-kg-drawer-card" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <select className="cx-kg-modal-input" value={sourceKind} onChange={(event) => setSourceKind(event.target.value)}>
+                    <option value="table">Table</option>
+                    <option value="query">Query</option>
+                    <option value="dashboard">Dashboard</option>
+                    <option value="notebook">Notebook</option>
+                  </select>
+                  <input className="cx-kg-modal-input" placeholder="Catalog" value={sourceCatalog} onChange={(event) => setSourceCatalog(event.target.value)} />
+                  <input className="cx-kg-modal-input" placeholder="Schema" value={sourceSchema} onChange={(event) => setSourceSchema(event.target.value)} />
+                  <input className="cx-kg-modal-input" placeholder="Name" value={sourceName} onChange={(event) => setSourceName(event.target.value)} />
+                  {sourceError && <div className="cx-kg-drawer-description">{sourceError}</div>}
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button type="button" className="cx-kg-btn cx-kg-btn-primary" disabled={isSavingSource} onClick={() => handleSaveSource(false)}>
+                      Save link
+                    </button>
+                    <button type="button" className="cx-kg-btn cx-kg-btn-secondary" disabled={isSavingSource} onClick={() => handleSaveSource(true)}>
+                      Clear
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Description */}
             {node.description && (
               <div>
