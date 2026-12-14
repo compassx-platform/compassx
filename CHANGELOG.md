@@ -5,6 +5,16 @@ All notable changes to the CompassX Platform will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.17.17] - 2026-12-14
+
+### Added
+- **Managed Postgres Catalogs & Ontology Learned Snippets (`329bef0`)**: Added `managed_postgres` catalogs (`0009_managed_postgres_table_type`) creating managed databases, schemas, and tables on platform Postgres queryable from the SQL warehouse, plus configurable background rebuilds for ontology learned snippets and settings UI (`OntologyRebuildSetting.tsx`).
+- **Multi-File Skill Packages & Skill Builder UI (`6899830`)**: Added multi-file skill packages (`ai.skill_files`) and runtime agent bindings (`ai.skill_runtime_bindings`) via migration `0016_skill_packages`, skill package installation into agent runtimes (`skill_install.py`), `list_available_skills` / `read_skill` package updates, and `SkillBuilderPage` / `SkillPackageEditor` UI.
+- **Structured Plan Writing Tool (`6899830`)**: Added `write_plan_tool.py`, simplified chat orchestrator/routing, and updated `PlanPanel.tsx` / `AgentSidePanel.tsx` / `AgentChatPage.tsx`.
+
+### Fixed
+- **DataCatalog TypeScript Union (`6899830`)**: Added `'managed_postgres'` to `TableType` in `DataCatalog.tsx` to resolve `TS2367` during `tsc -b`.
+
 ## [0.17.16] - 2026-12-12
 
 ### Fixed
