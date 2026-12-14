@@ -5,6 +5,11 @@ All notable changes to the CompassX Platform will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.17.18] - 2026-12-14
+
+### Fixed
+- **Atomic Document/Image Upload & Missing Attachment Reporting (`a56ffc8`)**: Saved uploaded session document and image blobs atomically (`save_rag_document_file` / `discard_rag_document_dir`) before committing `RagDocument` rows, updated `session_images()` and `build_agent_system_prompt()` so missing image files are explicitly reported instead of claimed as attached, and refined gateway/LLM multimodal image conversion (`gateway_llm.py`, `llm_client.py`).
+
 ## [0.17.17] - 2026-12-14
 
 ### Added
