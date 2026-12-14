@@ -70,8 +70,8 @@ def build_agent_system_prompt(
         mcp_list_str = ", ".join(str(s) for s in mcp_servers)
         parts.append(
             f"## Connected External MCP Servers\n"
-            f"This agent has active integrations with the following external MCP servers: {mcp_list_str}.\n"
-            f"When answering questions or performing queries relating to these external MCP servers or their connected databases, ALWAYS prioritize and use their designated tools (e.g. `query` for postgres_mcp)."
+            f"This agent is connected to these MCP servers: {mcp_list_str}.\n"
+            f"Use the tools those servers provide. Each tool's description says when to call it."
         )
 
     # 3.4 Runtime Asset Manager Context

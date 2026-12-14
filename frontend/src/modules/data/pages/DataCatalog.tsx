@@ -59,7 +59,7 @@ import { useWorkspaceContext } from '@/lib/workspaceContext';
 
 const CATALOG_TABS_STORAGE_KEY = 'compassx_catalog_open_tabs_v1';
 
-type TableType = 'postgres_native' | 'iceberg';
+type TableType = 'postgres_native' | 'iceberg' | 'managed_postgres';
 type Selection = 
   | { kind: 'root' }
   | { kind: 'catalog'; catalog: string } 
@@ -761,6 +761,22 @@ export default function DataCatalog() {
   }, [initialSelection, persistedTabs, getOpenPanelId]);
 
   const [openPanels, setOpenPanels] = useState<Array<{ id: string; label: string; selection: Exclude<Selection, null | { kind: 'root' }>; }>>(initialOpenPanels);
+  const tabStripRef = useRef<HTMLDivElement>(null);
+  const tabThumbRef = useRef<HTMLSpanElement>(null);
+  const syncTabThumb = useCallback(() => {
+    const strip = tabStripRef.current;
+    const thumb = tabThumbRef.current;
+    if (!strip || !thumb) return;
+    const max = strip.scrollWidth - strip.clientWidth;
+    if (max <= 1) {
+      thumb.style.width = "0px";
+      return;
+    }
+    const width = Math.max(24, (strip.clientWidth / strip.scrollWidth) * strip.clientWidth);
+    const left = (strip.scrollLeft / max) * (strip.clientWidth - width);
+    thumb.style.width = `${width}px`;
+    thumb.style.transform = `translateX(${left}px)`;
+  }, []);
   const [mainTabId, setMainTabId] = useState<string>(initialMainTabId);
   const [detailsSelection, setDetailsSelection] = useState<Selection>(persistedTabs?.detailsSelection || (initialSelection?.kind === 'catalog' || initialSelection?.kind === 'schema' || initialSelection?.kind === 'table' ? initialSelection : { kind: 'root' }));
 
@@ -768,6 +784,10 @@ export default function DataCatalog() {
   useEffect(() => {
     savePersistedTabs({ openPanels, mainTabId, detailsSelection });
   }, [openPanels, mainTabId, detailsSelection]);
+
+  useEffect(() => {
+    syncTabThumb();
+  }, [openPanels, syncTabThumb]);
 
   // Synchronize route/URL changes to selection, open panels, and active tab
   useEffect(() => {
@@ -6229,6 +6249,7 @@ export default function DataCatalog() {
         {/* Right Main Content area */}
         <main className="uc-main" style={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
           <div className="uc-main-tab-strip">
+          <div className="uc-main-tab-scroller" ref={tabStripRef} onScroll={syncTabThumb}>
             {isSidebarCollapsed && (
               <button
                 type="button"
@@ -6314,6 +6335,10 @@ export default function DataCatalog() {
                 </div>
               );
             })}
+          </div>
+          <div className="uc-main-tab-scrollbar" aria-hidden="true">
+            <span ref={tabThumbRef} />
+          </div>
           </div>
           <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
             {renderMainContent()}

@@ -16,9 +16,29 @@ def list_session_plans(
     db: Session = Depends(get_db),
     guard: Guard = Depends(get_guard),
 ):
-    """Return all stored plans for this session directly from PlanService."""
+    """Return the markdown plans written in this session, oldest first."""
     _get_session_or_404(db, agent_id, session_id, guard, Privilege.BROWSE)
-    from app.agents.services.agent.plan_service import PlanService
-    ps = PlanService()
-    plans = ps.get_plans_for_session(session_id)
-    return [p.model_dump() for p in plans]
+    from app.models.agents import ChatMessage
+
+    messages = (
+        db.query(ChatMessage)
+        .filter(ChatMessage.session_id == session_id, ChatMessage.tool_name == "write_plan")
+        .order_by(ChatMessage.id.asc())
+        .all()
+    )
+    plans = []
+    for message in messages:
+        payload = message.tool_result or {}
+        result = payload.get("result") or {}
+        args = payload.get("args") or {}
+        content = result.get("content") or args.get("content") or ""
+        if not str(content).strip():
+            continue
+        name = result.get("name") or args.get("name") or "plan"
+        plans.append({
+            "id": str(message.id),
+            "name": name,
+            "title": result.get("title") or name,
+            "content": content,
+        })
+    return plans

@@ -48,7 +48,10 @@ def test_base_agent_os_prompt_default(db_session):
     db_session.commit()
 
     res: PromptResult = build_agent_system_prompt(db_session, agent)
-    assert res.system_prompt.startswith("You are an AI Agent on the CompassX platform.")
+    assert res.system_prompt.startswith("You are an AI agent on the CompassX platform.")
+    assert "data engineer" not in res.system_prompt.lower()
+    assert "everyday language" in res.system_prompt
+    assert "Show SQL, code, schemas, or internal names only when the person asked" in res.system_prompt
     assert "## Custom Agent Persona & Domain Instructions" not in res.system_prompt
     assert res.has_attachment_tool_fetch is False
 
@@ -61,7 +64,7 @@ def test_user_custom_instructions_layering(db_session):
 
     res: PromptResult = build_agent_system_prompt(db_session, agent)
     # Layer 1: Platform Agent OS is present
-    assert "You are an AI Agent on the CompassX platform." in res.system_prompt
+    assert "You are an AI agent on the CompassX platform." in res.system_prompt
     # Layer 2: Custom user instructions are layered
     assert "## Custom Agent Persona & Domain Instructions" in res.system_prompt
     assert custom_instructions in res.system_prompt
@@ -91,6 +94,21 @@ def test_agent_context_and_skills_layering(db_session):
     assert "## Agent Workspace Context" in res.system_prompt
     assert "Production database is pg_main." in res.system_prompt
     assert "## Available Skills" in res.system_prompt
+
+
+def test_mcp_servers_point_at_tool_descriptions(db_session):
+    agent = Agent(
+        name="EAM_Agent",
+        prompt=None,
+        manifest={"mcp_servers": ["drashti_test_default.default.EAM"]},
+    )
+    db_session.add(agent)
+    db_session.commit()
+
+    res = build_agent_system_prompt(db_session, agent)
+    assert "drashti_test_default.default.EAM" in res.system_prompt
+    assert "Each tool's description says when to call it." in res.system_prompt
+    assert "postgres_mcp" not in res.system_prompt
 
 
 def test_session_attachments_and_tool_fetch(db_session):

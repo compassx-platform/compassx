@@ -137,6 +137,7 @@ export default function AppShell() {
     if (scopedPathname.startsWith('/notebooks')) return 'Notebooks';
     if (scopedPathname.startsWith('/dashboards')) return 'Dashboards';
     if (scopedPathname.startsWith('/agents')) return 'Agents';
+    if (scopedPathname.startsWith('/ai-gateway/skills/')) return 'Skill';
     if (scopedPathname.startsWith('/ai-gateway')) return 'AI Gateway';
     if (/^\/jobs\/[^/]+\/runs\//.test(scopedPathname)) return 'Run Detail';
     if (/^\/jobs\/[^/]+/.test(scopedPathname)) return 'Job Detail';

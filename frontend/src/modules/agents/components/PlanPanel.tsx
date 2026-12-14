@@ -133,3 +133,55 @@ export function PlanPanel({
     </div>
   );
 }
+
+export function ChatPlanDock({
+  plan,
+  building,
+  onBuild,
+}: {
+  plan: RuntimePlanDoc;
+  building: boolean;
+  onBuild: (content: string) => void;
+}) {
+  const [draft, setDraft] = useState(plan.content);
+  const [editing, setEditing] = useState(false);
+
+  useEffect(() => {
+    setDraft(plan.content);
+    setEditing(false);
+  }, [plan.id, plan.content]);
+
+  return (
+    <div style={{ borderBottom: '1px solid #e4e4e7', background: '#fafafa', padding: '10px 12px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', color: '#71717a' }}>Plan</div>
+          <div style={{ fontSize: 13, fontWeight: 600, color: '#18181b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{plan.title}</div>
+        </div>
+        <button type="button" onClick={() => setEditing((value) => !value)} style={{ border: '1px solid #e4e4e7', background: '#fff', borderRadius: 8, padding: '4px 10px', fontSize: 12, cursor: 'pointer' }}>
+          {editing ? 'Preview' : 'Edit'}
+        </button>
+        <button
+          type="button"
+          disabled={building || !draft.trim()}
+          onClick={() => onBuild(draft)}
+          style={{ border: 'none', background: '#18181b', color: '#fff', borderRadius: 8, padding: '4px 12px', fontSize: 12, fontWeight: 600, cursor: building || !draft.trim() ? 'default' : 'pointer', opacity: building || !draft.trim() ? 0.5 : 1 }}
+        >
+          Build
+        </button>
+      </div>
+      {editing ? (
+        <textarea
+          aria-label="Edit plan"
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          style={{ display: 'block', width: '100%', minHeight: 160, marginTop: 8, boxSizing: 'border-box', border: '1px solid #e4e4e7', borderRadius: 8, padding: 10, font: 'inherit', fontSize: 13, lineHeight: 1.5 }}
+        />
+      ) : (
+        <div style={{ marginTop: 8, maxHeight: 180, overflow: 'auto', fontSize: 13, lineHeight: 1.5, color: '#3f3f46' }}>
+          <ReactMarkdown remarkPlugins={[remarkGfm]}>{draft}</ReactMarkdown>
+        </div>
+      )}
+    </div>
+  );
+}

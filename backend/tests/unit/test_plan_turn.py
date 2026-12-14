@@ -1,59 +1,38 @@
-from app.agents.schemas.agent_manifest import AgentManifest, BaseProfile
-from app.agents.services.agent.plan_service import PlanService
-from app.agents.services.agent.request_router import (
-    RequestRouter,
-    planning_instruction,
-    tool_allowed_before_plan,
-)
-from app.agents.services.agent.tools.plan_tools import MarkStepTool
+from app.agents.services.agent.request_router import plan_mode_allows, plan_mode_prompt
+from app.agents.services.agent.tools.write_plan_tool import WritePlanTool
 
 
-def test_multi_stage_build_gets_a_plan_instruction():
-    build = AgentManifest.default_for_profile(BaseProfile.BUILD_AGENT)
-    category = RequestRouter().classify_request(
-        "Build a medallion pipeline with notebooks",
-        agent_manifest=build,
-    )
-    assert category == "multi_stage_build"
-    text = planning_instruction(category)
-    assert "create_plan" in text
-    assert "Stop after create_plan" in text
-    assert planning_instruction("single_action") == ""
+def test_plan_mode_can_research_and_save_markdown_only():
+    assert plan_mode_allows("forms_get") is True
+    assert plan_mode_allows("entity_fields_list") is True
+    assert plan_mode_allows("write_plan") is True
+    assert plan_mode_allows("entity_field_delete") is False
+    assert plan_mode_allows("forms_save") is False
+    assert plan_mode_allows("notebook_manager") is False
 
 
-def test_writes_wait_until_a_plan_exists():
-    assert tool_allowed_before_plan("create_plan") is True
-    assert tool_allowed_before_plan("sql_warehouse") is True
-    assert tool_allowed_before_plan("list_catalogs") is True
-    assert tool_allowed_before_plan("notebook_manager") is False
-    assert tool_allowed_before_plan("python_code") is False
+def test_plan_mode_prompt_asks_for_one_markdown_plan():
+    text = plan_mode_prompt()
+    assert "write_plan" in text
+    assert "create_plan" not in text
+    assert "mark_step" not in text
 
 
-def test_a_plan_cannot_be_marked_done_before_it_is_accepted(tmp_path, monkeypatch):
-    service = PlanService(storage_dir=str(tmp_path))
-    monkeypatch.setattr(
-        "app.agents.services.agent.tools.plan_tools.PlanService",
-        lambda: service,
-    )
-    plan = service.create_plan(
-        agent_id="7",
-        goal="Build a notebook",
-        steps=[{"description": "Write the notebook", "verification": "The notebook runs"}],
-    )
-    result = MarkStepTool().execute(
-        {"plan_id": plan.plan_id, "step_id": 1, "status": "done"},
+def test_write_plan_stores_markdown_and_does_not_start_work():
+    saved = WritePlanTool(session_id=12).execute(
+        {"name": "remove-permit-fields", "content": "# Remove two fields\n\n- Drop permit_no\n"},
         agent=None,
         db=None,
     )
-    assert result.ok is False
-    assert "accept" in result.error.lower()
-    assert service.get_plan(plan.plan_id).steps[0].status.value == "pending"
+    assert saved.ok is True
+    assert saved.result["name"] == "remove-permit-fields"
+    assert saved.result["title"] == "Remove two fields"
+    assert saved.result["session_id"] == 12
+    assert "steps" not in saved.result
 
-    service.approve_plan(plan.plan_id)
-    done = MarkStepTool().execute(
-        {"plan_id": plan.plan_id, "step_id": 1, "status": "done", "result": {"ran": True}},
+    rejected = WritePlanTool().execute(
+        {"name": "Remove Fields", "content": "# Plan"},
         agent=None,
         db=None,
     )
-    assert done.ok is True
-    assert service.get_plan(plan.plan_id).steps[0].status.value == "done"
+    assert rejected.ok is False

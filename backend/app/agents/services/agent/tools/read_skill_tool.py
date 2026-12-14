@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from typing import Any
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session
 
-from app.models.agents import Agent, AgentSkillAttachment
+from app.models.agents import Agent
 from app.agents.services.agent.tools.base_tool import BaseTool, ToolResult
 
 
@@ -13,8 +13,8 @@ class ReadSkillTool(BaseTool):
     key = "read_skill"
     name = "Read Skill"
     description = (
-        "Retrieve the full markdown instructions (body) of a specific attached skill by its exact name. "
-        "Use this tool to read step-by-step procedural guidelines before executing a task."
+        "Retrieve one file from an attached skill. Omit path to read SKILL.md. "
+        "Pass a relative path such as references/guide.md to open another file in the package."
     )
     is_async = False
     input_schema = {
@@ -23,44 +23,55 @@ class ReadSkillTool(BaseTool):
             "skill_name": {
                 "type": "string",
                 "description": "The exact name of the skill to read",
-            }
+            },
+            "name": {
+                "type": "string",
+                "description": "The exact name of the skill to read",
+            },
+            "path": {
+                "type": "string",
+                "description": "Relative file path inside the skill. Defaults to SKILL.md.",
+            },
         },
-        "required": ["skill_name"],
+        "required": [],
     }
 
     def execute(self, args: dict[str, Any], agent: Agent, db: Session) -> ToolResult:
-        skill_name = args.get("skill_name", "").strip()
-        if not skill_name:
-            return ToolResult(ok=False, error="skill_name argument is required")
-
-        # Load skills attached to this agent
-        attachments = (
-            db.query(AgentSkillAttachment)
-            .options(selectinload(AgentSkillAttachment.skill))
-            .filter(AgentSkillAttachment.agent_id == agent.id)
-            .all()
+        from app.agents.skills.package import (
+            SkillPackageError,
+            read_package_file,
+            runtime_agent_type_from_context,
+            visible_skills,
         )
 
-        target_attachment = None
-        for att in attachments:
-            if att.skill and att.skill.is_active and att.skill.name.lower() == skill_name.lower():
-                target_attachment = att
+        skill_name = str(args.get("skill_name") or args.get("name") or "").strip()
+        if not skill_name:
+            return ToolResult(ok=False, error="skill_name argument is required")
+        context = args.get("context") if isinstance(args.get("context"), dict) else None
+        agent_type = runtime_agent_type_from_context(db, context)
+        match = None
+        for skill in visible_skills(db, agent, agent_type):
+            if skill.name.lower() == skill_name.lower():
+                match = skill
                 break
-
-        if not target_attachment:
+        if match is None:
             return ToolResult(
                 ok=False,
                 error=f"Skill '{skill_name}' is not attached to this agent or is not found.",
             )
-
-        skill = target_attachment.skill
+        try:
+            path, content = read_package_file(db, match, args.get("path"))
+        except SkillPackageError as exc:
+            return ToolResult(ok=False, error=str(exc))
         return ToolResult(
             ok=True,
             result={
-                "name": skill.name,
-                "description": skill.description,
-                "body": skill.body,
-                "version": skill.version,
-                "updated_at": skill.updated_at.isoformat() if skill.updated_at else None,
+                "name": match.name,
+                "description": match.description,
+                "path": path,
+                "body": content,
+                "content": content,
+                "version": match.version,
+                "updated_at": match.updated_at.isoformat() if match.updated_at else None,
             },
         )

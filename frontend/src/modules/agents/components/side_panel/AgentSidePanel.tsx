@@ -42,7 +42,7 @@ import { useCurrentPageContext } from '@/modules/agents/hooks/useCurrentPageCont
 import { ChatMessageList } from '@/modules/agents/components/chat/ChatMessageList';
 import { ChatComposer } from '@/modules/agents/components/chat/ChatComposer';
 import { messageWithAttachments } from '@/modules/agents/components/chat/MessageBubble';
-import { PlanTaskViewer } from '@/modules/agents/components/PlanTaskViewer';
+import { ChatPlanDock, planTitle } from '@/modules/agents/components/PlanPanel';
 import { parseThoughtContent } from '@/modules/agents/components/chat/ThoughtAccordion';
 import { useNotebookStore } from '@/modules/notebooks/store/notebookStore';
 
@@ -137,6 +137,7 @@ export default function AgentSidePanel() {
 
   // Form / Composer state
   const [input, setInput] = useState('');
+  const [chatMode, setChatMode] = useState<'agent' | 'plan'>('agent');
   const [selectedModel, setSelectedModel] = useState(() => readChatModelChoice(effectiveAgentId));
   const handleSelectModel = useCallback((modelId: string) => {
     setSelectedModel(modelId);
@@ -279,7 +280,7 @@ export default function AgentSidePanel() {
   }, [effectiveAgentId, createSession, setActiveSession, toast]);
 
   // Send message turn
-  const handleSendMessage = async (textOverride?: string) => {
+  const handleSendMessage = async (textOverride?: string, modeOverride?: 'agent' | 'plan') => {
     const textToSend = textOverride !== undefined ? textOverride : input.trim();
     const filesForMessage = textOverride !== undefined ? [] : attachedFiles;
     const contentToSend = messageWithAttachments(textToSend, filesForMessage);
@@ -326,6 +327,7 @@ export default function AgentSidePanel() {
         body: JSON.stringify({
           content: contentToSend,
           sandbox: false,
+          mode: modeOverride || chatMode,
           gateway_model: selectedModel || undefined,
           context: pageContext,
           document_ids: documentIds.length > 0 ? documentIds : undefined,
@@ -1172,11 +1174,31 @@ export default function AgentSidePanel() {
         />
       </div>
 
+      {(() => {
+        const latest = [...storedPlans].reverse().find((plan) => typeof plan?.content === 'string' && plan.content.trim());
+        if (!latest) return null;
+        return (
+          <ChatPlanDock
+            plan={{
+              id: String(latest.id || latest.name || 'plan'),
+              title: latest.title || planTitle(latest.content),
+              content: latest.content,
+            }}
+            building={isCurrentSessionStreaming}
+            onBuild={(content) => {
+              setChatMode('agent');
+              void handleSendMessage(`Build this plan. Carry it out with the tools you have.\n\n${content}`, 'agent');
+            }}
+          />
+        );
+      })()}
       {/* 5. Bottom Composer Area */}
       <div style={{ flexShrink: 0, borderTop: '1px solid #f1f5f9', background: '#ffffff', padding: '8px 12px 10px' }}>
         <ChatComposer
           input={input}
           onInputChange={setInput}
+          mode={chatMode}
+          onModeChange={setChatMode}
           onSend={() => handleSendMessage()}
           onStop={stopStreaming}
           isStreaming={isCurrentSessionStreaming}

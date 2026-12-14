@@ -25,6 +25,8 @@ interface ChatComposerProps {
   onSelectModel: (model: string) => void;
   models: GatewayModelOption[];
   dockedPlanElement?: React.ReactNode;
+  mode?: 'agent' | 'plan';
+  onModeChange?: (mode: 'agent' | 'plan') => void;
   onOpenDiff?: (record: ChangeRecord) => void;
   onStatusChange?: (changeId: string, newStatus: 'accepted' | 'rejected') => void;
 }
@@ -45,6 +47,8 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   onSelectModel,
   models,
   dockedPlanElement,
+  mode = 'agent',
+  onModeChange,
   onOpenDiff,
   onStatusChange,
 }) => {
@@ -258,7 +262,26 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
               borderTop: '1px solid #f3f4f6',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              {onModeChange && (
+                <button
+                  type="button"
+                  onClick={() => onModeChange(mode === 'plan' ? 'agent' : 'plan')}
+                  title={mode === 'plan' ? 'Plan mode writes a markdown plan and waits' : 'Agent mode does the work'}
+                  style={{
+                    border: '1px solid #e5e7eb',
+                    background: mode === 'plan' ? '#18181b' : '#ffffff',
+                    color: mode === 'plan' ? '#ffffff' : '#3f3f46',
+                    borderRadius: 999,
+                    padding: '2px 10px',
+                    fontSize: 12,
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {mode === 'plan' ? 'Plan' : 'Agent'}
+                </button>
+              )}
               <button
                 type="button"
                 title="Attach a document"

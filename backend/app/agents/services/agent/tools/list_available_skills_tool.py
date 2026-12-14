@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from typing import Any
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session
 
-from app.models.agents import Agent, AgentSkillAttachment
+from app.models.agents import Agent
 from app.agents.services.agent.tools.base_tool import BaseTool, ToolResult
 
 
@@ -30,28 +30,15 @@ class ListAvailableSkillsTool(BaseTool):
     }
 
     def execute(self, args: dict[str, Any], agent: Agent, db: Session) -> ToolResult:
-        # Load skills attached to this agent
-        attachments = (
-            db.query(AgentSkillAttachment)
-            .options(selectinload(AgentSkillAttachment.skill))
-            .filter(AgentSkillAttachment.agent_id == agent.id)
-            .order_by(AgentSkillAttachment.position)
-            .all()
-        )
+        from app.agents.skills.package import runtime_agent_type_from_context, visible_skills
 
-        search = args.get("search")
+        context = args.get("context") if isinstance(args.get("context"), dict) else None
+        agent_type = runtime_agent_type_from_context(db, context)
+        search = (args.get("search") or "").strip().lower()
         results = []
-        for att in attachments:
-            skill = att.skill
-            if not skill or not skill.is_active:
+        for skill in visible_skills(db, agent, agent_type):
+            if search and search not in skill.name.lower() and search not in (skill.description or "").lower():
                 continue
-            
-            # Apply search filter if provided
-            if search:
-                search_lower = search.lower()
-                if search_lower not in skill.name.lower() and search_lower not in skill.description.lower():
-                    continue
-
             results.append({
                 "id": skill.id,
                 "name": skill.name,
@@ -59,5 +46,5 @@ class ListAvailableSkillsTool(BaseTool):
                 "trigger_hints": skill.trigger_hints,
                 "version": skill.version,
             })
-
+        results.sort(key=lambda item: (item["name"] or "").lower())
         return ToolResult(ok=True, result={"skills": results})

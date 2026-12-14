@@ -18,6 +18,11 @@ def deliver_prompt(service, session_id: str, content: str, image: str | None = N
         context = first_prompt_context(session)
         if context:
             agent_prompt = context + "\n\n" + prompt
+    from app.agent_runtime.skill_install import install_session_skills
+    install_session_skills(service._exec, session)
+    if (session.agent_type or "").lower().strip() == "pi":
+        from app.agent_runtime.pi_models import seed_pi_gateway
+        seed_pi_gateway(service._exec, session.sandbox_id, getattr(session, "workspace_id", None))
     if is_nova_agent(session.agent_type):
         return service._deliver_nova(session, agent_prompt, image=image, llm_model=llm_model, mode=mode, record=prompt)
     service._sync_antigravity_login(session, force=True)

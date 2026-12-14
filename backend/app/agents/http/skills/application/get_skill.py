@@ -16,4 +16,6 @@ def get_skill(
     guard: Guard = Depends(get_guard),
 ):
     """Get a single skill by ID."""
-    return _get_skill(db, skill_id, guard)
+    from app.agents.skills.package import skill_detail
+
+    return skill_detail(db, _get_skill(db, skill_id, guard))

@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 
 import uuid
-from sqlalchemy import BigInteger, Boolean, Column, DateTime, Enum, ForeignKey, Index, Integer, Numeric, String, Text
+from sqlalchemy import BigInteger, Boolean, Column, DateTime, Enum, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import relationship
 
@@ -396,6 +396,38 @@ class Skill(Base):
 
     # Relationships
     agent_attachments = relationship("AgentSkillAttachment", back_populates="skill", cascade="all, delete-orphan")
+    files = relationship("SkillFile", back_populates="skill", cascade="all, delete-orphan")
+    runtime_bindings = relationship("SkillRuntimeBinding", back_populates="skill", cascade="all, delete-orphan")
+
+
+class SkillFile(Base):
+    __tablename__ = "skill_files"
+    __table_args__ = (
+        UniqueConstraint("skill_id", "path", name="uq_skill_file_path"),
+        {"schema": "ai"},
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    skill_id = Column(Integer, ForeignKey("ai.skills.id", ondelete="CASCADE"), nullable=False)
+    path = Column(String(512), nullable=False)
+    content = Column(Text, nullable=False)
+
+    skill = relationship("Skill", back_populates="files")
+
+
+class SkillRuntimeBinding(Base):
+    __tablename__ = "skill_runtime_bindings"
+    __table_args__ = (
+        UniqueConstraint("skill_id", "agent_type", name="uq_skill_runtime_agent"),
+        Index("idx_skill_runtime_bindings_type", "agent_type"),
+        {"schema": "ai"},
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    skill_id = Column(Integer, ForeignKey("ai.skills.id", ondelete="CASCADE"), nullable=False)
+    agent_type = Column(String(64), nullable=False)
+
+    skill = relationship("Skill", back_populates="runtime_bindings")
 
 
 class AgentSkillAttachment(Base):

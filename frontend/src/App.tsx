@@ -32,6 +32,7 @@ import DataCatalog from '@/modules/data/pages/DataCatalog';
 import AgentsPage from '@/modules/agents/pages/AgentsPage';
 import AgentToolDetailPage from '@/modules/agents/pages/AgentToolDetailPage';
 import AgentBuilderPage from '@/modules/agents/pages/AgentBuilderPage';
+import SkillBuilderPage from '@/modules/agents/pages/SkillBuilderPage';
 import AgentChatPage from '@/modules/agents/pages/AgentChatPage';
 import AgentRuntimePage from '@/modules/agents/pages/AgentRuntimePage';
 import OntologyPage from '@/modules/ontology/pages/OntologyPage';
@@ -345,6 +346,7 @@ export default function App() {
                   <Route path="agents/:agentId/customizations" element={<AgentChatPage initialView="customizations" />} />
                   <Route path="agents/:agentId/chat" element={<AgentChatPage />} />
                   <Route path="agents/:agentId/chat/:sessionId" element={<AgentChatPage />} />
+                  <Route path="ai-gateway/skills/:skillId" element={<SkillBuilderPage />} />
                   <Route path="ai-gateway" element={<AIGatewayPage />} />
                   <Route path="ontology" element={<OntologyPage />} />
                   <Route path="topology" element={<OntologyPage />} />

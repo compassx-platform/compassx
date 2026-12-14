@@ -40,6 +40,7 @@ from app.schemas.agents import (
     SkillCreate,
     SkillUpdate,
     SkillResponse,
+    SkillDetailResponse,
     AgentSkillResponse,
 )
 
@@ -90,7 +91,7 @@ def list_skills(
     """
     return list_skills_action(request=request, search=search, db=db, guard=guard)
 
-@router.post("", response_model=SkillResponse, status_code=201)
+@router.post("", response_model=SkillDetailResponse, status_code=201)
 def create_skill(
     request: Request,
     body: SkillCreate,
@@ -104,7 +105,7 @@ def create_skill(
     """
     return create_skill_action(request=request, body=body, db=db, guard=guard)
 
-@router.get("/{skill_id}", response_model=SkillResponse)
+@router.get("/{skill_id}", response_model=SkillDetailResponse)
 def get_skill(
     request: Request,
     skill_id: int,
@@ -114,7 +115,7 @@ def get_skill(
     """Get a single skill by ID."""
     return get_skill_action(request=request, skill_id=skill_id, db=db, guard=guard)
 
-@router.put("/{skill_id}", response_model=SkillResponse)
+@router.put("/{skill_id}", response_model=SkillDetailResponse)
 def update_skill(
     request: Request,
     skill_id: int,

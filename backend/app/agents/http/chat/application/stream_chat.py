@@ -53,6 +53,7 @@ async def stream_chat(
                 sandbox=body.sandbox,
                 gateway_model=body.gateway_model,
                 context=body.context,
+                mode=body.mode,
                 user_id=user_id,
                 workspace_id=workspace_id,
             ):

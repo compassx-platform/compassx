@@ -87,9 +87,12 @@ PLATFORM_TOOL_SPECS = (
         },
     }),
     ("list_available_skills", "List CompassX skills.", {"type": "object", "properties": {}}),
-    ("read_skill", "Read a CompassX skill.", {
+    ("read_skill", "Read SKILL.md, or one relative file when path is set.", {
         "type": "object",
-        "properties": {"name": {"type": "string"}},
+        "properties": {
+            "name": {"type": "string"},
+            "path": {"type": "string", "description": "Relative path. Defaults to SKILL.md."},
+        },
         "required": ["name"],
     }),
 )

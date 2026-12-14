@@ -40,6 +40,7 @@ from app.schemas.agents import (
     SkillCreate,
     SkillUpdate,
     SkillResponse,
+    SkillDetailResponse,
     AgentSkillResponse,
 )
 

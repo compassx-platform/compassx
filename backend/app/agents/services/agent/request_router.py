@@ -50,35 +50,37 @@ class RequestRouter:
         return "single_action"
 
 
-_BEFORE_PLAN = {
-    "create_plan",
-    "get_plan",
-    "sql_warehouse",
+_PLAN_RESEARCH = {
+    "search_assets",
+    "rag_search",
     "list_available_skills",
     "read_skill",
     "fetch_attachment",
+    "write_plan",
 }
-_BEFORE_PLAN_PREFIXES = ("list_", "get_", "search_", "describe_", "read_", "inspect_", "sample_")
+_PLAN_WRITE_WORDS = ("save", "delete", "update", "create", "remove", "publish", "transition", "write")
+_PLAN_READ_WORDS = ("list", "get", "search", "read", "describe", "inspect", "sample")
 
 
-def tool_allowed_before_plan(tool_name: str) -> bool:
-    """Discovery and create_plan are allowed. Writes wait until the plan is accepted."""
+def plan_mode_allows(tool_name: str) -> bool:
+    """Plan mode may research and save the markdown plan. It may not change data."""
     name = (tool_name or "").strip()
-    if name in _BEFORE_PLAN:
+    if name in _PLAN_RESEARCH:
         return True
     lowered = name.lower()
-    return any(lowered.startswith(prefix) for prefix in _BEFORE_PLAN_PREFIXES)
+    if any(word in lowered for word in _PLAN_WRITE_WORDS):
+        return False
+    return any(word in lowered for word in _PLAN_READ_WORDS)
 
 
-def planning_instruction(category: str) -> str:
-    """Tell the model to stop at the plan when this turn is a multi-stage build."""
-    if category != "multi_stage_build":
-        return ""
+def plan_mode_prompt() -> str:
+    """Tell the model to write a reviewable markdown plan and stop."""
     return (
-        "\n\n---\n\n## PLANNING STEP\n"
-        "This request is a multi-stage build. In this turn:\n"
-        "1. Call create_plan with the person's goal and an ordered steps list. "
-        "Each step needs a description and a verification.\n"
-        "2. Stop after create_plan. Do not call get_next_step or mark_step, and do not create or change assets.\n"
-        "3. The person accepts or rejects the plan in the chat. Execution starts on the next turn.\n"
+        "\n\n---\n\n## PLAN MODE\n"
+        "Research with the read tools you have, then call write_plan once. "
+        "Pass a kebab-case name and the full markdown. "
+        "The markdown is the plan the person will read and edit. "
+        "Include the change and a short to-do list. "
+        "Do not change data and do not start the work. "
+        "Keep the Thought to one or two sentences.\n"
     )

@@ -30,7 +30,7 @@ import { ChatComposer } from '@/modules/agents/components/chat/ChatComposer';
 import { messageWithAttachments } from '@/modules/agents/components/chat/MessageBubble';
 import { parseThoughtContent } from '@/modules/agents/components/chat/ThoughtAccordion';
 import { AgentWorkspacePanel, WorkspacePanelItem } from '@/modules/agents/components/AgentWorkspacePanel';
-import { PlanTaskViewer } from '@/modules/agents/components/PlanTaskViewer';
+import { ChatPlanDock, planTitle } from '@/modules/agents/components/PlanPanel';
 import { AgentCustomizationsView } from '@/modules/agents/components/AgentCustomizationsView';
 import { PermissionsPanel } from '@/modules/governance';
 import { useWorkspaceContext } from '@/lib/workspaceContext';
@@ -137,6 +137,7 @@ export default function AgentChatPage({ initialView }: AgentChatPageProps = {}) 
   const isCurrentSessionStreaming = isStreaming && (streamingSessionId == null || streamingSessionId === activeSessionId);
 
   const [input, setInput] = useState('');
+  const [chatMode, setChatMode] = useState<'agent' | 'plan'>('agent');
   const [selectedModel, setSelectedModel] = useState(() => readChatModelChoice(agentId));
   const handleSelectModel = useCallback((modelId: string) => {
     setSelectedModel(modelId);
@@ -392,7 +393,7 @@ export default function AgentChatPage({ initialView }: AgentChatPageProps = {}) 
   };
 
   // Send message & streaming logic
-  const sendMessage = async (overrideText?: string) => {
+  const sendMessage = async (overrideText?: string, modeOverride?: 'agent' | 'plan') => {
     const rawMessage = (overrideText ?? input).trim();
     const filesForMessage = overrideText !== undefined ? [] : attachedFilesRef.current;
     const contentToSend = messageWithAttachments(rawMessage, filesForMessage);
@@ -455,6 +456,7 @@ export default function AgentChatPage({ initialView }: AgentChatPageProps = {}) 
         body: JSON.stringify({
           content: contentToSend,
           sandbox: false,
+          mode: modeOverride || chatMode,
           gateway_model: selectedModel || undefined,
           document_ids: documentIds.length > 0 ? documentIds : undefined,
         }),
@@ -696,118 +698,23 @@ export default function AgentChatPage({ initialView }: AgentChatPageProps = {}) 
 
   // Compute docked plan element if active
   const dockedPlanElement = useMemo(() => {
-    // 1. Prefer stored authoritative plan from PlanService if available
-    const activeStoredPlan = storedPlans.find((p) => {
-      const hasIncomplete = p.steps?.some((s: any) => s.status === 'pending' || s.status === 'in_progress');
-      return !p.approved_at || hasIncomplete;
-    }) || storedPlans[0];
-
-    if (activeStoredPlan && Array.isArray(activeStoredPlan.steps) && activeStoredPlan.steps.length > 0) {
-      const isAllDone = activeStoredPlan.steps.every((s: any) => s.status === 'done');
-      if (isAllDone) return null;
-
-      const isPlanApproved = Boolean(activeStoredPlan.approved_at);
-
-      return (
-        <PlanTaskViewer
-          isDocked={true}
-          defaultExpanded={!isPlanApproved}
-          plan={{
-            plan_id: activeStoredPlan.plan_id,
-            agent_id: activeStoredPlan.agent_id || 'agent',
-            goal: activeStoredPlan.goal || 'Execution Plan',
-            steps: activeStoredPlan.steps.map((s: any, idx: number) => ({
-              id: Number(s.id ?? idx + 1),
-              description: s.description ?? s.text ?? '',
-              status: s.status || 'pending',
-              verification: s.verification ?? 'Automatic check',
-              corrections: s.corrections ?? [],
-              attempts: s.attempts ?? 1,
-            })),
-            approved_at: activeStoredPlan.approved_at,
-            execution_approved_at: activeStoredPlan.execution_approved_at,
-          }}
-          onApprovePlan={() => sendMessage('Approved. Proceed to execute the plan.')}
-          onRejectPlan={() =>
-            sendMessage('Plan rejected. Re-evaluate the requirements and propose a different approach.')
-          }
-          onRequestChange={(feedback) => sendMessage(`Plan changes requested: ${feedback}`)}
-        />
-      );
-    }
-
-    // 2. Fallback: Parse from latest create_plan in message stream
-    let latestCreatePlanIdx = -1;
-    for (let i = messages.length - 1; i >= 0; i--) {
-      if (messages[i].role === 'tool' && messages[i].tool_name === 'create_plan') {
-        latestCreatePlanIdx = i;
-        break;
-      }
-    }
-    if (latestCreatePlanIdx === -1) return null;
-
-    const createPlanMsg = messages[latestCreatePlanIdx];
-    if (!createPlanMsg || !createPlanMsg.tool_result) return null;
-
-    const res = createPlanMsg.tool_result.result as any;
-    const args = createPlanMsg.tool_result.args as any;
-    const stepsData = args?.steps || res?.steps || [];
-    const goalData = args?.goal || res?.goal || 'Execution Plan';
-    const planIdData = res?.plan_id || 'plan';
-
-    // Only collect mark_step updates that occurred AFTER this specific create_plan
-    const messagesAfterPlan = messages.slice(latestCreatePlanIdx + 1);
-    const stepStatusMap: Record<number, string> = {};
-
-    messagesAfterPlan.forEach((m) => {
-      if (m.role === 'tool' && m.tool_name === 'mark_step' && m.tool_result) {
-        const r = m.tool_result.result as any;
-        const stepIdRaw = r?.updated_step ?? (m.tool_result.args as any)?.step_id;
-        const status = r?.status ?? (m.tool_result.args as any)?.status;
-        const planId = r?.plan_id ?? (m.tool_result.args as any)?.plan_id;
-        if ((!planId || planId === planIdData) && stepIdRaw != null && status) {
-          stepStatusMap[Number(stepIdRaw)] = String(status);
-        }
-      }
-    });
-
-    const mappedSteps = stepsData.map((s: any, idx: number) => {
-      const stepId = Number(s.id ?? idx + 1);
-      return {
-        id: stepId,
-        description: s.description ?? s.text ?? '',
-        status: stepStatusMap[stepId] || s.status || 'pending',
-        verification: s.verification ?? 'Automatic check',
-        corrections: s.corrections ?? [],
-        attempts: s.attempts ?? 1,
-      };
-    });
-
-    const isAllDone = mappedSteps.length > 0 && mappedSteps.every((s: any) => s.status === 'done');
-    if (isAllDone) return null;
-
-    const isPlanApproved = Boolean(res?.approved_at);
-
+    const latest = [...storedPlans].reverse().find((plan) => typeof plan?.content === 'string' && plan.content.trim());
+    if (!latest) return null;
     return (
-      <PlanTaskViewer
-        isDocked={true}
-        defaultExpanded={!isPlanApproved}
+      <ChatPlanDock
         plan={{
-          plan_id: planIdData,
-          agent_id: 'agent',
-          goal: goalData,
-          steps: mappedSteps,
-          approved_at: isPlanApproved ? res?.approved_at || new Date().toISOString() : null,
-          execution_approved_at: res?.execution_approved_at,
+          id: String(latest.id || latest.name || 'plan'),
+          title: latest.title || planTitle(latest.content),
+          content: latest.content,
         }}
-        onApprovePlan={() => sendMessage('Approved. Proceed to execute the plan.')}
-        onRejectPlan={() =>
-          sendMessage('Plan rejected. Re-evaluate the requirements and propose a different approach.')
-        }
-        onRequestChange={(feedback) => sendMessage(`Plan changes requested: ${feedback}`)}
+        building={isCurrentSessionStreaming}
+        onBuild={(content) => {
+          setChatMode('agent');
+          void sendMessage(`Build this plan. Carry it out with the tools you have.\n\n${content}`, 'agent');
+        }}
       />
     );
-  }, [storedPlans, messages]);
+  }, [storedPlans, isCurrentSessionStreaming]);
 
   const { setOpen: setSidePanelOpen, setSelectedAgentId, setActiveSession } = useAgentSidePanelStore();
 
@@ -1108,6 +1015,8 @@ export default function AgentChatPage({ initialView }: AgentChatPageProps = {}) 
                 <ChatComposer
                   input={input}
                   onInputChange={setInput}
+                  mode={chatMode}
+                  onModeChange={setChatMode}
                   onSend={sendMessage}
                   onStop={stopStreaming}
                   isStreaming={isCurrentSessionStreaming}

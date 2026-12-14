@@ -1,6 +1,11 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import api from "@/lib/api";
 
+export interface SkillFile {
+  path: string;
+  content: string;
+}
+
 export interface Skill {
   id: number;
   name: string;
@@ -12,6 +17,9 @@ export interface Skill {
   created_by?: string;
   created_at: string;
   updated_at: string;
+  files?: SkillFile[];
+  agent_ids?: number[];
+  runtime_agents?: string[];
 }
 
 export interface AgentSkill {
@@ -56,6 +64,9 @@ export function useCreateSkill() {
       description: string;
       body: string;
       trigger_hints: string[];
+      files?: SkillFile[];
+      agent_ids?: number[];
+      runtime_agents?: string[];
     }) => {
       const { data } = await api.post<Skill>("/skills", payload);
       return data;
@@ -79,6 +90,9 @@ export function useUpdateSkill() {
         description?: string;
         body?: string;
         trigger_hints?: string[];
+        files?: SkillFile[];
+        agent_ids?: number[];
+        runtime_agents?: string[];
       };
     }) => {
       const { data } = await api.put<Skill>(`/skills/${skillId}`, payload);

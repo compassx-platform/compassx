@@ -3,7 +3,7 @@
 import asyncio
 from datetime import datetime, timezone
 
-from app.agents.services.agent.granted_tools import extend_with_platform_tools, plan_work_instruction
+from app.agents.services.agent.granted_tools import extend_with_platform_tools
 from app.agents.services.agent.tool_executor import execute_tool
 from app.agents.services.agent.tools.volume_files_tool import VolumeFilesTool
 from app.catalog.volume_access import VolumeRef, write_text_file
@@ -23,10 +23,11 @@ def test_a_granted_notebook_tool_stays_available():
     assert "notebook_manager" in granted
 
 
-def test_plan_work_uses_the_volume_when_no_notebook_tool_was_granted():
-    text = plan_work_instruction([])
-    assert "volume_files" in text
-    assert "notebook_manager" not in text
+def test_plan_tools_are_not_added_to_every_agent():
+    granted = extend_with_platform_tools([])
+    assert "create_plan" not in granted
+    assert "mark_step" not in granted
+    assert "write_plan" not in granted
 
 
 def test_ungranted_notebook_call_is_refused():

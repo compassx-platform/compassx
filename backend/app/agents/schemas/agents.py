@@ -190,11 +190,19 @@ class GitConnectionAssignment(BaseModel):
     git_connection_id: int
 
 
+class SkillFileInput(BaseModel):
+    path: str
+    content: str = ""
+
+
 class SkillCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=200)
     description: str = Field(..., min_length=1)
     body: str = ""
     trigger_hints: list[str] = []
+    files: list[SkillFileInput] | None = None
+    agent_ids: list[int] | None = None
+    runtime_agents: list[str] | None = None
 
 
 class SkillUpdate(BaseModel):
@@ -202,6 +210,9 @@ class SkillUpdate(BaseModel):
     description: str | None = None
     body: str | None = None
     trigger_hints: list[str] | None = None
+    files: list[SkillFileInput] | None = None
+    agent_ids: list[int] | None = None
+    runtime_agents: list[str] | None = None
 
 
 class SkillResponse(BaseModel):
@@ -217,6 +228,17 @@ class SkillResponse(BaseModel):
     updated_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+class SkillFileResponse(BaseModel):
+    path: str
+    content: str
+
+
+class SkillDetailResponse(SkillResponse):
+    files: list[SkillFileResponse] = []
+    runtime_agents: list[str] = []
+    agent_ids: list[int] = []
 
 
 class AgentSkillResponse(BaseModel):
@@ -527,6 +549,7 @@ class SendMessageRequest(BaseModel):
     sandbox: bool = False   # True = don't persist, used by AgentBuilder test chat
     gateway_model: str | None = None
     context: dict[str, Any] | None = None
+    mode: str | None = None
 
 
 # ── Documents ─────────────────────────────────────────────────────────────────

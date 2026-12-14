@@ -16,9 +16,15 @@ def get_latest_session_plan(
     db: Session = Depends(get_db),
     guard: Guard = Depends(get_guard),
 ):
-    """Return the most recent plan for this session directly from PlanService."""
+    """Return the newest markdown plan in this session."""
     _get_session_or_404(db, agent_id, session_id, guard, Privilege.BROWSE)
-    from app.agents.services.agent.plan_service import PlanService
-    ps = PlanService()
-    plan = ps.get_latest_plan_for_session(session_id)
-    return plan.model_dump() if plan else None
+    from app.agents.http.chat.application.list_session_plans import list_session_plans
+
+    plans = list_session_plans(
+        request=request,
+        agent_id=agent_id,
+        session_id=session_id,
+        db=db,
+        guard=guard,
+    )
+    return plans[-1] if plans else None

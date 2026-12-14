@@ -18,7 +18,6 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import re
 from dataclasses import dataclass
 from typing import AsyncIterator
 
@@ -36,14 +35,7 @@ from app.agents.services.agent.context_builder import build_agent_system_prompt,
 from app.services.llm_client import chat_stream
 from app.agents.services.agent.tool_executor import execute_tool
 from app.agents.services.session_title import session_needs_title, title_from_message
-from app.agents.schemas.agent_manifest import AgentManifest, BaseProfile
-from app.agents.services.agent.request_router import (
-    RequestRouter,
-    planning_instruction,
-    tool_allowed_before_plan,
-)
-from app.agents.services.agent.write_gating_middleware import WriteGatingMiddleware, WriteGatingViolation
-from app.agents.services.agent.plan_service import PlanService
+from app.agents.services.agent.request_router import plan_mode_allows, plan_mode_prompt
 from app.agents.services.agent.known_assets_registry import registry as _asset_registry, register_from_tool_result
 from app.agents.services.agent.tools.registry import get_tool_definitions
 
@@ -124,19 +116,10 @@ def _build_extra_tools(
             workspace_id=workspace_id,
         )
 
-    if "create_plan" in enabled_tool_keys:
-        from app.agents.services.agent.tools.plan_tools import CreatePlanTool
+    if "write_plan" in enabled_tool_keys:
+        from app.agents.services.agent.tools.write_plan_tool import WritePlanTool
 
-        extra["create_plan"] = CreatePlanTool(
-            session_id=session_id,
-        )
-
-    if "escalate_to_plan" in enabled_tool_keys:
-        from app.agents.services.agent.tools.escalate_plan_tool import EscalateToPlanTool
-
-        extra["escalate_to_plan"] = EscalateToPlanTool(
-            session_id=session_id,
-        )
+        extra["write_plan"] = WritePlanTool(session_id=session_id)
 
     # Discover promoted catalog tools for the workspace / manifest (External Agent Tools)
     try:
@@ -273,6 +256,7 @@ async def orchestrate_stream(
     user_id: str = "default_user",
     workspace_id: str = "default",
     gateway_model: str | None = None,
+    mode: str | None = None,
 ) -> AsyncIterator[dict]:
     """
     Main agent turn loop.
@@ -479,20 +463,7 @@ async def orchestrate_stream(
     else:
         user_message_payload = user_content
 
-    # ── Resolve Agent Manifest (Spec v2 Part C) ──────────────────────────────
-    manifest_data = getattr(agent, "manifest", None) or {}
-    if isinstance(manifest_data, dict) and manifest_data:
-        manifest = AgentManifest.model_validate(manifest_data)
-    else:
-        manifest = AgentManifest.default_for_profile(BaseProfile.REACTIVE_AGENT, agent_id=str(agent.id), display_name=agent.name)
-
-    # ── Request Router Classification (Part B1) ──────────────────────────────
-    router = RequestRouter()
-    request_category = router.classify_request(
-        user_message=user_content,
-        agent_manifest=manifest,
-    )
-    logger.info("Request classification for agent %s: %s", agent.id, request_category)
+    chat_mode = (mode or "").strip().lower()
 
     # ── Build tool definitions for enabled tools ───────────────────────────────
     enabled_tool_keys = [t.tool_name for t in agent.tools]
@@ -505,60 +476,10 @@ async def orchestrate_stream(
         if "read_skill" not in enabled_tool_keys:
             enabled_tool_keys.append("read_skill")
 
-    # Auto-set approved_at on plan if user message expresses approval intent
-    approval_pattern = re.compile(
-        r"^(i\s+)?(approve|approved|proceed|go\s+ahead|yes(,\s*|\s+)approve|looks\s+good|start\s+execution)",
-        re.IGNORECASE,
-    )
-    if approval_pattern.search(user_content.strip()):
-        from app.agents.services.agent.plan_service import PlanService
-        _plan_svc = PlanService()
-        for _p in _plan_svc.get_plans_for_session(session_id):
-            if not _p.approved_at:
-                _plan_svc.approve_plan(_p.plan_id)
-                logger.info("Marked plan %s approved_at via approval message", _p.plan_id)
-
-    # ── Active Plan Enforcement ──────────────────────────────────────────────
-    from app.agents.services.agent.granted_tools import plan_work_instruction
-    from app.agents.services.agent.plan_service import PlanService
-    plan_service = PlanService()
-    active_plan = plan_service.get_active_plan_for_session(session_id)
-
-    if active_plan:
-        request_category = "multi_stage_build"
-        logger.info("Session %s has active approved plan %s; enforcing multi_stage_build execution loop", session_id, active_plan.plan_id)
-
-        # Inject system prompt directive forcing full execution loop through ALL steps
-        active_step = plan_service.get_next_step(active_plan.plan_id)
-        all_steps = active_plan.steps
-        pending_count = sum(1 for s in all_steps if s.status in ("pending", "in_progress"))
-        steps_summary = "\n".join(
-            f"  Step {s.id} [{s.status}]: {s.description}" for s in all_steps
-        )
-        step_desc = f"Step {active_step.id}: {active_step.description}" if active_step else "ALL STEPS COMPLETE"
-        plan_directive = (
-            f"\n\n---\n\n## ACTIVE APPROVED PLAN - MANDATORY EXECUTION LOOP\n"
-            f"Plan ID: '{active_plan.plan_id}'\n"
-            f"Goal: {active_plan.goal}\n"
-            f"Remaining steps to execute: {pending_count}\n\n"
-            f"All Steps:\n{steps_summary}\n\n"
-            f"CRITICAL RULES - FOLLOW WITHOUT EXCEPTION:\n"
-            f"1. Execute ALL pending steps in sequence THIS TURN. Do NOT stop after completing one step.\n"
-            f"2. For EACH pending step, in order:\n"
-            f"   a. Call get_next_step(plan_id='{active_plan.plan_id}') to get the next pending step.\n"
-            f"   b. If get_next_step indicates blocked=True or completed=True, STOP immediately.\n"
-            f"   c. Call mark_step(..., step_id=<id>, status='in_progress').\n"
-            f"   d. {plan_work_instruction(enabled_tool_keys)}\n"
-            f"   e. If tool execution encounters an error, DO NOT mark it 'done' and DO NOT skip to the next step! Either fix the error and retry that same step until successful, or record the failure and halt.\n"
-            f"   f. Call mark_step(..., step_id=<id>, status='done', result={{...}}).\n"
-            f"   g. IMMEDIATELY continue to the next step.\n"
-            f"3. STOP when get_next_step returns completed=True or blocked=True.\n"
-            f"4. Do NOT create a new plan. Do NOT ask for user approval again. START EXECUTING NOW.\n"
-            f"\nFirst step to execute: {step_desc}\n"
-        )
-        system_prompt += plan_directive
-    else:
-        system_prompt += planning_instruction(request_category)
+    if chat_mode == "plan":
+        system_prompt += plan_mode_prompt()
+        if "write_plan" not in enabled_tool_keys:
+            enabled_tool_keys.append("write_plan")
     from app.agents.services.agent.granted_tools import extend_with_platform_tools
 
     enabled_tool_keys = extend_with_platform_tools(enabled_tool_keys)
@@ -582,6 +503,16 @@ async def orchestrate_stream(
     tools = [t for t in tools if t["function"]["name"] not in extra_keys]
     for et in extra_tools.values():
         tools.append(et.to_openai_definition())
+    if chat_mode == "plan":
+        tools = [
+            item for item in tools
+            if plan_mode_allows((item.get("function") or {}).get("name") or "")
+        ]
+    else:
+        tools = [
+            item for item in tools
+            if (item.get("function") or {}).get("name") != "write_plan"
+        ]
     allowed_tool_names = {item["function"]["name"] for item in tools if item.get("function", {}).get("name")}
 
     # ── Auto-Prefetch Attachments (Server-Side) ─────────────────────────────
@@ -740,19 +671,11 @@ async def orchestrate_stream(
     total_usage: dict = {}
     assistant_msg_id: int | None = None
 
-    awaiting_plan = request_category == "multi_stage_build" and active_plan is None
-    plan_created_this_turn = False
-
     try:
         for _turn in range(25):  # max 25 tool-use rounds per user message
             tool_calls_received = []
             turn_text = ""
             round_tools = tools
-            if awaiting_plan and not plan_created_this_turn and _turn >= 1:
-                round_tools = [
-                    tool for tool in tools
-                    if tool.get("function", {}).get("name") == "create_plan"
-                ]
 
             try:
                 async for event in chat_stream(
@@ -831,32 +754,15 @@ async def orchestrate_stream(
             for tc in tool_calls_received:
                 yield {"type": "tool_start", "tool_name": tc["name"], "args": tc["arguments"]}
 
-                blocked_before_plan = (
-                    awaiting_plan
-                    and not plan_created_this_turn
-                    and (
-                        (_turn >= 1 and tc["name"] != "create_plan")
-                        or not tool_allowed_before_plan(tc["name"])
-                    )
+                skill_result = await execute_tool(
+                    tool_key=tc["name"],
+                    arguments=tc["arguments"],
+                    agent=agent,
+                    db=db,
+                    extra_tools=extra_tools,
+                    runtime_context=runtime_context,
+                    allowed_tool_names=allowed_tool_names,
                 )
-                if blocked_before_plan:
-                    skill_result = {
-                        "ok": False,
-                        "result": {},
-                        "error": "Call create_plan now and stop. The person accepts the plan in the chat before any other tool runs.",
-                    }
-                else:
-                    skill_result = await execute_tool(
-                        tool_key=tc["name"],
-                        arguments=tc["arguments"],
-                        agent=agent,
-                        db=db,
-                        extra_tools=extra_tools,
-                        runtime_context=runtime_context,
-                        allowed_tool_names=allowed_tool_names,
-                    )
-                if awaiting_plan and tc["name"] == "create_plan" and skill_result.get("ok"):
-                    plan_created_this_turn = True
 
                 result_payload = skill_result.get("result", {})
                 error_payload = skill_result.get("error")
@@ -873,13 +779,12 @@ async def orchestrate_stream(
                 }
 
                 # ── G1: Register asset references from this tool result ─────────────────
-                _active_plan_id = active_plan.plan_id if active_plan else None
                 try:
                     register_from_tool_result(
                         session_id=session_id,
                         tool_name=tc["name"],
                         result=result_payload if isinstance(result_payload, dict) else {},
-                        plan_id=_active_plan_id,
+                        plan_id=None,
                     )
                 except Exception as _reg_err:
                     logger.debug("Asset registry update failed (non-fatal): %s", _reg_err)
@@ -894,13 +799,6 @@ async def orchestrate_stream(
                             except Exception: args = {}
                         if not isinstance(args, dict): args = {}
 
-                        curr_step = None
-                        if active_plan:
-                            for st in active_plan.steps:
-                                if st.status in ("in_progress", "done"):
-                                    curr_step = st.id
-                                    break
-
                         from app.agents.services.agent.change_capture import capture_tool_change
                         captured_change_info = capture_tool_change(
                             db=db,
@@ -908,9 +806,9 @@ async def orchestrate_stream(
                             tool_name=tc["name"],
                             arguments=args,
                             result_payload=result_payload if isinstance(result_payload, dict) else {},
-                            step_id=curr_step or (args.get("step_id") if isinstance(args.get("step_id"), int) else None),
-                            plan_id=_active_plan_id,
-                            goal=active_plan.goal if active_plan else None,
+                            step_id=args.get("step_id") if isinstance(args.get("step_id"), int) else None,
+                            plan_id=None,
+                            goal=None,
                             context=tc.get("context"),
                         )
                     except Exception as _cap_err:
@@ -947,8 +845,6 @@ async def orchestrate_stream(
 
             if not sandbox:
                 db.commit()
-            if plan_created_this_turn:
-                break
     except Exception as exc:
         logger.exception("Error in agent orchestrator execution loop: %s", exc)
         err_text = f"\n\n> ⚠️ **Agent Error**: {str(exc)}"
@@ -983,19 +879,6 @@ async def orchestrate_stream(
             )
             db.add(asst_msg)
             db.commit()
-
-        # Reconcile plan steps to completed if agent delivered its final response cleanly
-        if active_plan and full_response_text and not full_response_text.startswith("_(Agent reached maximum"):
-            try:
-                from app.agents.services.agent.plan_service import PlanService, StepStatus
-                ps = PlanService()
-                cur_p = ps.get_plan(active_plan.plan_id)
-                if cur_p and any(s.status in (StepStatus.PENDING, StepStatus.IN_PROGRESS) for s in cur_p.steps):
-                    for st in cur_p.steps:
-                        if st.status in (StepStatus.PENDING, StepStatus.IN_PROGRESS):
-                            ps.mark_step(cur_p.plan_id, st.id, StepStatus.DONE, result={"auto_completed": True})
-            except Exception as _sync_err:
-                logger.debug("Plan step reconciliation skipped: %s", _sync_err)
 
     yield {
         "type": "done",

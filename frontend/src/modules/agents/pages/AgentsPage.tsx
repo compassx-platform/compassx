@@ -29,8 +29,6 @@ import { AVAILABLE_TOOLS, type AvailableToolInfo } from "@/modules/agents/toolCa
 import { useToast } from "@/lib/toast";
 import {
   useSkills,
-  useCreateSkill,
-  useUpdateSkill,
   useDeleteSkill,
   type Skill,
 } from "@/modules/agents/hooks/useSkills";
@@ -40,10 +38,6 @@ import {
   type LlmCallLogListItem,
   type LlmCallLogDetail,
 } from "@/modules/agents/hooks/useLlmCalls";
-import { useEditor, EditorContent } from "@tiptap/react";
-import StarterKit from "@tiptap/starter-kit";
-import Placeholder from "@tiptap/extension-placeholder";
-import { Bold, Italic, List, ListOrdered, Code, Sparkles, Tags, FileText, ChevronRight } from "lucide-react";
 import { BudgetsTab } from "../components/BudgetsTab";
 import { UsageTab } from "../components/UsageTab";
 import { AgentCustomizationsView } from "../components/AgentCustomizationsView";
@@ -331,100 +325,16 @@ function ActiveStreamsTab({ agents }: { agents: AgentListItem[] }) {
 }
 
 function SkillsTab() {
+  const navigate = useScopedNavigate();
   const { data: skills = [], isLoading, error } = useSkills();
-  const createMutation = useCreateSkill();
-  const updateMutation = useUpdateSkill();
   const deleteMutation = useDeleteSkill();
   const toast = useToast();
-
-  const [selectedSkill, setSelectedSkill] = useState<Skill | null>(null);
-  const [isEditing, setIsEditing] = useState(false);
-  const [isCreating, setIsCreating] = useState(false);
-
-  // Form states
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [triggerHints, setTriggerHints] = useState("");
-
-  const editor = useEditor({
-    extensions: [
-      StarterKit,
-      Placeholder.configure({
-        placeholder: "Write step-by-step procedural guidelines here...",
-      }),
-    ],
-    content: "",
-  });
-
-  const handleSelectSkill = (skill: Skill) => {
-    setSelectedSkill(skill);
-    setIsEditing(true);
-    setIsCreating(false);
-    setName(skill.name);
-    setDescription(skill.description);
-    setTriggerHints(skill.trigger_hints.join(", "));
-    editor?.commands.setContent(skill.body);
-  };
-
-  const handleNewSkill = () => {
-    setSelectedSkill(null);
-    setIsEditing(false);
-    setIsCreating(true);
-    setName("");
-    setDescription("");
-    setTriggerHints("");
-    editor?.commands.clearContent();
-  };
-
-  const handleSave = async () => {
-    if (!name.trim()) {
-      toast.error("Skill name is required");
-      return;
-    }
-    const hintsArray = triggerHints
-      .split(",")
-      .map((h) => h.trim())
-      .filter((h) => h.length > 0);
-
-    const bodyHtml = editor?.getHTML() || "";
-
-    try {
-      if (isCreating) {
-        await createMutation.mutateAsync({
-          name: name.trim(),
-          description: description.trim(),
-          body: bodyHtml,
-          trigger_hints: hintsArray,
-        });
-        toast.success("Skill created successfully");
-        setIsCreating(false);
-      } else if (selectedSkill) {
-        await updateMutation.mutateAsync({
-          skillId: selectedSkill.id,
-          payload: {
-            name: name.trim(),
-            description: description.trim(),
-            body: bodyHtml,
-            trigger_hints: hintsArray,
-          },
-        });
-        toast.success("Skill updated successfully");
-      }
-    } catch (err: any) {
-      toast.error(err?.response?.data?.detail || "Failed to save skill");
-    }
-  };
 
   const handleDelete = async (skillId: number) => {
     if (!confirm("Are you sure you want to delete this skill? It will be detached from all agents.")) return;
     try {
       await deleteMutation.mutateAsync(skillId);
       toast.success("Skill deleted");
-      if (selectedSkill?.id === skillId || isCreating) {
-        setSelectedSkill(null);
-        setIsEditing(false);
-        setIsCreating(false);
-      }
     } catch {
       toast.error("Failed to delete skill");
     }
@@ -447,32 +357,10 @@ function SkillsTab() {
     {
       key: "description",
       header: "Description",
-      width: "45%",
+      width: "55%",
       render: (skill) => (
         <div style={{ color: "var(--color-text-muted)", fontSize: "0.82rem" }}>
           {skill.description}
-        </div>
-      ),
-    },
-    {
-      key: "trigger_hints",
-      header: "Trigger Hints",
-      render: (skill) => (
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-          {skill.trigger_hints.map((hint, i) => (
-            <span
-              key={i}
-              style={{
-                fontSize: "0.7rem",
-                background: "#f3f4f6",
-                color: "#4b5563",
-                padding: "2px 6px",
-                borderRadius: 4,
-              }}
-            >
-              {hint}
-            </span>
-          ))}
         </div>
       ),
     },
@@ -481,7 +369,7 @@ function SkillsTab() {
       header: "",
       width: "10%",
       render: (skill) => (
-        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }} onClick={(e) => e.stopPropagation()}>
+        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }} onClick={(event) => event.stopPropagation()}>
           <button className="btn-icon btn-icon-danger" title="Delete" onClick={() => handleDelete(skill.id)}>
             <Trash2 size={14} />
           </button>
@@ -491,149 +379,28 @@ function SkillsTab() {
   ];
 
   return (
-    <div style={{ display: "flex", gap: 24, marginTop: 16, height: "calc(100vh - 280px)" }}>
-      {/* Left panel: List / table of skills */}
-      <div style={{ flex: 1, display: "flex", flexDirection: "column", borderRight: "1px solid var(--color-border)", paddingRight: 24, overflowY: "auto" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-          <div style={{ fontSize: "0.875rem", fontWeight: 600 }}>Skills Library</div>
-          <button className="btn btn-secondary btn-sm" onClick={handleNewSkill}>
-            <Plus size={14} /> New Skill
-          </button>
-        </div>
-
-        {isLoading ? (
-          <div className="table-empty"><Loader2 size={20} className="spin" /> Loading skills...</div>
-        ) : error ? (
-          <div className="table-empty error">Failed to load skills library.</div>
-        ) : skills.length === 0 ? (
-          <div className="table-empty">
-            <Sparkles size={32} style={{ opacity: 0.3, marginBottom: 8 }} />
-            <div>No skills found. Create one to get started.</div>
-          </div>
-        ) : (
-          <AppTable
-            columns={columns}
-            rows={skills}
-            rowKey={(skill) => skill.id}
-            onRowClick={handleSelectSkill}
-            emptyText="No skills found."
-          />
-        )}
+    <div style={{ display: "flex", flexDirection: "column" }}>
+      <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", marginBottom: 12 }}>
+        <button className="btn btn-secondary btn-sm" onClick={() => navigate("/ai-gateway/skills/new")}>
+          <Plus size={14} /> New Skill
+        </button>
       </div>
 
-      {/* Right panel: Editor */}
-      <div style={{ width: 480, display: "flex", flexDirection: "column", overflowY: "auto" }}>
-        {(!isEditing && !isCreating) ? (
-          <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", border: "1px dashed var(--color-border)", borderRadius: 8, color: "var(--color-text-muted)", padding: 24 }}>
-            <FileText size={36} style={{ opacity: 0.2, marginBottom: 8 }} />
-            <div style={{ fontSize: "0.85rem" }}>Select a skill from the list or click "New Skill" to write step-by-step instructions.</div>
-          </div>
-        ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <h3 style={{ fontSize: "1rem", fontWeight: 600, margin: 0 }}>
-                {isCreating ? "New Skill" : `Edit Skill: ${selectedSkill?.name}`}
-              </h3>
-              <div style={{ display: "flex", gap: 8 }}>
-                <button className="btn btn-secondary btn-sm" onClick={() => { setIsEditing(false); setIsCreating(false); }}>
-                  Cancel
-                </button>
-                <button className="btn btn-primary btn-sm" onClick={handleSave} disabled={createMutation.isPending || updateMutation.isPending}>
-                  {(createMutation.isPending || updateMutation.isPending) ? <Loader2 size={12} className="spin" /> : "Save"}
-                </button>
-              </div>
-            </div>
-
-            <div className="form-group">
-              <label className="form-label">Skill Name</label>
-              <input
-                className="form-control"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="e.g., Create Work Order"
-              />
-            </div>
-
-            <div className="form-group">
-              <label className="form-label">Description</label>
-              <textarea
-                className="form-control"
-                rows={2}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Briefly describe when this skill should be executed..."
-              />
-            </div>
-
-            <div className="form-group">
-              <label className="form-label">Trigger Hints</label>
-              <div style={{ display: "flex", alignItems: "center", gap: 8, background: "#f9fafb", padding: "4px 8px", borderRadius: 6, border: "1px solid var(--color-border)" }}>
-                <Tags size={14} color="#6b7280" />
-                <input
-                  className="search-input"
-                  style={{ border: "none", outline: "none", width: "100%", background: "transparent", fontSize: "0.875rem" }}
-                  value={triggerHints}
-                  onChange={(e) => setTriggerHints(e.target.value)}
-                  placeholder="e.g. work order, repair log (comma separated)"
-                />
-              </div>
-              <span style={{ fontSize: "0.72rem", color: "var(--color-text-muted)", marginTop: 4, display: "block" }}>
-                Provide semantic hints to help the agent matching model select this skill.
-              </span>
-            </div>
-
-            <div className="form-group">
-              <label className="form-label">Procedural Guidelines (Markdown)</label>
-              <div style={{ border: "1px solid var(--color-border)", borderRadius: 8, overflow: "hidden", background: "var(--color-background)" }}>
-                {/* Editor Toolbar */}
-                <div style={{ display: "flex", gap: 4, padding: 8, background: "#f9fafb", borderBottom: "1px solid var(--color-border)" }}>
-                  <button
-                    className={`btn-icon btn-icon-sm ${editor?.isActive("bold") ? "active" : ""}`}
-                    onClick={() => editor?.chain().focus().toggleBold().run()}
-                    style={{ background: editor?.isActive("bold") ? "#e5e7eb" : "transparent" }}
-                  >
-                    <Bold size={13} />
-                  </button>
-                  <button
-                    className={`btn-icon btn-icon-sm ${editor?.isActive("italic") ? "active" : ""}`}
-                    onClick={() => editor?.chain().focus().toggleItalic().run()}
-                    style={{ background: editor?.isActive("italic") ? "#e5e7eb" : "transparent" }}
-                  >
-                    <Italic size={13} />
-                  </button>
-                  <button
-                    className={`btn-icon btn-icon-sm ${editor?.isActive("bulletList") ? "active" : ""}`}
-                    onClick={() => editor?.chain().focus().toggleBulletList().run()}
-                    style={{ background: editor?.isActive("bulletList") ? "#e5e7eb" : "transparent" }}
-                  >
-                    <List size={13} />
-                  </button>
-                  <button
-                    className={`btn-icon btn-icon-sm ${editor?.isActive("orderedList") ? "active" : ""}`}
-                    onClick={() => editor?.chain().focus().toggleOrderedList().run()}
-                    style={{ background: editor?.isActive("orderedList") ? "#e5e7eb" : "transparent" }}
-                  >
-                    <ListOrdered size={13} />
-                  </button>
-                  <button
-                    className={`btn-icon btn-icon-sm ${editor?.isActive("codeBlock") ? "active" : ""}`}
-                    onClick={() => editor?.chain().focus().toggleCodeBlock().run()}
-                    style={{ background: editor?.isActive("codeBlock") ? "#e5e7eb" : "transparent" }}
-                  >
-                    <Code size={13} />
-                  </button>
-                </div>
-                {/* Editor Area */}
-                <div className="tiptap-editor-container" style={{ padding: "12px 16px", minHeight: 200, maxHeight: 300, overflowY: "auto" }}>
-                  <div className="tiptap">
-                    <EditorContent editor={editor} />
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
+      {isLoading ? (
+        <div className="table-empty"><Loader2 size={20} className="spin" /> Loading skills...</div>
+      ) : error ? (
+        <div className="table-empty error">Failed to load skills library.</div>
+      ) : skills.length === 0 ? (
+        <div className="table-empty">No skills found. Create one to get started.</div>
+      ) : (
+        <AppTable
+          columns={columns}
+          rows={skills}
+          rowKey={(skill) => skill.id}
+          onRowClick={(skill) => navigate(`/ai-gateway/skills/${skill.id}`)}
+          emptyText="No skills found."
+        />
+      )}
     </div>
   );
 }

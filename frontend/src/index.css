@@ -3237,7 +3237,7 @@ button.app-sidebar-link.is-active {
 
 /* Panel view style (Table Detail View) */
 .uc-panel {
-  padding: 24px;
+  padding: 12px 24px 24px;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -3280,6 +3280,15 @@ button.app-sidebar-link.is-active {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.uc-hero-actions .btn-primary,
+.uc-hero-actions .btn-outline {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
 }
 
 .uc-chip {

@@ -2199,25 +2199,50 @@
 
 /* ── Data Catalog Top Document Tab Strip ── */
 .uc-main-tab-strip {
-  display: flex;
-  align-items: center;
-  gap: 0;
-  padding: 0;
+  position: relative;
   height: 36px;
   background: #FAFAFA;
   border-bottom: 1px solid var(--color-border, #E5E5E5);
   flex-shrink: 0;
+  overflow: hidden;
+}
+
+.uc-main-tab-scroller {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  height: 36px;
   overflow-x: auto;
   overflow-y: hidden;
-  scrollbar-width: thin;
+  scrollbar-width: none;
 }
 
-.uc-main-tab-strip::-webkit-scrollbar {
-  height: 3px;
+.uc-main-tab-scroller::-webkit-scrollbar {
+  height: 0;
+  width: 0;
+  display: none;
 }
 
-.uc-main-tab-strip::-webkit-scrollbar-thumb {
-  background: var(--color-border, #E5E5E5);
+.uc-main-tab-scrollbar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 1px;
+  height: 2px;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.uc-main-tab-strip:hover .uc-main-tab-scrollbar {
+  opacity: 1;
+}
+
+.uc-main-tab-scrollbar > span {
+  position: absolute;
+  top: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: rgba(0, 0, 0, 0.35);
 }
 
 .uc-main-tab {

@@ -91,14 +91,7 @@ class ToolRegistry:
         from app.agents.services.agent.tools.catalog_editor_tool import CatalogEditorTool
         from app.agents.services.agent.tools.volume_files_tool import VolumeFilesTool
         from app.catalog.tools import CatalogTool
-        from app.agents.services.agent.tools.plan_tools import (
-            CreatePlanTool,
-            GetPlanTool,
-            MarkStepTool,
-            AppendCorrectionTool,
-            GetNextStepTool,
-        )
-        from app.agents.services.agent.tools.escalate_plan_tool import EscalateToPlanTool
+        from app.agents.services.agent.tools.write_plan_tool import WritePlanTool
 
         core_tool_classes = [
             SqlWarehouseTool,
@@ -115,12 +108,7 @@ class ToolRegistry:
             SearchAssetsTool,
             CatalogEditorTool,
             VolumeFilesTool,
-            CreatePlanTool,
-            GetPlanTool,
-            MarkStepTool,
-            AppendCorrectionTool,
-            GetNextStepTool,
-            EscalateToPlanTool,
+            WritePlanTool,
         ]
         for cls in core_tool_classes:
             try:

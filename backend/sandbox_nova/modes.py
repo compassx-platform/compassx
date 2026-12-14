@@ -50,7 +50,7 @@ def mode_prompt(mode: str | None) -> str:
         return (
             "You are in Plan mode. Research first, then call write_plan once with a kebab-case name "
             "and the full markdown. Do not change any other file and do not start the work. "
-            "After the Thought block, the reply is that same plan."
+            "The markdown is the plan the person will read and edit."
         )
     if selected == "debug":
         return (

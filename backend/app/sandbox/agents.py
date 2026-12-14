@@ -111,6 +111,7 @@ class TmuxCodingAgent:
 
     id = ""
     label = ""
+    skills_dir = ""
 
     def launch_command(self, session_id: str | None) -> str:
         raise NotImplementedError
@@ -130,6 +131,7 @@ class TmuxCodingAgent:
 class NovaAgent(TmuxCodingAgent):
     id = "nova"
     label = "Nova"
+    skills_dir = "/opt/compassx/skills"
 
     def launch_command(self, session_id: str | None) -> str:
         sid = session_id or ""
@@ -156,6 +158,14 @@ class NovaAgent(TmuxCodingAgent):
 class AntigravityAgent(TmuxCodingAgent):
     id = "antigravity"
     label = "Antigravity"
+    # The installed CLI scans .gemini/skills and .agents/skills. Older builds
+    # also scan .gemini/antigravity/skills, so the package is written to all three.
+    skills_dir = "/root/.gemini/skills"
+    skills_dirs = (
+        "/root/.gemini/skills",
+        "/root/.agents/skills",
+        "/root/.gemini/antigravity/skills",
+    )
 
     def launch_command(self, session_id: str | None) -> str:
         sess_f = f"/root/.gemini/sessions/{session_id}.conv_id" if session_id else ""
@@ -192,9 +202,15 @@ class AntigravityAgent(TmuxCodingAgent):
 class PiAgent(TmuxCodingAgent):
     id = "pi"
     label = "Pi"
+    skills_dir = "/root/.pi/agent/skills"
 
     def launch_command(self, session_id: str | None) -> str:
-        return "pi --approve"
+        return (
+            "if [ -f /run/compassx/pi-launch.sh ]; then "
+            "exec /bin/sh /run/compassx/pi-launch.sh; "
+            "fi; "
+            "exec pi --approve"
+        )
 
     def activity_command(self, user_texts: list[str] | None = None, session_id: str | None = None) -> str | None:
         from app.sandbox.activity import pi_activity_command
@@ -205,6 +221,7 @@ class PiAgent(TmuxCodingAgent):
 class OpenCodeAgent(TmuxCodingAgent):
     id = "opencode"
     label = "OpenCode"
+    skills_dir = "/root/.config/opencode/skills"
 
     def launch_command(self, session_id: str | None) -> str:
         return "opencode"
@@ -218,6 +235,7 @@ class OpenCodeAgent(TmuxCodingAgent):
 class ClaudeCodeAgent(TmuxCodingAgent):
     id = "claude"
     label = "Claude Code"
+    skills_dir = "/root/.claude/skills"
 
     def launch_command(self, session_id: str | None) -> str:
         return "claude --dangerously-skip-permissions"
@@ -226,6 +244,7 @@ class ClaudeCodeAgent(TmuxCodingAgent):
 class CodexAgent(TmuxCodingAgent):
     id = "codex"
     label = "Codex"
+    skills_dir = "/root/.agents/skills"
 
     def launch_command(self, session_id: str | None) -> str:
         return "codex --dangerously-bypass-approvals-and-sandbox"
@@ -234,6 +253,7 @@ class CodexAgent(TmuxCodingAgent):
 class CursorAgent(TmuxCodingAgent):
     id = "cursor"
     label = "Cursor"
+    skills_dir = "/root/.cursor/skills"
 
     def launch_command(self, session_id: str | None) -> str:
         return (
