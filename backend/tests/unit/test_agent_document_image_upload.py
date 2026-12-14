@@ -59,7 +59,7 @@ def test_parse_document_images():
     assert "[Image Document: chart.jpg (image/jpeg)" in result_jpg
 
 
-def test_orchestrator_image_attachment_context(db_session):
+def test_orchestrator_image_attachment_context(db_session, tmp_path, monkeypatch):
     chat_session = db_session.query(ChatSession).first()
     
     # Add a PDF document
@@ -84,14 +84,56 @@ def test_orchestrator_image_attachment_context(db_session):
     )
     db_session.add_all([pdf_doc, img_doc])
     db_session.commit()
+    monkeypatch.setattr("app.nova.services.attachment_service.STORAGE_BASE_DIR", str(tmp_path))
+    from app.agents.services.documents.chat_images import save_rag_document_file, session_images
+
+    save_rag_document_file(chat_session.id, img_doc.id, img_doc.filename, b"\x89PNG\r\n", "")
 
     agent = db_session.query(Agent).first()
     res = build_agent_system_prompt(db_session, agent, session_id=chat_session.id)
 
     assert "## Attached Session Files" in res.system_prompt
     assert "### Attached Image: pipeline_flow.png" in res.system_prompt
+    assert "The picture is attached on the user message." in res.system_prompt
     assert "### Attached Document: report.pdf" in res.system_prompt
     assert res.has_attachment_tool_fetch is True
+
+    parts, note = session_images(db_session, chat_session.id)
+    assert len(parts) == 1
+    assert "pipeline_flow.png" in note
+    assert "not saved" not in note
+
+
+def test_a_photo_without_a_file_is_named_and_not_sent(db_session, tmp_path, monkeypatch):
+    from app.agents.services.documents.chat_images import save_rag_document_file, session_images
+
+    monkeypatch.setattr("app.nova.services.attachment_service.STORAGE_BASE_DIR", str(tmp_path))
+    chat_session = db_session.query(ChatSession).first()
+    saved = RagDocument(
+        agent_id=chat_session.agent_id,
+        session_id=chat_session.id,
+        filename="page-0003.jpg",
+        mime_type="image/jpeg",
+        size_bytes=4,
+        status=DocumentStatus.failed,
+    )
+    missing = RagDocument(
+        agent_id=chat_session.agent_id,
+        session_id=chat_session.id,
+        filename="page-0001.jpg",
+        mime_type="image/jpeg",
+        size_bytes=7000000,
+        status=DocumentStatus.failed,
+    )
+    db_session.add_all([saved, missing])
+    db_session.commit()
+    save_rag_document_file(chat_session.id, saved.id, saved.filename, b"\xff\xd8\xff", "")
+
+    parts, note = session_images(db_session, chat_session.id)
+    assert len(parts) == 1
+    assert "page-0003.jpg" in note
+    assert "These pictures were not saved and are not attached:" in note
+    assert "page-0001.jpg" in note
 
 
 def test_convert_messages_to_anthropic_multimodal():

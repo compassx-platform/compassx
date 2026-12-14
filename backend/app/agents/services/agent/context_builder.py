@@ -8,6 +8,7 @@ Layer 3: Dynamic Runtime Context (Context Entries, Skills, Asset Manager, File A
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass
 from typing import Any
 
@@ -154,12 +155,21 @@ def _build_attachment_section(db: Session, session_id: int) -> tuple[str | None,
         ext = (rdoc.filename or "").rsplit(".", 1)[-1].lower() if "." in (rdoc.filename or "") else ""
         is_img = (rdoc.mime_type and rdoc.mime_type.startswith("image/")) or ext in ("png", "jpg", "jpeg", "webp", "gif", "svg")
         if is_img:
-            attachment_blocks.append(
-                f"### Attached Image: {rdoc.filename} (Doc ID: {rdoc.id})\n"
-                f"Size: {rdoc.size_bytes} bytes, Type: {rdoc.mime_type or f'image/{ext}'}\n"
-                f"Content:\n```\n{rdoc.extracted_preview or f'[Image attached: {rdoc.filename}]'}\n```\n"
-                f"The picture is attached on the user message. Read it, including any writing in the photo."
-            )
+            from app.agents.services.documents.chat_images import rag_document_path
+
+            saved = os.path.exists(rag_document_path(session_id, rdoc.id, rdoc.filename))
+            if saved:
+                attachment_blocks.append(
+                    f"### Attached Image: {rdoc.filename} (Doc ID: {rdoc.id})\n"
+                    f"Size: {rdoc.size_bytes} bytes, Type: {rdoc.mime_type or f'image/{ext}'}\n"
+                    f"Content:\n```\n{rdoc.extracted_preview or f'[Image attached: {rdoc.filename}]'}\n```\n"
+                    f"The picture is attached on the user message. Read it, including any writing in the photo."
+                )
+            else:
+                attachment_blocks.append(
+                    f"### Image not saved: {rdoc.filename} (Doc ID: {rdoc.id})\n"
+                    "This picture was not saved, so it is not on the message."
+                )
         else:
             has_tool_fetch = True
             preview_text = rdoc.extracted_preview or ""

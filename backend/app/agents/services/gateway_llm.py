@@ -49,7 +49,7 @@ def connection_from_gateway_model(model_name: str | None, workspace_id: str | No
             api_key_enc=encrypt_field(api_key) if api_key else None,
             base_url=provider.base_url,
             timeout_s=endpoint.timeout_s or 120,
-            max_tokens=endpoint.max_tokens,
+            max_tokens=None,
             input_cost_per_1k_tokens=float(endpoint.input_cost_per_1k_tokens) if endpoint.input_cost_per_1k_tokens is not None else None,
             output_cost_per_1k_tokens=float(endpoint.output_cost_per_1k_tokens) if endpoint.output_cost_per_1k_tokens is not None else None,
             cost_currency=endpoint.cost_currency,

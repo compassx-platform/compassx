@@ -17,26 +17,79 @@ _MAX_IMAGES = 10
 _IMAGE_EXTENSIONS = {"png", "jpg", "jpeg", "webp", "gif", "svg"}
 
 
+def rag_document_path(session_id: int, document_id: int, filename: str | None) -> str:
+    """Path of the saved upload. The chat can attach a picture only from this file."""
+    from app.nova.services.attachment_service import STORAGE_BASE_DIR
+
+    return os.path.join(
+        STORAGE_BASE_DIR,
+        "sessions",
+        str(session_id),
+        "rag_docs",
+        str(document_id),
+        filename or "file",
+    )
+
+
+def save_rag_document_file(
+    session_id: int,
+    document_id: int,
+    filename: str | None,
+    content: bytes,
+    full_text: str,
+) -> None:
+    """Write the upload to disk. Raises when the file is not there afterwards."""
+    from app.nova.services.attachment_service import _ensure_dir
+
+    path = rag_document_path(session_id, document_id, filename)
+    _ensure_dir(os.path.join(os.path.dirname(path), "keep"))
+    if full_text:
+        text_path = os.path.join(os.path.dirname(path), "full_text.txt")
+        with open(text_path, "w", encoding="utf-8") as handle:
+            handle.write(full_text)
+    with open(path, "wb") as handle:
+        handle.write(content)
+    if not os.path.exists(path) or os.path.getsize(path) != len(content):
+        raise OSError(f"The file was not saved: {filename or 'file'}")
+
+
+def discard_rag_document_dir(session_id: int, document_id: int) -> None:
+    """Remove a file that was written for a row that will not be kept."""
+    import shutil
+
+    directory = os.path.dirname(rag_document_path(session_id, document_id, "file"))
+    shutil.rmtree(directory, ignore_errors=True)
+
+
 def session_images(db: Session, session_id: int) -> tuple[list[dict], str]:
     """Return image parts for this turn and a note telling the model to read them."""
     parts: list[dict] = []
     labels: list[str] = []
-    omitted = _collect_documents(db, session_id, parts, labels)
+    missing: list[str] = []
+    omitted = _collect_documents(db, session_id, parts, labels, missing)
     omitted += _collect_nova_images(db, session_id, parts, labels)
     if omitted:
         labels.append("Further pictures were left off this turn. Ask for a page if you still need it.")
-    return parts, _note(labels)
+    return parts, _note(labels, missing)
 
 
-def _collect_documents(db: Session, session_id: int, parts: list[dict], labels: list[str]) -> int:
+def _collect_documents(
+    db: Session,
+    session_id: int,
+    parts: list[dict],
+    labels: list[str],
+    missing: list[str],
+) -> int:
     from app.models.agents import RagDocument
-    from app.nova.services.attachment_service import STORAGE_BASE_DIR
 
     omitted = 0
     documents = db.query(RagDocument).filter(RagDocument.session_id == session_id).all()
     for document in documents:
-        path = _stored_file(STORAGE_BASE_DIR, session_id, document.id, document.filename)
-        if not path or not os.path.exists(path):
+        name = document.filename or "image"
+        path = rag_document_path(session_id, document.id, document.filename)
+        if not os.path.exists(path):
+            if _is_image(document.mime_type, document.filename):
+                missing.append(name)
             continue
         with open(path, "rb") as handle:
             content = handle.read()
@@ -105,20 +158,23 @@ def _append(parts: list[dict], labels: list[str], data: bytes, mime: str, label:
     return 0
 
 
-def _note(labels: list[str]) -> str:
-    if not labels:
-        return ""
-    listed = "\n".join(f"- {label}" for label in labels)
-    return (
-        "Pictures attached for you to read:\n"
-        f"{listed}\n"
-        "Read every attached picture. A page with no extracted text is a picture, not a blank page. "
-        "When a page has both text and a picture, use both. A photo may contain the text itself."
-    )
-
-
-def _stored_file(storage_root: str, session_id: int, document_id: int, filename: str | None) -> str:
-    return os.path.join(storage_root, "sessions", str(session_id), "rag_docs", str(document_id), filename or "file")
+def _note(labels: list[str], missing: list[str]) -> str:
+    lines: list[str] = []
+    if labels:
+        listed = "\n".join(f"- {label}" for label in labels)
+        lines.append(
+            "Pictures attached for you to read:\n"
+            f"{listed}\n"
+            "Read every attached picture. A page with no extracted text is a picture, not a blank page. "
+            "When a page has both text and a picture, use both. A photo may contain the text itself."
+        )
+    if missing:
+        listed = "\n".join(f"- {name}" for name in missing)
+        lines.append(
+            "These pictures were not saved and are not attached:\n"
+            f"{listed}"
+        )
+    return "\n\n".join(lines)
 
 
 def _extension(filename: str | None) -> str:

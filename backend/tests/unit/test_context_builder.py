@@ -111,7 +111,14 @@ def test_mcp_servers_point_at_tool_descriptions(db_session):
     assert "postgres_mcp" not in res.system_prompt
 
 
-def test_session_attachments_and_tool_fetch(db_session):
+def _save_upload(session_id: int, document_id: int, filename: str, tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr("app.nova.services.attachment_service.STORAGE_BASE_DIR", str(tmp_path))
+    from app.agents.services.documents.chat_images import save_rag_document_file
+
+    save_rag_document_file(session_id, document_id, filename, b"png-bytes", "")
+
+
+def test_session_attachments_and_tool_fetch(db_session, tmp_path, monkeypatch):
     agent = Agent(name="VisionDocAgent", prompt=None)
     db_session.add(agent)
     db_session.commit()
@@ -142,10 +149,38 @@ def test_session_attachments_and_tool_fetch(db_session):
     )
     db_session.add_all([pdf_doc, img_doc])
     db_session.commit()
+    _save_upload(chat_session.id, img_doc.id, img_doc.filename, tmp_path, monkeypatch)
 
     res: PromptResult = build_agent_system_prompt(db_session, agent, session_id=chat_session.id)
     assert "## Attached Session Files" in res.system_prompt
     assert "### Attached Document: balance_sheet.pdf" in res.system_prompt
     assert "### Attached Image: org_chart.png" in res.system_prompt
+    assert "The picture is attached on the user message." in res.system_prompt
     assert "fetch_attachment" in res.system_prompt
     assert res.has_attachment_tool_fetch is True
+
+
+def test_a_missing_photo_is_not_described_as_attached(db_session, tmp_path, monkeypatch):
+    monkeypatch.setattr("app.nova.services.attachment_service.STORAGE_BASE_DIR", str(tmp_path))
+    agent = Agent(name="VisionDocAgent", prompt=None)
+    db_session.add(agent)
+    db_session.commit()
+    chat_session = ChatSession(agent_id=agent.id, title="Missing photo")
+    db_session.add(chat_session)
+    db_session.commit()
+    img_doc = RagDocument(
+        agent_id=agent.id,
+        session_id=chat_session.id,
+        filename="page-0001.jpg",
+        mime_type="image/jpeg",
+        size_bytes=7000000,
+        status=DocumentStatus.failed,
+        extracted_preview="[Image Document: page-0001.jpg]",
+    )
+    db_session.add(img_doc)
+    db_session.commit()
+
+    res = build_agent_system_prompt(db_session, agent, session_id=chat_session.id)
+    assert "### Image not saved: page-0001.jpg" in res.system_prompt
+    assert "This picture was not saved, so it is not on the message." in res.system_prompt
+    assert "The picture is attached on the user message." not in res.system_prompt

@@ -570,6 +570,9 @@ async def _anthropic_stream(
         "messages": _convert_messages_to_anthropic(messages),
     }
     _apply_output_limit(kwargs, conn)
+    # Anthropic requires max_tokens. This is the API field, not a platform reply cap.
+    if "max_tokens" not in kwargs:
+        kwargs["max_tokens"] = 64000
     if system_prompt:
         kwargs["system"] = system_prompt
     if anthropic_tools:

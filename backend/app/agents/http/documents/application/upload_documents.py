@@ -61,10 +61,11 @@ async def upload_documents(
 
         content = await upload.read()
         mime = upload.content_type or "application/octet-stream"
+        stored_name = upload.filename or "upload"
 
         # Extract full parsed text synchronously — fast (less than 100ms)
         try:
-            full_text = parse_document(content, mime, upload.filename or "file")
+            full_text = parse_document(content, mime, stored_name)
             preview = full_text[:1000]
         except Exception as exc:
             logger.warning("Synchronous document parse failed for %s: %s", upload.filename, exc)
@@ -74,36 +75,35 @@ async def upload_documents(
         doc = RagDocument(
             agent_id=agent_id,
             session_id=session_id,
-            filename=upload.filename or "upload",
+            filename=stored_name,
             mime_type=mime,
             size_bytes=len(content),
             status=DocumentStatus.processing,
             extracted_preview=preview,
         )
         db.add(doc)
-        db.commit()
-        db.refresh(doc)
-
-        # Persist full extracted text blob & raw binary file immediately
         try:
-            from app.nova.services.attachment_service import STORAGE_BASE_DIR, _ensure_dir
-            doc_dir = os.path.join(STORAGE_BASE_DIR, "sessions", str(session_id), "rag_docs", str(doc.id))
-            _ensure_dir(os.path.join(doc_dir, "keep"))
+            db.flush()
+            from app.agents.services.documents.chat_images import discard_rag_document_dir, save_rag_document_file
 
-            # Save full parsed text
-            if full_text:
-                with open(os.path.join(doc_dir, "full_text.txt"), "w", encoding="utf-8") as f:
-                    f.write(full_text)
+            document_id = doc.id
+            save_rag_document_file(session_id, document_id, stored_name, content, full_text)
+            db.commit()
+        except Exception as exc:
+            document_id = getattr(doc, "id", None)
+            db.rollback()
+            if document_id is not None:
+                discard_rag_document_dir(session_id, document_id)
+            logger.warning("Failed to save upload %s: %s", upload.filename, exc)
+            results.append({
+                "filename": upload.filename,
+                "error": f"The file was not saved: {exc}",
+                "ok": False,
+            })
+            continue
 
-            # Save raw original binary file
-            raw_filename = upload.filename or "file"
-            with open(os.path.join(doc_dir, raw_filename), "wb") as f:
-                f.write(content)
-        except Exception as blob_err:
-            logger.warning("Failed to write rag doc blob for doc %s: %s", doc.id, blob_err)
-
-        # Background: chunk + embed
-        background_tasks.add_task(process_document, doc.id, content, mime, upload.filename or "file", db)
+        # Background: chunk + embed. The picture is already on disk for the chat.
+        background_tasks.add_task(process_document, doc.id, content, mime, stored_name, db)
 
         # Link to active plan if one exists
         background_tasks.add_task(_link_doc_to_plan, session_id, doc.id)
