@@ -5,6 +5,16 @@ All notable changes to the CompassX Platform will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.18.1] - 2026-12-16
+
+### Added
+- **SeaweedFS Object Storage (`cab59fb`)**: Replaced bundled MinIO manifests and Compose services with SeaweedFS (`4.53`, S3 gateway + metrics) across Docker Compose, Helm (`templates/minio/*`), and storage config (`minio.enabled` key preserved for cloud overlays).
+- **Ask Genie Conversations & Nova Dataset Answering (`cab59fb`)**: Added `app/ask/` conversation routes, search-then-ask SQL guardrails (`0017_ask_conversations` in `ai.ask_conversations`, `ai.ask_messages`, `ai.ask_agent_sessions`), and Nova in-sandbox dataset answering (`sandbox_nova`, `AgentRuntimeComposer`, `RuntimeModePicker`).
+- **Read-Only Infra Agent & Object Store Browser (`cab59fb`)**: Added `app/infra/reader.py` read-only infrastructure agent and Account Console object store browser (`storage_routes.py`, `storage_browser.py`, `StorageSection.tsx`).
+
+### Documentation
+- **Ask Design & Path (`cdfc0ae`, `d7047ef`)**: Recorded the approved one-chat design and Genie search-then-ask path.
+
 ## [0.17.18] - 2026-12-14
 
 ### Fixed
