@@ -52,6 +52,7 @@ from app.data.models import data_catalog, dataset  # noqa: E402, F401
 from app.catalog import models as unified_catalog_models  # noqa: E402, F401
 from app.agents.models import agents as agents_models  # noqa: E402, F401
 from app.ask import models as ask_models  # noqa: E402, F401
+from app.voice import models as voice_models  # noqa: E402, F401
 from app.compute.models import compute_resources  # noqa: E402, F401
 from app.dashboards.models import dashboard  # noqa: E402, F401
 from app.jobs.models import job as jobs_job_models  # noqa: E402, F401
@@ -793,6 +794,9 @@ app.include_router(sandbox_router, prefix="/api/v1/compute")
 
 from app.agent_runtime.routes import router as agent_runtime_router  # noqa: E402
 app.include_router(agent_runtime_router, prefix="/api/v1")
+
+from app.voice.routes import router as voice_router  # noqa: E402
+app.include_router(voice_router)
 
 
 

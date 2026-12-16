@@ -33,6 +33,8 @@ export interface ClassicComputePoliciesConfig {
 }
 
 export interface WorkspaceSettings {
+  voice_enabled: boolean;
+  voice_model: string;
   default_warehouse: string;
   serverless_interactive_timeout: number;
   package_repositories: PackageRepositoriesConfig;
@@ -42,6 +44,8 @@ export interface WorkspaceSettings {
 }
 
 export const DEFAULT_SETTINGS: WorkspaceSettings = {
+  voice_enabled: true,
+  voice_model: "",
   default_warehouse: "last_selected",
   serverless_interactive_timeout: 9000,
   package_repositories: {
@@ -92,10 +96,11 @@ export async function fetchWorkspaceSettings(slug: string): Promise<WorkspaceSet
       baseURL: "",
     });
     if (data && typeof data === "object") {
+      const merged = { ...DEFAULT_SETTINGS, ...data };
       try {
-        localStorage.setItem(getStorageKey(slug), JSON.stringify(data));
+        localStorage.setItem(getStorageKey(slug), JSON.stringify(merged));
       } catch {}
-      return data;
+      return merged;
     }
   } catch (err) {
     console.warn("Could not fetch remote workspace settings, falling back to local/default:", err);

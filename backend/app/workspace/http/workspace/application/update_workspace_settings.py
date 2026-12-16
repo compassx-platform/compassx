@@ -17,14 +17,17 @@ def update_workspace_settings(
     request: Request,
     db: Session = Depends(get_account_db),
 ):
+    from copy import deepcopy
+    from sqlalchemy.orm.attributes import flag_modified
+
     ctx = _get_workspace_ctx(request)
     _require_workspace_admin(ctx)
     ws = db.query(Workspace).filter(Workspace.id == ctx.workspace_id).first()
     if ws is None:
         raise HTTPException(status_code=404, detail="Workspace not found")
 
-    cfg = dict(ws.storage_config or {})
-    existing = cfg.get("workspace_settings") or {}
+    cfg = deepcopy(dict(ws.storage_config or {}))
+    existing = dict(cfg.get("workspace_settings") or {})
     
     # Merge updates into existing settings
     for key, value in body.items():
@@ -35,6 +38,7 @@ def update_workspace_settings(
 
     cfg["workspace_settings"] = existing
     ws.storage_config = cfg
+    flag_modified(ws, "storage_config")
     db.commit()
     db.refresh(ws)
 

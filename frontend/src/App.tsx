@@ -62,6 +62,7 @@ import AppDetailPage from '@/modules/apps/pages/AppDetailPage';
 import PortalPage from '@/modules/portal/pages/PortalPage';
 import PortalSettingsPage from '@/modules/portal/pages/PortalSettingsPage';
 import WorkspaceSettingsPage from '@/pages/workspace/WorkspaceSettingsPage';
+import PreviewsPage from '@/pages/workspace/PreviewsPage';
 import AIGatewayPage from '@/modules/ai_gateway/pages/AIGatewayPage';
 import { DEFAULT_APP_ID, isAppId, normalizeAppId, stripAppScope, getDefaultPathForApp, useCurrentAppId } from '@/lib/appNavigation';
 import { useMyWorkspaces } from '@/lib/workspaceApi';
@@ -69,6 +70,7 @@ import { useMyWorkspaces } from '@/lib/workspaceApi';
 // ── Heavy chart-heavy modules (lazy loaded to optimize federation bundle) ─────
 const SqlWarehousePage = lazy(() => import('@/modules/sql_warehouse/SqlWarehousePage'));
 const MonitoringPage   = lazy(() => import('@/modules/monitoring/pages/MonitoringPage'));
+const VoiceTracesPage  = lazy(() => import('@/modules/voice/VoiceTracesPage'));
 
 // ── User Manager v1 pages (lazy loaded) ─────────────────────────────────────
 import { isLoggedIn, getToken, getRefreshToken, isTokenExpired, refreshAccessToken } from '@/lib/auth';
@@ -363,6 +365,7 @@ export default function App() {
                   <Route path="compute/sandboxes/:sandboxId" element={<ComputeSandboxTerminalPage />} />
                   <Route path="compute/:resourceId" element={<ComputeResourceDetailPage />} />
                   <Route path="monitoring" element={<UMSuspense><MonitoringPage /></UMSuspense>} />
+                  <Route path="voice-traces" element={<UMSuspense><VoiceTracesPage /></UMSuspense>} />
                   <Route path="ask" element={<Navigate to="../agent-runtime" relative="path" replace />} />
                   <Route path="ask/:conversationId" element={<Navigate to="../../agent-runtime" relative="path" replace />} />
                   <Route path="dashboards" element={<DashboardsPage />} />
@@ -387,6 +390,7 @@ export default function App() {
                   {/* Workspace Settings */}
                   <Route path="settings" element={<WorkspaceSettingsPage />} />
                   <Route path="workspace-settings" element={<WorkspaceSettingsPage />} />
+                  <Route path="previews" element={<PreviewsPage />} />
                   <Route path="account-settings" element={<Navigate to="/account?tab=settings" replace />} />
                   <Route path="account/settings" element={<Navigate to="/account?tab=settings" replace />} />
                   {/* Fallback for unhandled sub-routes inside an app */}
