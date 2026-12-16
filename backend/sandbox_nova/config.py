@@ -18,6 +18,7 @@ class NovaSettings:
     workspace_id: str
     max_turns: int = 0
     tool_timeout_s: int = 30
+    agent: str = "nova"
 
     @classmethod
     def from_env(cls, session_id: str | None = None) -> "NovaSettings":
@@ -41,6 +42,7 @@ class NovaSettings:
             workspace_id=(os.environ.get("COMPASSX_WORKSPACE_ID") or "").strip(),
             max_turns=int(os.environ.get("NOVA_MAX_TURNS") or 0),
             tool_timeout_s=int(os.environ.get("NOVA_TOOL_TIMEOUT") or 30),
+            agent=(os.environ.get("NOVA_AGENT") or "nova").strip().lower() or "nova",
         )
 
     @property

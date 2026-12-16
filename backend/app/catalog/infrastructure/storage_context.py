@@ -177,7 +177,7 @@ def resolve_catalog_storage(
                 secret_key=config.get("secret_key"),
             )
             backend_base = (config.get("prefix") or "compassx/").rstrip("/") + "/"
-        elif provider == "minio":
+        elif provider in {"minio", "seaweedfs"}:
             backend_instance = MinIOStorageBackend(
                 bucket=config.get("bucket"),
                 base_path=config.get("prefix") or "compassx/",

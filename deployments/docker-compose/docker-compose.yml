@@ -34,22 +34,53 @@ services:
       timeout: 3s
       retries: 12
 
-  minio:
-    image: minio/minio:RELEASE.2025-02-28T09-55-16Z
-    command: server /data --console-address ":9001"
-    environment:
-      MINIO_ROOT_USER: minioadmin
-      MINIO_ROOT_PASSWORD: minioadmin
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.53
+    command:
+      - server
+      - -dir=/data
+      - -volume.max=0
+      - -master.volumeSizeLimitMB=128
+      - -s3
+      - -s3.port=9000
+      - -s3.config=/etc/seaweedfs/s3.json
+      - -metricsPort=9324
     ports:
       - "9000:9000"
-      - "9001:9001"
+      - "9001:8888"
+      - "9333:9333"
     volumes:
-      - ../../data/minio:/data
+      - ../../data/seaweedfs:/data
+      - ./seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
+    networks:
+      default:
+        aliases:
+          - minio
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9333/cluster/status"]
       interval: 5s
       timeout: 5s
       retries: 12
+
+  seaweedfs-init:
+    image: amazon/aws-cli:2.32.7
+    depends_on:
+      seaweedfs:
+        condition: service_healthy
+    environment:
+      AWS_ACCESS_KEY_ID: minioadmin
+      AWS_SECRET_ACCESS_KEY: minioadmin
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_EC2_METADATA_DISABLED: "true"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        endpoint=http://seaweedfs:9000
+        for bucket in compassx compassx-dags compassx-outputs compassx-notebooks mlflow-artifacts; do
+          aws s3 mb "s3://$${bucket}" --endpoint-url "$${endpoint}" || true
+        done
+    restart: "no"
 
   jobs-runner-image:
     image: ghcr.io/compassx-platform/airflow-notebook-runner:v0.17.18
@@ -137,8 +168,10 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      minio:
+      seaweedfs:
         condition: service_healthy
+      seaweedfs-init:
+        condition: service_completed_successfully
     environment:
       COMPASSX_PLATFORM_PROFILE: docker
       PG_HOST: postgres
@@ -147,9 +180,9 @@ services:
       PG_PASSWORD: postgres
       SYSTEM_DB_NAME: compassx_account
       DATA_DB_NAME: compassx_system
-      MINIO_ENDPOINT: minio:9000
+      MINIO_ENDPOINT: seaweedfs:9000
       STORAGE_BACKEND: minio
-      STORAGE_ENDPOINT: http://minio:9000
+      STORAGE_ENDPOINT: http://seaweedfs:9000
       STORAGE_BUCKET: compassx
       STORAGE_ACCESS_KEY: minioadmin
       STORAGE_SECRET_KEY: minioadmin
@@ -242,16 +275,12 @@ services:
       start_period: 20s
 
   mlflow-init:
-    image: minio/mc:latest
+    image: amazon/aws-cli:2.32.7
     depends_on:
-      minio:
-        condition: service_healthy
-    entrypoint: /bin/sh
-    command:
-      - -c
-      - |
-        mc alias set local http://minio:9000 minioadmin minioadmin &&
-        mc mb --ignore-existing local/mlflow-artifacts
+      seaweedfs-init:
+        condition: service_completed_successfully
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["echo buckets ready"]
     restart: "no"
 
   mlflow:
@@ -270,7 +299,7 @@ services:
           --allowed-hosts=mlflow,mlflow:5000,localhost:5555 \
           --workers=1
     environment:
-      MLFLOW_S3_ENDPOINT_URL: http://minio:9000
+      MLFLOW_S3_ENDPOINT_URL: http://seaweedfs:9000
       AWS_ACCESS_KEY_ID: minioadmin
       AWS_SECRET_ACCESS_KEY: minioadmin
       AWS_DEFAULT_REGION: us-east-1

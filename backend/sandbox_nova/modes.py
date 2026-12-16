@@ -29,7 +29,7 @@ def allowed_tool_names(mode: str | None) -> frozenset[str] | None:
         return _READ_ONLY | {"write_plan"}
     if selected == "debug":
         return _READ_ONLY | {"run_shell", "python_code"}
-    return _READ_ONLY
+    return _READ_ONLY | {"answer_from_data"}
 
 
 def tool_definitions(tools: list[dict[str, Any]], mode: str | None) -> list[dict[str, Any]]:
@@ -44,6 +44,7 @@ def mode_prompt(mode: str | None) -> str:
     if selected == "ask":
         return (
             "You are in Ask mode. Answer from files and read-only platform tools. "
+            "For a question about workspace data, call answer_from_data and present that result. "
             "Do not change files, run commands, or call a write tool."
         )
     if selected == "plan":

@@ -209,7 +209,7 @@ export function AgentRuntimeChat({
   const [stopping, setStopping] = useState(false);
   const [error, setError] = useState('');
   const [llmOpen, setLlmOpen] = useState(false);
-  const showLlm = agentType === 'nova';
+  const showLlm = agentType === 'nova' || agentType === 'infra';
   const selectedLlm = llmModels.find((item) => item.id === llmModel);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLDivElement>(null);
@@ -221,7 +221,7 @@ export function AgentRuntimeChat({
     .filter((message) => {
       if (message.role === 'user') return true;
       if (message.role !== 'assistant' || message.content.startsWith('👋')) return false;
-      if (message.kind === 'error' && agentType !== 'nova') return false;
+      if (message.kind === 'error' && agentType !== 'nova' && agentType !== 'infra') return false;
       return true;
     })
     .slice()

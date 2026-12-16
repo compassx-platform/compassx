@@ -11,7 +11,7 @@ scrape_configs:
     static_configs:
       - targets: ["backend:8000", "host.docker.internal:8000"]
 
-  - job_name: minio
-    metrics_path: /minio/v2/metrics/cluster
+  - job_name: seaweedfs
+    metrics_path: /metrics
     static_configs:
-      - targets: ["minio:9000"]
+      - targets: ["seaweedfs:9324"]

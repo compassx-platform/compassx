@@ -113,7 +113,8 @@ def test_compose_mapping_includes_airflow_and_mlflow_helpers():
         "airflow-webserver",
         "airflow-scheduler",
     ]
-    assert _to_compose_services(["mlflow"]) == ["mlflow-init", "mlflow"]
+    assert _to_compose_services(["mlflow"]) == ["seaweedfs-init", "mlflow-init", "mlflow"]
+    assert _to_compose_services(["minio"]) == ["seaweedfs", "seaweedfs-init"]
     assert _to_compose_services(["postgres", "redis"]) == ["postgres", "redis"]
 
 

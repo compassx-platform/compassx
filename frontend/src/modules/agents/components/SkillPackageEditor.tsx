@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, FilePlus, FileText, Folder, FolderPlus, Loader2, Trash2, X } from "lucide-react";
+import { ChevronRight, Code2, Columns2, Eye, FilePlus, FileText, Folder, FolderPlus, Loader2, Trash2, X } from "lucide-react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { SecondarySplitLayout } from "@/components/layout/SecondarySplitLayout";
 import { agentRuntimeApi, type AgentCatalogItem } from "@/modules/agents/agentRuntimeApi";
 import { useAgents } from "@/modules/agents/hooks/useAgents";
@@ -20,6 +22,23 @@ description: When to use this skill.
 
 # My skill
 `;
+
+type MarkdownView = "code" | "preview" | "split";
+
+const MARKDOWN_VIEWS: { id: MarkdownView; label: string; icon: typeof Code2 }[] = [
+  { id: "code", label: "Code", icon: Code2 },
+  { id: "preview", label: "Preview", icon: Eye },
+  { id: "split", label: "Side by side", icon: Columns2 },
+];
+
+function isMarkdownPath(path: string | undefined): boolean {
+  return !!path && path.toLowerCase().endsWith(".md");
+}
+
+function markdownBody(content: string): string {
+  const frontmatter = content.match(/^---\r?\n[\s\S]*?\r?\n---\r?\n*/);
+  return (frontmatter ? content.slice(frontmatter[0].length) : content).trim();
+}
 
 type TreeNode = {
   name: string;
@@ -97,6 +116,7 @@ export function SkillPackageEditor({
   const [files, setFiles] = useState<SkillFile[]>([{ path: "SKILL.md", content: STARTER }]);
   const [openTabs, setOpenTabs] = useState<string[]>(["SKILL.md"]);
   const [selected, setSelected] = useState("SKILL.md");
+  const [markdownView, setMarkdownView] = useState<MarkdownView>("code");
   const [draftPath, setDraftPath] = useState("references/notes.md");
   const [composer, setComposer] = useState<"file" | "folder" | null>(null);
   const [triggerHints, setTriggerHints] = useState("");
@@ -315,6 +335,10 @@ export function SkillPackageEditor({
 
   const visibleTabs = openTabs.filter((path) => files.some((file) => file.path === path));
   const tabs = visibleTabs.length ? visibleTabs : ["SKILL.md"];
+  const markdownOpen = isMarkdownPath(current?.path);
+  const showCode = !markdownOpen || markdownView !== "preview";
+  const showPreview = markdownOpen && markdownView !== "code";
+  const previewText = markdownBody(current?.content ?? "");
 
   return (
     <div className="skill-builder">
@@ -330,7 +354,7 @@ export function SkillPackageEditor({
         <SecondarySplitLayout
           storageKey="skill-builder-files"
           defaultSidebarWidth={260}
-          minSidebarWidth={220}
+          minSidebarWidth={160}
           maxSidebarWidth={420}
           sidebar={
             <div className="skill-builder-sidebar">
@@ -384,13 +408,49 @@ export function SkillPackageEditor({
                 );
               })}
             </div>
-            <textarea
-              className="skill-builder-editor"
-              aria-label={current?.path || "Skill file"}
-              value={current?.content ?? ""}
-              onChange={(event) => updateContent(event.target.value)}
-              spellCheck={false}
-            />
+            <div className="skill-builder-stage">
+              {markdownOpen && (
+                <div className="skill-md-view" role="radiogroup" aria-label="Markdown view">
+                  {MARKDOWN_VIEWS.map((view) => {
+                    const Icon = view.icon;
+                    return (
+                      <button
+                        key={view.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={markdownView === view.id}
+                        aria-label={view.label}
+                        title={view.label}
+                        className={markdownView === view.id ? "is-active" : ""}
+                        onClick={() => setMarkdownView(view.id)}
+                      >
+                        <Icon size={14} />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              <div className={`skill-builder-stage-body${showCode && showPreview ? " is-split" : ""}`}>
+              {showCode && (
+                <textarea
+                  className="skill-builder-editor"
+                  aria-label={current?.path || "Skill file"}
+                  value={current?.content ?? ""}
+                  onChange={(event) => updateContent(event.target.value)}
+                  spellCheck={false}
+                />
+              )}
+              {showPreview && (
+                <div className="skill-md-preview" aria-label="Markdown preview">
+                  {previewText ? (
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{previewText}</ReactMarkdown>
+                  ) : (
+                    <p className="skill-md-empty">Nothing to preview yet.</p>
+                  )}
+                </div>
+              )}
+              </div>
+            </div>
             <details className="skill-builder-assignment">
               <summary>
                 <ChevronRight size={14} className="skill-builder-chevron" />

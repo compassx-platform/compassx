@@ -13,7 +13,7 @@ _ERROR_HINT = re.compile(
     re.IGNORECASE,
 )
 _ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
-NOVA_AGENT_IDS = frozenset({"nova", "compassx", "compass"})
+NOVA_AGENT_IDS = frozenset({"nova", "infra", "compassx", "compass"})
 
 
 def is_nova_agent(agent_type: str | None) -> bool:
@@ -128,24 +128,28 @@ class TmuxCodingAgent:
         return None
 
 
+def _nova_family_launch(session_id: str | None, agent: str) -> str:
+    sid = session_id or ""
+    return (
+        "set -a; "
+        "[ -f /run/compassx/nova.env ] && . /run/compassx/nova.env; "
+        "set +a; "
+        f"export NOVA_SESSION_ID='{sid}' NOVA_WORKSPACE=/workspace NOVA_AGENT='{agent}'; "
+        "if command -v nova >/dev/null 2>&1; then exec nova serve --session \"$NOVA_SESSION_ID\"; fi; "
+        "export PYTHONPATH=/opt/compassx:${PYTHONPATH:-}; "
+        "if python3 -c 'import sandbox_nova' >/dev/null 2>&1; then exec python3 -m sandbox_nova serve --session \"$NOVA_SESSION_ID\"; fi; "
+        "echo 'Nova CLI is not installed in this sandbox. Rebuild compassx-sandbox-host.' >&2; "
+        "exec /bin/bash -l"
+    )
+
+
 class NovaAgent(TmuxCodingAgent):
     id = "nova"
     label = "Nova"
     skills_dir = "/opt/compassx/skills"
 
     def launch_command(self, session_id: str | None) -> str:
-        sid = session_id or ""
-        return (
-            "set -a; "
-            "[ -f /run/compassx/nova.env ] && . /run/compassx/nova.env; "
-            "set +a; "
-            f"export NOVA_SESSION_ID='{sid}' NOVA_WORKSPACE=/workspace; "
-            "if command -v nova >/dev/null 2>&1; then exec nova serve --session \"$NOVA_SESSION_ID\"; fi; "
-            "export PYTHONPATH=/opt/compassx:${PYTHONPATH:-}; "
-            "if python3 -c 'import sandbox_nova' >/dev/null 2>&1; then exec python3 -m sandbox_nova serve --session \"$NOVA_SESSION_ID\"; fi; "
-            "echo 'Nova CLI is not installed in this sandbox. Rebuild compassx-sandbox-host.' >&2; "
-            "exec /bin/bash -l"
-        )
+        return _nova_family_launch(session_id, "nova")
 
     def activity_command(self, user_texts: list[str] | None = None, session_id: str | None = None) -> str | None:
         sid = session_id or ""
@@ -153,6 +157,18 @@ class NovaAgent(TmuxCodingAgent):
             f"PYTHONPATH=/opt/compassx:${{PYTHONPATH:-}} nova transcript --session '{sid}' 2>/dev/null || "
             f"PYTHONPATH=/opt/compassx python3 -m sandbox_nova transcript --session '{sid}'"
         )
+
+
+class InfraAgent(TmuxCodingAgent):
+    id = "infra"
+    label = "Infra"
+    skills_dir = "/opt/compassx/skills"
+
+    def launch_command(self, session_id: str | None) -> str:
+        return _nova_family_launch(session_id, "infra")
+
+    def activity_command(self, user_texts: list[str] | None = None, session_id: str | None = None) -> str | None:
+        return NovaAgent().activity_command(user_texts, session_id)
 
 
 class AntigravityAgent(TmuxCodingAgent):
@@ -271,6 +287,7 @@ class CursorAgent(TmuxCodingAgent):
 def build_default_registry() -> AgentRegistry:
     registry = AgentRegistry()
     registry.register(NovaAgent())
+    registry.register(InfraAgent())
     registry.register(AntigravityAgent())
     registry.register(PiAgent())
     registry.register(OpenCodeAgent())

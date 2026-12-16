@@ -79,7 +79,7 @@ Component fullname helpers
 {{- end }}
 
 {{- define "compassx.minioFullname" -}}
-{{- printf "%s-minio" (include "compassx.fullname" .) | trunc 63 | trimSuffix "-" }}
+{{- printf "%s-seaweedfs" (include "compassx.fullname" .) | trunc 63 | trimSuffix "-" }}
 {{- end }}
 
 {{- define "compassx.prometheusFullname" -}}

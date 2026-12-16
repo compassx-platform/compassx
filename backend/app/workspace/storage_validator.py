@@ -24,7 +24,7 @@ def _fernet() -> Fernet:
 def validate_storage_config(backend: str, config: dict) -> None:
     """Attempt a test write to verify credentials. Raises ValueError on failure."""
     try:
-        if backend == "minio":
+        if backend in {"minio", "seaweedfs"}:
             _test_minio(config)
         elif backend == "s3":
             _test_s3(config)

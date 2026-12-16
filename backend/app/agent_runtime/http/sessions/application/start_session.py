@@ -11,6 +11,6 @@ def _bind():
 
 _bind()
 
-def start_session(session_id: str, body: SendMessageRequest):
+def start_session(session_id: str, body: SendMessageRequest, actor_id: str | None = None):
     """Start the selected agent in tmux and deliver the first prompt."""
-    return _run_prompt(session_id, body.content, llm_model=body.llm_model, mode=body.mode)
+    return _run_prompt(session_id, body.content, llm_model=body.llm_model, mode=body.mode, actor_id=actor_id)

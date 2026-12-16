@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ChevronDown } from 'lucide-react';
 
 export type RuntimeMode = 'agent' | 'ask' | 'plan' | 'debug';
@@ -61,6 +62,7 @@ export function RuntimeModePicker({ upward = false }: { upward?: boolean }) {
     const close = (event: MouseEvent) => {
       const target = event.target;
       if (target instanceof Node && rootRef.current?.contains(target)) return;
+      if (target instanceof Element && target.closest('[data-composer-menu]')) return;
       setOpen(false);
     };
     document.addEventListener('mousedown', close);
@@ -91,24 +93,7 @@ export function RuntimeModePicker({ upward = false }: { upward?: boolean }) {
         <ChevronDown size={13} strokeWidth={1.75} />
       </button>
       {open && (
-        <div
-          role="menu"
-          style={{
-            position: 'absolute',
-            top: upward ? undefined : '100%',
-            bottom: upward ? '100%' : undefined,
-            left: 0,
-            zIndex: 30,
-            minWidth: 140,
-            marginTop: upward ? undefined : 6,
-            marginBottom: upward ? 6 : undefined,
-            background: '#ffffff',
-            border: '1px solid #e4e4e7',
-            borderRadius: 10,
-            boxShadow: '0 12px 32px rgba(15, 23, 42, 0.12)',
-            padding: 4,
-          }}
-        >
+        <ModeMenu upward={upward} anchorRef={rootRef}>
           {MODES.map((item) => (
             <button
               key={item.id}
@@ -135,8 +120,73 @@ export function RuntimeModePicker({ upward = false }: { upward?: boolean }) {
               {item.label}
             </button>
           ))}
-        </div>
+        </ModeMenu>
       )}
     </span>
+  );
+}
+
+function ModeMenu({
+  upward,
+  anchorRef,
+  children,
+}: {
+  upward: boolean;
+  anchorRef: React.RefObject<HTMLSpanElement | null>;
+  children: React.ReactNode;
+}) {
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState<{ top: number; left: number } | null>(null);
+
+  useEffect(() => {
+    const place = () => {
+      const anchor = anchorRef.current;
+      const menu = menuRef.current;
+      if (!anchor || !menu) return;
+      const trigger = anchor.getBoundingClientRect();
+      const margin = 8;
+      const width = menu.offsetWidth;
+      const height = menu.offsetHeight;
+      const maxLeft = Math.max(margin, window.innerWidth - width - margin);
+      const left = Math.min(Math.max(trigger.left, margin), maxLeft);
+      const below = trigger.bottom + 6;
+      const above = trigger.top - height - 6;
+      let top = upward ? above : below;
+      if (top < margin) top = below;
+      if (top + height > window.innerHeight - margin) top = Math.max(margin, above);
+      setBox({ top, left });
+    };
+    place();
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    return () => {
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
+    };
+  }, [anchorRef, upward, children]);
+
+  return createPortal(
+    <div
+      ref={menuRef}
+      role="menu"
+      data-composer-menu=""
+      style={{
+        position: 'fixed',
+        top: box?.top ?? 0,
+        left: box?.left ?? 0,
+        visibility: box ? 'visible' : 'hidden',
+        zIndex: 80,
+        minWidth: 140,
+        maxWidth: 'min(280px, calc(100vw - 16px))',
+        background: '#ffffff',
+        border: '1px solid #e4e4e7',
+        borderRadius: 10,
+        boxShadow: '0 12px 32px rgba(15, 23, 42, 0.12)',
+        padding: 4,
+      }}
+    >
+      {children}
+    </div>,
+    document.body,
   );
 }

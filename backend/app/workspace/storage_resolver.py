@@ -36,8 +36,8 @@ def get_managed_storage_config(workspace_slug: str | None = None) -> tuple[str, 
     backend = (settings.STORAGE_BACKEND or "minio").lower()
     prefix = _build_prefix(settings.STORAGE_PREFIX, workspace_slug)
 
-    if backend == "minio":
-        return "minio", {
+    if backend in {"minio", "seaweedfs"}:
+        return backend, {
             "endpoint": settings.STORAGE_ENDPOINT,
             "bucket": settings.STORAGE_BUCKET,
             "access_key": settings.STORAGE_ACCESS_KEY,
@@ -92,7 +92,7 @@ def ensure_default_storage_bucket() -> None:
     backend = (settings.STORAGE_BACKEND or "minio").lower()
     bucket = settings.STORAGE_BUCKET
 
-    if backend in ("minio", "s3"):
+    if backend in ("minio", "seaweedfs", "s3"):
         try:
             import boto3
             from botocore.config import Config
@@ -103,7 +103,7 @@ def ensure_default_storage_bucket() -> None:
                 "aws_secret_access_key": settings.STORAGE_SECRET_KEY,
                 "config": Config(connect_timeout=3, read_timeout=3),
             }
-            if backend == "minio":
+            if backend in ("minio", "seaweedfs"):
                 kwargs["endpoint_url"] = settings.STORAGE_ENDPOINT
             if settings.STORAGE_REGION:
                 kwargs["region_name"] = settings.STORAGE_REGION
@@ -115,7 +115,7 @@ def ensure_default_storage_bucket() -> None:
                 error_code = exc.response.get("Error", {}).get("Code", "")
                 if error_code in ("404", "NoSuchBucket"):
                     logger.info("Default storage bucket '%s' does not exist. Creating...", bucket)
-                    if settings.STORAGE_REGION and settings.STORAGE_REGION != "us-east-1" and backend != "minio":
+                    if settings.STORAGE_REGION and settings.STORAGE_REGION != "us-east-1" and backend == "s3":
                         s3.create_bucket(
                             Bucket=bucket,
                             CreateBucketConfiguration={"LocationConstraint": settings.STORAGE_REGION},

@@ -13,7 +13,7 @@ class ListComputeServices:
 
         mode = load_deployment_mode()
         services = [
-            ("minio", "MinIO", get_minio_manager().get_status),
+            ("minio", "SeaweedFS", get_minio_manager().get_status),
             ("enterprise-gateway", "Enterprise Gateway", get_eg_manager().get_status),
             ("airflow", "Airflow", get_airflow_manager().get_status),
         ]

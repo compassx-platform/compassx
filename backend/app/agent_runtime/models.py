@@ -13,7 +13,7 @@ from app.database import SystemBase
 class CreateAgentSessionRequest(BaseModel):
     """Payload to create an agent runtime session."""
     title: Optional[str] = Field(default="Agent Session", description="User-friendly session title")
-    agent_type: str = Field(default="nova", description="'nova', 'antigravity', 'pi', 'opencode', 'claude', 'codex', or 'cursor'")
+    agent_type: str = Field(default="nova", description="'nova', 'infra', 'antigravity', 'pi', 'opencode', 'claude', 'codex', or 'cursor'")
     sandbox_mode: str = Field(default="new", description="'new' or 'existing'")
     sandbox_id: Optional[str] = Field(default=None, description="Existing sandbox ID if sandbox_mode=='existing'")
     project_id: Optional[str] = Field(default=None, description="Project this session belongs to")
@@ -44,6 +44,7 @@ class AgentChatMessage(BaseModel):
     kind: Optional[str] = Field(default=None, description="'thinking', 'tool', 'reply', 'plan', 'debug', or 'error'")
     source_id: Optional[str] = Field(default=None, description="Stable id from the agent transcript")
     image: Optional[str] = Field(default=None, description="Data URL for a browser annotation screenshot")
+    actor_id: Optional[str] = Field(default=None, description="Person who sent a user message")
 
 
 class AppCommandRequest(BaseModel):
@@ -172,7 +173,7 @@ class AgentRuntimeSession(BaseModel):
     id: str = Field(description="Session ID, e.g. ars_abc123")
     workspace_id: Optional[str] = Field(default=None, description="Workspace ID")
     title: str = Field(description="Session title")
-    agent_type: str = Field(description="'nova', 'antigravity', 'pi', 'opencode', 'claude', 'codex', or 'cursor'")
+    agent_type: str = Field(description="'nova', 'infra', 'antigravity', 'pi', 'opencode', 'claude', 'codex', or 'cursor'")
     sandbox_id: str = Field(description="Bound compute sandbox ID (IMMUTABLE)")
     project_id: Optional[str] = Field(default=None, description="Owning project ID")
     llm_model: Optional[str] = Field(default=None, description="AI Gateway model selected for Nova")

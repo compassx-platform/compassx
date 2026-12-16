@@ -15,7 +15,7 @@ class ControlComputeService:
         guard.require_workspace_admin(f"Controlling the {service_name} service")
 
         managers = {
-            "minio": ("MinIO", get_minio_manager()),
+            "minio": ("SeaweedFS", get_minio_manager()),
             "enterprise-gateway": ("Enterprise Gateway", get_eg_manager()),
             "airflow": ("Airflow", get_airflow_manager()),
         }
@@ -52,7 +52,7 @@ class ControlComputeService:
             try:
                 manager.ensure_buckets()
             except Exception as exc:
-                logger.warning("MinIO buckets ensure failed after %s: %s", action, exc)
+                logger.warning("SeaweedFS buckets ensure failed after %s: %s", action, exc)
         return _service_info(service_name, label, status)
 
 

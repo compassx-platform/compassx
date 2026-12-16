@@ -302,10 +302,10 @@ print(json.dumps({"path": path, "bytes": len(raw)}))
         )
         return path
 
-    def deliver_prompt(self, session_id: str, content: str, image: str | None = None, llm_model: str | None = None, mode: str | None = None) -> AgentChatMessage:
+    def deliver_prompt(self, session_id: str, content: str, image: str | None = None, llm_model: str | None = None, mode: str | None = None, actor_id: str | None = None) -> AgentChatMessage:
         """Start the agent tmux session if needed, then type the prompt into it."""
         from app.agent_runtime.lifecycle.application.deliver_prompt import deliver_prompt as _action
-        return _action(self, session_id, content, image, llm_model, mode)
+        return _action(self, session_id, content, image, llm_model, mode, actor_id)
 
     def list_workspace_files(self, session_id: str) -> WorkspaceFilesResponse:
         from app.agent_runtime.lifecycle.application.list_workspace_files import list_workspace_files as _action
@@ -690,10 +690,10 @@ print(json.dumps({"path": path, "bytes": len(raw)}))
             self._sessions[session.id] = session
             self._persist_sessions()
 
-    def _deliver_nova(self, session: AgentRuntimeSession, prompt: str, image: str | None = None, llm_model: str | None = None, mode: str | None = None, record: str | None = None) -> AgentChatMessage:
+    def _deliver_nova(self, session: AgentRuntimeSession, prompt: str, image: str | None = None, llm_model: str | None = None, mode: str | None = None, record: str | None = None, actor_id: str | None = None) -> AgentChatMessage:
         from app.agent_runtime.sandbox_controller import nova_sandbox_controller
 
-        user_msg = self._append_message(session, "user", record if record is not None else prompt, image=image)
+        user_msg = self._append_message(session, "user", record if record is not None else prompt, image=image, actor_id=actor_id)
         nova_sandbox_controller.deliver(session, prompt, self._exec, llm_model=llm_model or session.llm_model, mode=mode)
         return user_msg
 
@@ -706,6 +706,7 @@ print(json.dumps({"path": path, "bytes": len(raw)}))
         source_id: str | None = None,
         timestamp: str | None = None,
         image: str | None = None,
+        actor_id: str | None = None,
     ) -> AgentChatMessage:
         user_msg = AgentChatMessage(
             id=f"msg_{uuid.uuid4().hex[:8]}",
@@ -714,6 +715,7 @@ print(json.dumps({"path": path, "bytes": len(raw)}))
             kind=kind,
             source_id=source_id,
             image=image,
+            actor_id=actor_id,
             **({"timestamp": timestamp} if timestamp else {}),
         )
         with self._lock:

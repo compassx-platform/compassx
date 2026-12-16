@@ -1,9 +1,18 @@
-"""K8s manifests for the MinIO service."""
+"""K8s manifests for the SeaweedFS S3 service."""
+import os
+
 from kubernetes import client
 
-from compute.config import compute_settings
 from services.minio.config import minio_settings
 from services.storage.config import storage_settings
+
+_SEAWEED_START = r"""
+umask 077
+ak=$(printf '%s' "$MINIO_ROOT_USER" | sed 's/\\/\\\\/g; s/"/\\"/g')
+sk=$(printf '%s' "$MINIO_ROOT_PASSWORD" | sed 's/\\/\\\\/g; s/"/\\"/g')
+printf '%s\n' "{\"identities\":[{\"name\":\"compassx\",\"credentials\":[{\"accessKey\":\"${ak}\",\"secretKey\":\"${sk}\"}],\"actions\":[\"Admin\",\"Read\",\"List\",\"Tagging\",\"Write\"]}]}" > /tmp/s3.json
+exec /usr/bin/weed -logtostderr=true server -dir=/data -volume.max=0 -master.volumeSizeLimitMB=1024 -s3 -s3.port=9000 -s3.config=/tmp/s3.json -metricsPort=9324
+""".strip()
 
 
 def build_minio_pvc(namespace: str) -> client.V1PersistentVolumeClaim:
@@ -21,16 +30,17 @@ def build_minio_pvc(namespace: str) -> client.V1PersistentVolumeClaim:
 
 
 def build_minio_deployment(namespace: str) -> client.V1Deployment:
-    labels = {"app": "compassx", "compassx/service": "minio"}
-    minio_server_url = (
-        f"http://localhost:{minio_settings.MINIO_PORT}"
-        if compute_settings.is_local()
-        else f"http://{minio_settings.MINIO_SERVICE_NAME}.{namespace}.svc.cluster.local:{minio_settings.MINIO_PORT}"
-    )
-    minio_console_url = (
-        f"http://localhost:{minio_settings.MINIO_CONSOLE_PORT}"
-        if compute_settings.is_local()
-        else f"http://{minio_settings.MINIO_CONSOLE_SERVICE_NAME}.{namespace}.svc.cluster.local:{minio_settings.MINIO_CONSOLE_PORT}"
+    labels = {
+        "app": "compassx",
+        "compassx/service": "minio",
+        "app.kubernetes.io/component": "seaweedfs",
+    }
+    probe = client.V1Probe(
+        http_get=client.V1HTTPGetAction(path="/cluster/status", port=9333),
+        initial_delay_seconds=10,
+        period_seconds=10,
+        timeout_seconds=3,
+        failure_threshold=6,
     )
     return client.V1Deployment(
         api_version="apps/v1",
@@ -48,14 +58,9 @@ def build_minio_deployment(namespace: str) -> client.V1Deployment:
                 spec=client.V1PodSpec(
                     containers=[
                         client.V1Container(
-                            name="minio",
+                            name="seaweedfs",
                             image=minio_settings.MINIO_IMAGE,
-                            args=[
-                                "server",
-                                "/data",
-                                "--console-address",
-                                f":{minio_settings.MINIO_CONSOLE_PORT}",
-                            ],
+                            command=["/bin/sh", "-ec", _SEAWEED_START],
                             env=[
                                 client.V1EnvVar(
                                     name="MINIO_ROOT_USER",
@@ -65,22 +70,15 @@ def build_minio_deployment(namespace: str) -> client.V1Deployment:
                                     name="MINIO_ROOT_PASSWORD",
                                     value=minio_settings.MINIO_ROOT_PASSWORD,
                                 ),
-                                # Required for login redirects to work via kubectl port-forward.
-                                # Without these, MinIO console redirects to the internal cluster
-                                # address after login, which is unreachable from the browser.
-                                client.V1EnvVar(
-                                    name="MINIO_SERVER_URL",
-                                    value=minio_server_url,
-                                ),
-                                client.V1EnvVar(
-                                    name="MINIO_BROWSER_REDIRECT_URL",
-                                    value=minio_console_url,
-                                ),
                             ],
                             ports=[
                                 client.V1ContainerPort(container_port=minio_settings.MINIO_PORT, name="api"),
-                                client.V1ContainerPort(container_port=minio_settings.MINIO_CONSOLE_PORT, name="console"),
+                                client.V1ContainerPort(container_port=8888, name="filer"),
+                                client.V1ContainerPort(container_port=9333, name="master"),
+                                client.V1ContainerPort(container_port=9324, name="metrics"),
                             ],
+                            liveness_probe=probe,
+                            readiness_probe=probe,
                             volume_mounts=[client.V1VolumeMount(name="minio-data", mount_path="/data")],
                             resources=client.V1ResourceRequirements(
                                 requests={"cpu": "250m", "memory": "512Mi"},
@@ -112,7 +110,7 @@ def build_minio_service(namespace: str) -> client.V1Service:
             labels={"app": "compassx", "compassx/service": "minio"},
         ),
         spec=client.V1ServiceSpec(
-            selector={"app": "compassx", "compassx/service": "minio"},
+            selector={"app": "compassx", "compassx/service": "minio", "app.kubernetes.io/component": "seaweedfs"},
             ports=[client.V1ServicePort(name="api", port=minio_settings.MINIO_PORT, target_port=minio_settings.MINIO_PORT)],
         ),
     )
@@ -123,14 +121,14 @@ def build_minio_console_service(namespace: str) -> client.V1Service:
     service_port = client.V1ServicePort(
         name="console",
         port=minio_settings.MINIO_CONSOLE_PORT,
-        target_port=minio_settings.MINIO_CONSOLE_PORT,
+        target_port=8888,
     )
     if minio_settings.MINIO_CONSOLE_NODE_PORT:
         service_port.node_port = minio_settings.MINIO_CONSOLE_NODE_PORT
 
     spec = client.V1ServiceSpec(
         type=service_type,
-        selector={"app": "compassx", "compassx/service": "minio"},
+        selector={"app": "compassx", "compassx/service": "minio", "app.kubernetes.io/component": "seaweedfs"},
         ports=[service_port],
     )
     if minio_settings.MINIO_CONSOLE_LOAD_BALANCER_IP:
@@ -149,8 +147,15 @@ def build_minio_console_service(namespace: str) -> client.V1Service:
 
 
 def bucket_names() -> list[str]:
-    return [
+    names = [
+        os.environ.get("STORAGE_BUCKET", "compassx") or "compassx",
         storage_settings.STORAGE_DAGS_BUCKET,
         storage_settings.STORAGE_OUTPUTS_BUCKET,
         storage_settings.STORAGE_NOTEBOOKS_BUCKET,
+        "mlflow-artifacts",
     ]
+    unique: list[str] = []
+    for name in names:
+        if name and name not in unique:
+            unique.append(name)
+    return unique

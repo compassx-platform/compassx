@@ -34,13 +34,13 @@ services:
 
   minio:
     local:      { host: localhost, port: 9000, protocol: http }
-    docker:     { host: minio, port: 9000, protocol: http }
-    kubernetes: { host: minio.compassx.svc.cluster.local, port: 9000, protocol: http }
+    docker:     { host: seaweedfs, port: 9000, protocol: http }
+    kubernetes: { host: seaweedfs.compassx.svc.cluster.local, port: 9000, protocol: http }
 
   minio-console:
     local:      { host: localhost, port: 9001, protocol: http }
-    docker:     { host: minio, port: 9001, protocol: http }
-    kubernetes: { host: minio-console.compassx.svc.cluster.local, port: 9001, protocol: http }
+    docker:     { host: seaweedfs, port: 9001, protocol: http }
+    kubernetes: { host: seaweedfs-console.compassx.svc.cluster.local, port: 9001, protocol: http }
 
   airflow:
     local:      { host: localhost, port: 8080, protocol: http }

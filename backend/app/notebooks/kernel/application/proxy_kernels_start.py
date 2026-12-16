@@ -68,10 +68,10 @@ class ProxyKernelsStart:
         try:
             from compassx.lookup import try_resolve_url_container
             mlflow_url = try_resolve_url_container("mlflow", "http://mlflow:5000")
-            minio_url = try_resolve_url_container("minio", "http://minio:9000")
+            minio_url = try_resolve_url_container("minio", "http://seaweedfs:9000")
         except Exception:
             mlflow_url = "http://mlflow:5000"
-            minio_url = "http://minio:9000"
+            minio_url = "http://seaweedfs:9000"
 
         storage_key = os.environ.get("STORAGE_ACCESS_KEY", "minioadmin")
         storage_secret = os.environ.get("STORAGE_SECRET_KEY", "minioadmin")

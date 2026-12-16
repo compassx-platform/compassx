@@ -385,7 +385,7 @@ def _agent_type(service, raw: Optional[str]) -> str:
         if clean not in known:
             return "nova"
     except Exception:
-        if clean not in {"nova", "antigravity", "pi", "opencode", "bash", "claude", "codex", "cursor"}:
+        if clean not in {"nova", "infra", "antigravity", "pi", "opencode", "bash", "claude", "codex", "cursor"}:
             return "nova"
     return clean
 

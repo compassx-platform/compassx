@@ -45,6 +45,13 @@ const AGENT_CONFIGS: Record<string, { name: string; tag: string; badge: string; 
     color: '#4f46e5',
     bg: 'rgba(79, 70, 229, 0.12)',
   },
+  infra: {
+    name: 'Infra',
+    tag: 'infra',
+    badge: 'Deployment',
+    color: '#0f766e',
+    bg: 'rgba(15, 118, 110, 0.12)',
+  },
   antigravity: {
     name: 'Google Antigravity',
     tag: 'agy',
@@ -171,7 +178,7 @@ function relativeTime(value) {
 
 function isCliAgent(agentType?: string | null) {
   const id = (agentType || '').toLowerCase().trim();
-  return Boolean(id) && id !== 'nova' && id !== 'compassx' && id !== 'compass';
+  return Boolean(id) && id !== 'nova' && id !== 'infra' && id !== 'compassx' && id !== 'compass';
 }
 
 export default function AgentRuntimePage() {
@@ -225,6 +232,7 @@ export default function AgentRuntimePage() {
   const [branchesLoading, setBranchesLoading] = useState(false);
   const [agentCatalog, setAgentCatalog] = useState<AgentCatalogItem[]>([
     { id: 'nova', label: 'Nova' },
+    { id: 'infra', label: 'Infra' },
     { id: 'antigravity', label: 'Antigravity' },
     { id: 'pi', label: 'Pi' },
     { id: 'opencode', label: 'OpenCode' },

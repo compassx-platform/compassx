@@ -1,4 +1,8 @@
-"""MinIO service configuration."""
+"""SeaweedFS service configuration.
+
+The setting names stay MINIO_* so existing environment overrides keep working.
+The process they start is SeaweedFS.
+"""
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -11,14 +15,14 @@ class MinioSettings(BaseSettings):
     )
 
     MINIO_IMAGE: str = Field(
-        default="minio/minio:RELEASE.2025-02-28T09-55-16Z",
+        default="chrislusf/seaweedfs:4.53",
         alias="COMPASSX_MINIO_IMAGE",
     )
     MINIO_NAMESPACE: str = Field(default="compassx-jobs", alias="COMPASSX_MINIO_NAMESPACE")
-    MINIO_DEPLOYMENT_NAME: str = Field(default="compassx-minio", alias="COMPASSX_MINIO_DEPLOYMENT_NAME")
-    MINIO_SERVICE_NAME: str = Field(default="minio", alias="COMPASSX_MINIO_SERVICE_NAME")
+    MINIO_DEPLOYMENT_NAME: str = Field(default="compassx-seaweedfs", alias="COMPASSX_MINIO_DEPLOYMENT_NAME")
+    MINIO_SERVICE_NAME: str = Field(default="seaweedfs", alias="COMPASSX_MINIO_SERVICE_NAME")
     MINIO_CONSOLE_SERVICE_NAME: str = Field(
-        default="minio-console",
+        default="seaweedfs-console",
         alias="COMPASSX_MINIO_CONSOLE_SERVICE_NAME",
     )
     MINIO_PORT: int = Field(default=9000, alias="COMPASSX_MINIO_PORT")
@@ -45,7 +49,7 @@ class MinioSettings(BaseSettings):
     )
     MINIO_ROOT_USER: str = Field(default="minioadmin", alias="COMPASSX_MINIO_ROOT_USER")
     MINIO_ROOT_PASSWORD: str = Field(default="minioadmin", alias="COMPASSX_MINIO_ROOT_PASSWORD")
-    MINIO_PVC_NAME: str = Field(default="compassx-minio-data", alias="COMPASSX_MINIO_PVC_NAME")
+    MINIO_PVC_NAME: str = Field(default="compassx-seaweedfs-data", alias="COMPASSX_MINIO_PVC_NAME")
     MINIO_STORAGE_SIZE: str = Field(default="10Gi", alias="COMPASSX_MINIO_STORAGE_SIZE")
 
 

@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ArrowUp, AudioLines, ChevronDown, GitBranch, Loader2, Mic, Monitor } from 'lucide-react';
 import { AttachmentChips, ComposerPlusButton, composeMessage } from '@/modules/agents/components/ComposerPlusMenu';
 import { RuntimeModePicker } from '@/modules/agents/components/RuntimeModePicker';
 
-export type RuntimeAgentType = 'nova' | 'antigravity' | 'pi' | 'opencode' | 'claude' | 'codex' | 'cursor';
+export type RuntimeAgentType = 'nova' | 'infra' | 'antigravity' | 'pi' | 'opencode' | 'claude' | 'codex' | 'cursor';
 
 export interface RuntimeSandboxOption {
   id: string;
@@ -49,6 +50,7 @@ function sandboxStatusColor(status?: string) {
 
 const AGENTS: { id: RuntimeAgentType; label: string }[] = [
   { id: 'nova', label: 'Nova' },
+  { id: 'infra', label: 'Infra' },
   { id: 'antigravity', label: 'Antigravity' },
   { id: 'pi', label: 'Pi' },
   { id: 'opencode', label: 'OpenCode' },
@@ -138,7 +140,7 @@ export function AgentRuntimeComposer({
   const selectedApp = apps.find((item) => item.id === appId);
   const runningApps = apps.filter((item) => item.running);
   const agent = agents.find((item) => item.id === agentType);
-  const showLlm = agentType === 'nova';
+  const showLlm = agentType === 'nova' || agentType === 'infra';
   const selectedLlm = llmModels.find((item) => item.id === llmModel);
   const showBranch = branches.length > 0 || branchesLoading;
   const canSend = (Boolean(value.trim()) || files.length > 0) && !submitting;
@@ -155,6 +157,7 @@ export function AgentRuntimeComposer({
     const close = (event: MouseEvent) => {
       const target = event.target;
       if (target instanceof Node && rootRef.current?.contains(target)) return;
+      if (target instanceof Element && target.closest('[data-composer-menu]')) return;
       setOpenChip(null);
     };
     document.addEventListener('mousedown', close);
@@ -501,31 +504,68 @@ function Menu({
   upward?: boolean;
   align?: 'left' | 'right';
 }) {
+  const anchorRef = useRef<HTMLSpanElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState<{ top: number; left: number } | null>(null);
+
+  useEffect(() => {
+    const place = () => {
+      const anchor = anchorRef.current?.parentElement;
+      const menu = menuRef.current;
+      if (!anchor || !menu) return;
+      const trigger = anchor.getBoundingClientRect();
+      const margin = 8;
+      const width = menu.offsetWidth;
+      const height = menu.offsetHeight;
+      const maxLeft = Math.max(margin, window.innerWidth - width - margin);
+      let left = align === 'right' ? trigger.right - width : trigger.left;
+      left = Math.min(Math.max(left, margin), maxLeft);
+      const below = trigger.bottom + 6;
+      const above = trigger.top - height - 6;
+      let top = upward ? above : below;
+      if (top < margin) top = below;
+      if (top + height > window.innerHeight - margin) top = Math.max(margin, above);
+      setBox({ top, left });
+    };
+    place();
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    return () => {
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
+    };
+  }, [align, upward, children]);
+
   return (
-    <div
-      role="menu"
-      style={{
-        position: 'absolute',
-        top: upward ? undefined : '100%',
-        bottom: upward ? '100%' : undefined,
-        left: align === 'left' ? 0 : undefined,
-        right: align === 'right' ? 0 : undefined,
-        zIndex: 30,
-        minWidth: 220,
-        maxWidth: 360,
-        maxHeight: 280,
-        overflow: 'auto',
-        marginTop: upward ? undefined : 6,
-        marginBottom: upward ? 6 : undefined,
-        background: '#ffffff',
-        border: '1px solid #e4e4e7',
-        borderRadius: 10,
-        boxShadow: '0 12px 32px rgba(15, 23, 42, 0.12)',
-        padding: 4,
-      }}
-    >
-      {children}
-    </div>
+    <>
+      <span ref={anchorRef} />
+      {createPortal(
+        <div
+          ref={menuRef}
+          role="menu"
+          data-composer-menu=""
+          style={{
+            position: 'fixed',
+            top: box?.top ?? 0,
+            left: box?.left ?? 0,
+            visibility: box ? 'visible' : 'hidden',
+            zIndex: 80,
+            minWidth: 180,
+            maxWidth: 'min(360px, calc(100vw - 16px))',
+            maxHeight: 280,
+            overflow: 'auto',
+            background: '#ffffff',
+            border: '1px solid #e4e4e7',
+            borderRadius: 10,
+            boxShadow: '0 12px 32px rgba(15, 23, 42, 0.12)',
+            padding: 4,
+          }}
+        >
+          {children}
+        </div>,
+        document.body,
+      )}
+    </>
   );
 }
 

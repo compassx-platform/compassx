@@ -5,7 +5,7 @@ metadata:
   name: {{ include "compassx.minioFullname" . }}-data
   labels:
     {{- include "compassx.labels" . | nindent 4 }}
-    app.kubernetes.io/component: minio
+    app.kubernetes.io/component: seaweedfs
 spec:
   accessModes:
     - {{ .Values.minio.persistence.accessMode | default "ReadWriteOnce" }}

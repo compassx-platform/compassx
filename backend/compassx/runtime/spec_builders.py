@@ -50,7 +50,7 @@ class BaseSpecBuilder(ABC):
     def __init__(
         self,
         *,
-        minio_endpoint: str = "minio:9000",
+        minio_endpoint: str = "seaweedfs:9000",
         minio_access_key: str = "minioadmin",
         minio_secret_key: str = "minioadmin",
         registry_prefix: str = "",
@@ -352,7 +352,7 @@ class SpecBuilderRegistry:
 
 def default_spec_builders(
     *,
-    minio_endpoint: str = "minio:9000",
+    minio_endpoint: str = "seaweedfs:9000",
     minio_access_key: str = "minioadmin",
     minio_secret_key: str = "minioadmin",
     registry_prefix: str = "",

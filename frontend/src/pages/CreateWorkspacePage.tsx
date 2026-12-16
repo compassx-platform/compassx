@@ -1,7 +1,7 @@
 /**
  * Create Workspace Page.
  * Supports zero-friction creation using Account-Managed Storage (default)
- * or connecting Custom Storage (MinIO, S3, Azure Blob).
+ * or connecting Custom Storage (SeaweedFS, S3, Azure Blob).
  */
 import { useState, FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
@@ -12,6 +12,11 @@ import { isLoggedIn } from "@/lib/auth";
 import { useQueryClient } from "@tanstack/react-query";
 
 const STORAGE_BACKENDS = ["minio", "s3", "azure"] as const;
+const STORAGE_LABELS: Record<(typeof STORAGE_BACKENDS)[number], string> = {
+  minio: "SeaweedFS",
+  s3: "AWS S3",
+  azure: "Azure Blob",
+};
 
 export default function CreateWorkspacePage() {
   const navigate = useNavigate();
@@ -200,13 +205,13 @@ export default function CreateWorkspacePage() {
                 <div className="form-group" style={{ marginBottom: 12 }}>
                   <label className="form-label" style={{ fontSize: "0.8rem", marginBottom: 4, display: "block" }}>Storage Backend</label>
                   <select className="form-input" value={backend} onChange={e => setBackend(e.target.value as typeof backend)}>
-                    {STORAGE_BACKENDS.map(b => <option key={b} value={b}>{b.toUpperCase()}</option>)}
+                    {STORAGE_BACKENDS.map(b => <option key={b} value={b}>{STORAGE_LABELS[b]}</option>)}
                   </select>
                 </div>
 
                 <div className="form-group" style={{ marginBottom: 12 }}>
                   <label className="form-label" style={{ fontSize: "0.8rem", marginBottom: 4, display: "block" }}>{backend === "azure" ? "Account Name" : backend === "s3" ? "Region" : "Endpoint"}</label>
-                  <input className="form-input" value={endpoint} onChange={e => setEndpoint(e.target.value)} placeholder={backend === "minio" ? "http://minio:9000" : backend === "s3" ? "us-east-1" : "myaccount"} required={useCustomStorage} />
+                  <input className="form-input" value={endpoint} onChange={e => setEndpoint(e.target.value)} placeholder={backend === "minio" ? "http://localhost:9000" : backend === "s3" ? "us-east-1" : "myaccount"} required={useCustomStorage} />
                 </div>
                 <div className="form-group" style={{ marginBottom: 12 }}>
                   <label className="form-label" style={{ fontSize: "0.8rem", marginBottom: 4, display: "block" }}>{backend === "azure" ? "Container" : "Bucket"}</label>

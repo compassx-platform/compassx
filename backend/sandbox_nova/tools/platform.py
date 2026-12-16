@@ -34,6 +34,14 @@ PLATFORM_TOOL_SPECS = (
             "payload": {"type": "object"},
         },
     }),
+    ("answer_from_data", "Answer a workspace data question from the dashboards, agents, tables, and notes the person can open. Returns the answer, the source, and any rows.", {
+        "type": "object",
+        "properties": {
+            "question": {"type": "string", "description": "The person's question, or the name of the source they picked."},
+            "choice_id": {"type": "string", "description": "Set when the person picked one of the options from an earlier clarify result."},
+        },
+        "required": ["question"],
+    }),
     ("search_assets", "Search CompassX assets.", {
         "type": "object",
         "properties": {"query": {"type": "string"}},
@@ -97,7 +105,30 @@ PLATFORM_TOOL_SPECS = (
     }),
 )
 
-PLATFORM_TOOL_NAMES = {spec[0] for spec in PLATFORM_TOOL_SPECS}
+INFRA_TOOL_SPECS = (
+    ("infra_status", "List CompassX platform pods or containers for this deployment, with running state, restarts, and age.", {
+        "type": "object",
+        "properties": {},
+    }),
+    ("infra_diagnose", "Explain why a CompassX platform service is not ready. Image pull, crash loop, pending, and scheduling failures are included.", {
+        "type": "object",
+        "properties": {
+            "service": {"type": "string", "description": "Platform service name. Omit to inspect every service that is not ready."},
+        },
+    }),
+    ("infra_logs", "Read the log of one CompassX platform service. This does not change the deployment.", {
+        "type": "object",
+        "properties": {
+            "service": {"type": "string"},
+            "tail": {"type": "integer", "description": "Lines to return, from 50 to 400."},
+            "previous": {"type": "boolean", "description": "Read the last crashed container when the platform keeps one."},
+        },
+        "required": ["service"],
+    }),
+)
+
+INFRA_TOOL_NAMES = {spec[0] for spec in INFRA_TOOL_SPECS}
+PLATFORM_TOOL_NAMES = {spec[0] for spec in PLATFORM_TOOL_SPECS} | INFRA_TOOL_NAMES
 
 
 class PlatformTool(NovaTool):

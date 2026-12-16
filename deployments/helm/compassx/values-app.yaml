@@ -3,7 +3,7 @@
 #     -f ./deployments/azure/values-managed.yaml \
 #     -f ./deployments/helm/compassx/values-app.yaml
 #
-# Leaves MinIO, Airflow, MLflow, Prometheus, Enterprise Gateway, and the
+# Leaves SeaweedFS, Airflow, MLflow, Prometheus, Enterprise Gateway, and the
 # compute pool off. Postgres and Redis still come from the cloud values file.
 minio:
   enabled: false

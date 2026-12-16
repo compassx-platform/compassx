@@ -33,6 +33,11 @@
   min-height: 0;
 }
 
+.skill-builder .secondary-split-sidebar {
+  min-width: 160px;
+  max-width: 420px;
+}
+
 .skill-builder .secondary-split-sidebar-body,
 .skill-builder .secondary-split-main-body {
   overflow: hidden;
@@ -170,6 +175,52 @@
   padding: 0;
 }
 
+.skill-md-view {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 1px;
+  flex-shrink: 0;
+  height: 32px;
+  padding: 0 8px;
+  background: var(--color-surface);
+}
+
+.skill-md-view button {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.skill-md-view button:hover {
+  background: var(--color-surface-hover, #f3f4f6);
+  color: var(--color-text);
+}
+
+.skill-md-view button.is-active {
+  background: var(--color-primary-bg, #ebf2ff);
+  color: var(--color-primary);
+}
+
+.skill-builder-stage-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.skill-builder-stage-body.is-split {
+  flex-direction: row;
+}
+
 .skill-builder-tab {
   display: flex;
   align-items: center;
@@ -220,9 +271,17 @@
   color: #ef4444;
 }
 
+.skill-builder-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .skill-builder-editor {
   flex: 1;
   min-height: 0;
+  min-width: 0;
   width: 100%;
   margin: 0;
   padding: 16px 20px;
@@ -236,6 +295,74 @@
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 13px;
   line-height: 1.6;
+}
+
+.skill-builder-stage-body.is-split .skill-builder-editor,
+.skill-builder-stage-body.is-split .skill-md-preview {
+  width: 50%;
+}
+
+.skill-md-preview {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  padding: 16px 24px 24px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.skill-builder-stage-body.is-split .skill-md-preview {
+  border-left: 1px solid var(--color-border, #e5e7eb);
+}
+
+.skill-md-preview h1,
+.skill-md-preview h2,
+.skill-md-preview h3 {
+  margin: 0 0 10px;
+  line-height: 1.3;
+}
+
+.skill-md-preview h1 { font-size: 1.45rem; }
+.skill-md-preview h2 { font-size: 1.15rem; margin-top: 18px; }
+.skill-md-preview h3 { font-size: 1rem; margin-top: 14px; }
+
+.skill-md-preview p,
+.skill-md-preview ul,
+.skill-md-preview ol {
+  margin: 0 0 10px;
+}
+
+.skill-md-preview ul,
+.skill-md-preview ol {
+  padding-left: 1.25rem;
+}
+
+.skill-md-preview pre {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  overflow: auto;
+  border-radius: 6px;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border, #e5e7eb);
+}
+
+.skill-md-preview code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.9em;
+}
+
+.skill-md-preview :not(pre) > code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--color-bg);
+}
+
+.skill-md-empty {
+  margin: 0;
+  color: var(--color-text-muted);
 }
 
 .skill-builder-editor:focus {

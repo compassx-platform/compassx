@@ -93,7 +93,7 @@ These are mainly for advanced use, debugging, and infrastructure inspection — 
 | Frontend UI | http://localhost:5173 | Main user interface |
 | Backend API Docs | http://localhost:8000/api/swagger/docs | Interactive Swagger UI |
 | Backend Health | http://localhost:8000/healthcheck | API healthcheck endpoint |
-| MinIO Console | http://localhost:9001 | User: `minioadmin` \| Pass: `minioadmin` |
+| SeaweedFS S3 | http://localhost:9000 | Access key `minioadmin`, secret `minioadmin`. Filer UI on port 9001 |
 | Airflow UI | http://localhost:8080 | User: `admin` \| Pass: `admin` |
 | Enterprise Gateway | http://localhost:8888 | Jupyter kernel gateway |
 | Prometheus | http://localhost:9090 | Metrics & cluster monitoring |

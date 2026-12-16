@@ -55,7 +55,7 @@ docker compose -f deployments/docker-compose/docker-compose.yml up -d
 
 ### Deployment mode
 
-A profile chooses where services run. A mode chooses which services start. The default mode is `full` (the whole platform). `app` starts only Postgres, Redis, the backend, and the frontend. MinIO, Airflow, Enterprise Gateway, MLflow, and Prometheus stay off, and object storage is set to `local`.
+A profile chooses where services run. A mode chooses which services start. The default mode is `full` (the whole platform). `app` starts only Postgres, Redis, the backend, and the frontend. SeaweedFS, Airflow, Enterprise Gateway, MLflow, and Prometheus stay off, and object storage is set to `local`.
 
 ```bash
 ./compassx up --mode app

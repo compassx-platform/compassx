@@ -12,6 +12,7 @@ from app.models.agents import Agent, AgentSkillAttachment, Skill, SkillFile, Ski
 NAME_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 RUNTIME_AGENT_TYPES = frozenset({
     "nova",
+    "infra",
     "claude",
     "codex",
     "antigravity",

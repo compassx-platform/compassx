@@ -181,8 +181,8 @@ class PortForwardSpec:
 DEFAULT_K8S_SERVICE_NAMES: dict[str, tuple[str, int]] = {
     "postgres":           ("compassx-postgres",           5432),
     "redis":              ("compassx-redis",              6379),
-    "minio":              ("minio",                       9000),
-    "minio-console":      ("minio-console",               9001),
+    "minio":              ("seaweedfs",                   9000),
+    "minio-console":      ("seaweedfs-console",           9001),
     "airflow":            ("compassx-airflow",            8080),
     "enterprise-gateway": ("compassx-enterprise-gateway", 8888),
     "jupyter-server":     ("compassx-jupyter-server",     8889),
@@ -196,7 +196,7 @@ DEFAULT_K8S_SERVICE_NAMES: dict[str, tuple[str, int]] = {
 _DEPLOYMENT_NAMES: dict[str, str] = {
     "postgres":           "compassx-postgres",
     "redis":              "compassx-redis",
-    "minio":              "minio",
+    "minio":              "compassx-seaweedfs",
     "airflow":            "compassx-airflow",
     "enterprise-gateway": "compassx-enterprise-gateway",
     "jupyter-server":     "compassx-jupyter-server",

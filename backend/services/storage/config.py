@@ -19,7 +19,7 @@ class StorageSettings(BaseSettings):
     STORAGE_NOTEBOOKS_BUCKET: str = "compassx-notebooks"
     STORAGE_NOTEBOOKS_PREFIX: str = "notebooks/"
 
-    MINIO_INTERNAL_ENDPOINT: str = "http://minio:9000"
+    MINIO_INTERNAL_ENDPOINT: str = "http://seaweedfs:9000"
     MINIO_EXTERNAL_ENDPOINT: str = "http://127.0.0.1:9000"
     MINIO_ACCESS_KEY: str = "minioadmin"
     MINIO_SECRET_KEY: str = "minioadmin"

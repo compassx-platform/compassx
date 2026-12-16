@@ -7144,7 +7144,7 @@ export default function DataCatalog() {
       {showStorageModal && (
         <Dialog
           title="Register Storage Backend"
-          subtitle="Connect Azure, AWS S3, or MinIO for Iceberg table and volume storage."
+          subtitle="Connect Azure, AWS S3, or SeaweedFS for Iceberg table and volume storage."
           onClose={() => setShowStorageModal(false)}
         >
           <div className="uc-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
@@ -7158,7 +7158,7 @@ export default function DataCatalog() {
                 <select className="input-field" value={storageForm.provider} onChange={(e) => setStorageForm({ ...storageForm, provider: e.target.value })}>
                   <option value="azure">Azure Blob / ADLS Gen2</option>
                   <option value="s3">AWS S3</option>
-                  <option value="minio">MinIO</option>
+                  <option value="minio">SeaweedFS</option>
                 </select>
               </label>
             </div>

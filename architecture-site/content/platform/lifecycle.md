@@ -20,7 +20,7 @@ Consecutive services that share a launcher run as one group. A mode with no laun
 
 ## Health checks
 
-`HealthChecker` uses the host registry. HTTP paths are backend `/healthcheck`, minio `/minio/health/live`, airflow `/health`, enterprise-gateway `/api`, jupyter-server `/api`, prometheus `/-/healthy`, frontend `/`, omnigent-server `/health`, and mlflow `/health`. Any other service, or a non-HTTP protocol, is a TCP connect. The connect timeout is `3` seconds. Each service is tried once plus `2` retries, with a backoff of `0.5` seconds times the attempt number.
+`HealthChecker` uses the host registry. HTTP paths are backend `/healthcheck`, minio `/`, airflow `/health`, enterprise-gateway `/api`, jupyter-server `/api`, prometheus `/-/healthy`, frontend `/`, omnigent-server `/health`, and mlflow `/health`. The minio path is the SeaweedFS S3 port. A 403 is healthy. Any other service, or a non-HTTP protocol, is a TCP connect. The connect timeout is `3` seconds. Each service is tried once plus `2` retries, with a backoff of `0.5` seconds times the attempt number.
 
 An HTTP status below `500` is healthy. `500` and above is unhealthy, cause `http-{code}`, message `'{name}' responded {code} at {url}. Service is reachable but failing internally — check its logs: \`compassx logs {name}\`.`
 

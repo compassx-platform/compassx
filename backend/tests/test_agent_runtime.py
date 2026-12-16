@@ -284,13 +284,16 @@ class TestAgentAdapters(unittest.TestCase):
         self.assertIn("codex --dangerously-bypass-approvals-and-sandbox", agent_inner_command("codex", "ars_1"))
         self.assertIn("cursor-agent", agent_inner_command("cursor", "ars_1"))
         ids = [item["id"] for item in agent_registry.catalog()]
-        self.assertEqual(ids, ["nova", "antigravity", "pi", "opencode", "claude", "codex", "cursor"])
+        self.assertEqual(ids, ["nova", "infra", "antigravity", "pi", "opencode", "claude", "codex", "cursor"])
+        self.assertIn("NOVA_AGENT='infra'", agent_inner_command("infra", "ars_1"))
         self.assertIn("nova serve", agent_inner_command("nova", "ars_1"))
 
     def test_nova_and_cli_agents_are_isolated(self):
         from app.sandbox.agents import is_cli_agent, is_nova_agent
 
         self.assertTrue(is_nova_agent("nova"))
+        self.assertTrue(is_nova_agent("infra"))
+        self.assertFalse(is_cli_agent("infra"))
         self.assertFalse(is_cli_agent("nova"))
         self.assertTrue(is_cli_agent("antigravity"))
         self.assertFalse(is_nova_agent("antigravity"))

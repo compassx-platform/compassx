@@ -51,6 +51,7 @@ apply_mode_environment()
 from app.data.models import data_catalog, dataset  # noqa: E402, F401
 from app.catalog import models as unified_catalog_models  # noqa: E402, F401
 from app.agents.models import agents as agents_models  # noqa: E402, F401
+from app.ask import models as ask_models  # noqa: E402, F401
 from app.compute.models import compute_resources  # noqa: E402, F401
 from app.dashboards.models import dashboard  # noqa: E402, F401
 from app.jobs.models import job as jobs_job_models  # noqa: E402, F401
@@ -112,6 +113,7 @@ from app.routes import lifecycle_routes  # noqa: E402
 from app.user_manager.routes import setup_routes as um_setup_routes  # noqa: E402
 from app.user_manager.routes import auth_routes as um_auth_routes    # noqa: E402
 from app.user_manager.routes import account_routes as um_account_routes  # noqa: E402
+from app.user_manager.routes import storage_routes as um_storage_routes  # noqa: E402
 from app.user_manager.routes import workspace_member_routes as um_ws_member_routes  # noqa: E402
 from app.user_manager.routes import invite_routes as um_invite_routes  # noqa: E402
 from app.user_manager.routes import entry_point_routes as um_entry_point_routes  # noqa: E402
@@ -690,6 +692,8 @@ app.include_router(agent_routes.router)
 app.include_router(agent_context_routes.router)
 app.include_router(skill_routes.router)
 app.include_router(chat_routes.router)
+from app.ask.routes import router as ask_routes
+app.include_router(ask_routes)
 app.include_router(stream_routes.router)
 app.include_router(llm_call_routes.router)
 app.include_router(budget_routes.router)
@@ -727,6 +731,7 @@ app.include_router(workspace_ws_routes.router)
 app.include_router(um_setup_routes.router)
 app.include_router(um_auth_routes.router)
 app.include_router(um_account_routes.router)
+app.include_router(um_storage_routes.router)
 app.include_router(um_ws_member_routes.router)
 app.include_router(um_invite_routes.router)
 app.include_router(um_entry_point_routes.router)

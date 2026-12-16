@@ -9,7 +9,7 @@
 #   - Frontend + API : http://localhost:18080  (ingress-nginx port-forward)
 #
 #   OPTIONAL (un-comment in kubernetes.exposed_services below):
-#   - MinIO Console  : http://localhost:9001
+#   - SeaweedFS filer: http://localhost:9001
 #   - Airflow UI     : http://localhost:8080
 #   - Prometheus     : http://localhost:9090
 #   - MLflow UI      : http://localhost:5555
@@ -65,7 +65,7 @@ kubernetes:
     - frontend        # localhost:18080 → ingress-nginx-controller:80  (REQUIRED)
 
     # Developer tool UIs — un-comment to enable:
-    # - minio-console  # localhost:9001  (MinIO Console)
+    # - minio-console  # localhost:9001  (SeaweedFS filer)
     # - airflow        # localhost:8080  (Airflow UI)
     # - prometheus     # localhost:9090  (Prometheus)
     # - mlflow         # localhost:5555  (MLflow UI)

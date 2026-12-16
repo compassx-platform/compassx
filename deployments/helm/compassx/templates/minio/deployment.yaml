@@ -5,38 +5,48 @@ metadata:
   name: {{ include "compassx.minioFullname" . }}
   labels:
     {{- include "compassx.labels" . | nindent 4 }}
-    app.kubernetes.io/component: minio
+    app.kubernetes.io/component: seaweedfs
 spec:
   replicas: 1
   selector:
     matchLabels:
       {{- include "compassx.selectorLabels" . | nindent 6 }}
-      app.kubernetes.io/component: minio
+      app.kubernetes.io/component: seaweedfs
   template:
     metadata:
       labels:
         {{- include "compassx.labels" . | nindent 8 }}
-        app.kubernetes.io/component: minio
+        app.kubernetes.io/component: seaweedfs
     spec:
       {{- with .Values.global.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       containers:
-        - name: minio
+        - name: seaweedfs
           image: "{{ .Values.global.imageRegistry | default "" }}{{ if .Values.global.imageRegistry }}/{{ end }}{{ .Values.minio.image.repository }}:{{ .Values.minio.image.tag }}"
           imagePullPolicy: {{ .Values.minio.image.pullPolicy }}
           command:
-            - server
-            - /data
-            - --console-address
-            - ":9001"
+            - /bin/sh
+            - -ec
+            - |
+              umask 077
+              ak=$(printf '%s' "$MINIO_ROOT_USER" | sed 's/\\/\\\\/g; s/"/\\"/g')
+              sk=$(printf '%s' "$MINIO_ROOT_PASSWORD" | sed 's/\\/\\\\/g; s/"/\\"/g')
+              printf '%s\n' "{\"identities\":[{\"name\":\"compassx\",\"credentials\":[{\"accessKey\":\"${ak}\",\"secretKey\":\"${sk}\"}],\"actions\":[\"Admin\",\"Read\",\"List\",\"Tagging\",\"Write\"]}]}" > /tmp/s3.json
+              exec /usr/bin/weed -logtostderr=true server -dir=/data -volume.max=0 -master.volumeSizeLimitMB=1024 -s3 -s3.port=9000 -s3.config=/tmp/s3.json -metricsPort=9324
           ports:
             - name: api
               containerPort: {{ .Values.minio.service.api.targetPort }}
               protocol: TCP
-            - name: console
-              containerPort: {{ .Values.minio.service.console.targetPort }}
+            - name: filer
+              containerPort: 8888
+              protocol: TCP
+            - name: master
+              containerPort: 9333
+              protocol: TCP
+            - name: metrics
+              containerPort: 9324
               protocol: TCP
           env:
             - name: MINIO_ROOT_USER
@@ -51,17 +61,17 @@ spec:
               mountPath: /data
           livenessProbe:
             httpGet:
-              path: /minio/health/live
-              port: {{ .Values.minio.service.api.targetPort }}
-            initialDelaySeconds: 30
+              path: /cluster/status
+              port: 9333
+            initialDelaySeconds: 20
             periodSeconds: 15
             timeoutSeconds: 5
             failureThreshold: 6
           readinessProbe:
             httpGet:
-              path: /minio/health/live
-              port: {{ .Values.minio.service.api.targetPort }}
-            initialDelaySeconds: 15
+              path: /cluster/status
+              port: 9333
+            initialDelaySeconds: 5
             periodSeconds: 10
             timeoutSeconds: 5
             failureThreshold: 3

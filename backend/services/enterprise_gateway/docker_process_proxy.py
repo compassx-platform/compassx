@@ -76,7 +76,7 @@ class DockerCompassXProcessProxy(CompassXProcessProxy):
         notebook_path = env.get("KERNEL_NOTEBOOK_PATH") or env.get("NOTEBOOK_PATH") or env.get("COMPASSX_NOTEBOOK_PATH") or ""
         notebook_id = env.get("KERNEL_NOTEBOOK_ID") or env.get("NOTEBOOK_ID") or ""
         mlflow_tracking_uri = env.get("KERNEL_MLFLOW_TRACKING_URI") or env.get("MLFLOW_TRACKING_URI") or os.environ.get("MLFLOW_TRACKING_URI", "http://mlflow:5000")
-        mlflow_s3_endpoint = env.get("KERNEL_MLFLOW_S3_ENDPOINT_URL") or env.get("MLFLOW_S3_ENDPOINT_URL") or os.environ.get("MLFLOW_S3_ENDPOINT_URL", "http://minio:9000")
+        mlflow_s3_endpoint = env.get("KERNEL_MLFLOW_S3_ENDPOINT_URL") or env.get("MLFLOW_S3_ENDPOINT_URL") or os.environ.get("MLFLOW_S3_ENDPOINT_URL", "http://seaweedfs:9000")
         aws_access_key = env.get("KERNEL_AWS_ACCESS_KEY_ID") or env.get("AWS_ACCESS_KEY_ID") or os.environ.get("AWS_ACCESS_KEY_ID", "minioadmin")
         aws_secret_key = env.get("KERNEL_AWS_SECRET_ACCESS_KEY") or env.get("AWS_SECRET_ACCESS_KEY") or os.environ.get("AWS_SECRET_ACCESS_KEY", "minioadmin")
         aws_region = env.get("KERNEL_AWS_DEFAULT_REGION") or env.get("AWS_DEFAULT_REGION") or os.environ.get("AWS_DEFAULT_REGION", "us-east-1")

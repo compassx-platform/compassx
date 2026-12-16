@@ -266,6 +266,34 @@ export const fetchWorkspacesAdmin = async (): Promise<WorkspaceAdminOut[]> =>
 
 // ── Account admin — audit log ──────────────────────────────────────────────────
 
+export interface StorageBuckets {
+  available: boolean;
+  reason: string;
+  buckets: string[];
+}
+
+export interface StorageEntry {
+  name: string;
+  kind: "folder" | "file";
+  prefix: string;
+  key: string;
+  size: number | null;
+  last_modified: string | null;
+}
+
+export interface StorageListing {
+  bucket: string;
+  prefix: string;
+  entries: StorageEntry[];
+  truncated: boolean;
+}
+
+export const fetchStorageBuckets = async (): Promise<StorageBuckets> =>
+  (await api.get("/api/um/account/storage/buckets")).data;
+
+export const fetchStorageObjects = async (bucket: string, prefix: string): Promise<StorageListing> =>
+  (await api.get("/api/um/account/storage/objects", { params: { bucket, prefix } })).data;
+
 export const fetchAuditLog = async (params?: {
   actor_user_id?: string; action?: string; workspace_id?: string;
   limit?: number; offset?: number;
@@ -373,6 +401,17 @@ export const useWorkspacesAdmin = () =>
 
 export const useAuditLog = (params?: Parameters<typeof fetchAuditLog>[0]) =>
   useQuery({ queryKey: ["um-audit-log", params], queryFn: () => fetchAuditLog(params), staleTime: 15_000 });
+
+export const useStorageBuckets = (enabled = true) =>
+  useQuery({ queryKey: ["um-storage-buckets"], queryFn: fetchStorageBuckets, enabled, retry: false });
+
+export const useStorageObjects = (bucket: string, prefix: string, enabled = true) =>
+  useQuery({
+    queryKey: ["um-storage-objects", bucket, prefix],
+    queryFn: () => fetchStorageObjects(bucket, prefix),
+    enabled: enabled && !!bucket,
+    retry: false,
+  });
 
 export const useWorkspaceMembers = (workspaceId: string) =>
   useQuery({

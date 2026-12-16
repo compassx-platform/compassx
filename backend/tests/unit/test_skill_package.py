@@ -205,6 +205,7 @@ def test_pi_launch_uses_gateway_model_without_printing_the_key():
 def test_runtime_skills_directories():
     expected = {
         "nova": "/opt/compassx/skills",
+        "infra": "/opt/compassx/skills",
         "claude": "/root/.claude/skills",
         "codex": "/root/.agents/skills",
         "antigravity": "/root/.gemini/skills",

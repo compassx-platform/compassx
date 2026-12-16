@@ -58,7 +58,10 @@ class NovaSandboxController:
             return
         name = f"cx_{session.id.replace('-', '_')}"
         exec_fn(session.sandbox_id, f"tmux kill-session -t {name} 2>/dev/null || true", timeout=10)
-        result = exec_fn(session.sandbox_id, detached_start_command("nova", session.id, "/workspace"), timeout=30)
+        agent = (getattr(session, "agent_type", None) or "nova").lower().strip()
+        if agent not in ("nova", "infra"):
+            agent = "nova"
+        result = exec_fn(session.sandbox_id, detached_start_command(agent, session.id, "/workspace"), timeout=30)
         if not result.success:
             detail = (result.stderr or result.stdout or "Failed to start Nova in the sandbox.").strip()
             raise RuntimeError(detail[:500])
@@ -157,8 +160,10 @@ class NovaSandboxController:
                 token = get_or_create_workspace_gateway_token(workspace_id)
             except Exception:
                 logger.warning("Workspace gateway token unavailable for Nova sandbox", exc_info=True)
+        agent = (getattr(session, "agent_type", None) or "nova").lower().strip()
         env = {
             "NOVA_SESSION_ID": session.id,
+            "NOVA_AGENT": "infra" if agent == "infra" else "nova",
             "NOVA_MODEL": (llm_model or session.llm_model or "").strip(),
             "NOVA_WORKSPACE": "/workspace",
             "OPENAI_BASE_URL": gateway,
@@ -219,7 +224,7 @@ class NovaSandboxController:
         command = (
             "python3 -c \"import os, pathlib, shlex; "
             "pathlib.Path('/run/compassx').mkdir(parents=True, exist_ok=True); "
-            "keys=['NOVA_SESSION_ID','NOVA_MODEL','NOVA_WORKSPACE','OPENAI_BASE_URL','OPENAI_API_KEY','COMPASSX_API_URL','COMPASSX_WORKSPACE_ID','GIT_TOKEN','GIT_USERNAME']; "
+            "keys=['NOVA_SESSION_ID','NOVA_AGENT','NOVA_MODEL','NOVA_WORKSPACE','OPENAI_BASE_URL','OPENAI_API_KEY','COMPASSX_API_URL','COMPASSX_WORKSPACE_ID','GIT_TOKEN','GIT_USERNAME']; "
             "lines=[k+'='+shlex.quote(os.environ[k]) for k in keys if os.environ.get(k)]; "
             "pathlib.Path('/run/compassx/nova.env').write_text(chr(10).join(lines)+chr(10)); "
             "os.chmod('/run/compassx/nova.env', 0o600)\""

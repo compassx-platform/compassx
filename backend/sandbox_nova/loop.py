@@ -9,7 +9,7 @@ from typing import Any
 from sandbox_nova.config import NovaSettings
 from sandbox_nova.llm import GatewayLLM
 from sandbox_nova.modes import mode_prompt, normalize_mode, reply_kind, tool_definitions
-from sandbox_nova.prompt import SYSTEM_PROMPT
+from sandbox_nova.prompt import INFRA_PROMPT, SYSTEM_PROMPT
 from sandbox_nova.tools.registry import ToolRegistry
 from sandbox_nova.transcript import TranscriptStore
 
@@ -22,15 +22,17 @@ class NovaAgentLoop:
         self.llm = llm
         self.tools = tools
         self.transcript = transcript
-        self.messages: list[dict[str, Any]] = [{"role": "system", "content": SYSTEM_PROMPT}]
+        prompt = INFRA_PROMPT if settings.agent == "infra" else SYSTEM_PROMPT
+        self.messages: list[dict[str, Any]] = [{"role": "system", "content": prompt}]
 
     def handle_turn(self, prompt: str, model: str | None = None, mode: str | None = None) -> None:
         selected = normalize_mode(mode)
+        infra = self.settings.agent == "infra"
         self.transcript.append("user", prompt)
-        addendum = mode_prompt(selected)
+        addendum = "" if infra else mode_prompt(selected)
         self.messages.append({"role": "user", "content": f"{addendum}\n\n{prompt}" if addendum else prompt})
-        print(f"Nova: {prompt}\n", flush=True)
-        visible_tools = tool_definitions(self.tools.openai_tools(), selected)
+        print(f"{'Infra' if infra else 'Nova'}: {prompt}\n", flush=True)
+        visible_tools = self.tools.openai_tools() if infra else tool_definitions(self.tools.openai_tools(), selected)
         allowed = {((item.get("function") or {}).get("name")) for item in visible_tools}
         limit = self.settings.max_turns
         steps = 0

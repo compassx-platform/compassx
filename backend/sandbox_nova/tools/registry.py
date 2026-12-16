@@ -7,7 +7,7 @@ from typing import Any, Iterable
 from sandbox_nova.config import NovaSettings
 from sandbox_nova.tools.base import NovaTool
 from sandbox_nova.tools.local import ListFilesTool, ReadFileTool, RunPythonTool, RunShellTool, WriteFileTool, WritePlanTool
-from sandbox_nova.tools.platform import PLATFORM_TOOL_SPECS, PlatformTool
+from sandbox_nova.tools.platform import INFRA_TOOL_SPECS, PLATFORM_TOOL_SPECS, PlatformTool
 
 
 class ToolRegistry:
@@ -36,6 +36,11 @@ class ToolRegistry:
 
 
 def build_default_registry(settings: NovaSettings) -> ToolRegistry:
+    if settings.agent == "infra":
+        registry = ToolRegistry()
+        for name, description, parameters in INFRA_TOOL_SPECS:
+            registry.register(PlatformTool(name, description, parameters, settings))
+        return registry
     registry = ToolRegistry([
         RunPythonTool(settings.workspace_root, settings.tool_timeout_s),
         RunShellTool(settings.workspace_root, settings.tool_timeout_s),

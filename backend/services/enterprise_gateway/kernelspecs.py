@@ -85,10 +85,10 @@ def generate_kernel_json(
 
     try:
         resolved_mlflow_url = try_resolve_url_container("mlflow", "http://mlflow:5000")
-        resolved_minio_url = try_resolve_url_container("minio", "http://minio:9000")
+        resolved_minio_url = try_resolve_url_container("minio", "http://seaweedfs:9000")
     except Exception:
         resolved_mlflow_url = "http://mlflow:5000"
-        resolved_minio_url = "http://minio:9000"
+        resolved_minio_url = "http://seaweedfs:9000"
 
     tracking_uri = mlflow_tracking_uri or resolved_mlflow_url
     s3_endpoint = mlflow_s3_endpoint_url or resolved_minio_url
@@ -153,9 +153,9 @@ def build_kernelspec_configmap(
             mlflow_tracking_uri = "http://mlflow:5000"
     if not mlflow_s3_endpoint_url:
         try:
-            mlflow_s3_endpoint_url = try_resolve_url_container("minio", "http://minio:9000")
+            mlflow_s3_endpoint_url = try_resolve_url_container("minio", "http://seaweedfs:9000")
         except Exception:
-            mlflow_s3_endpoint_url = "http://minio:9000"
+            mlflow_s3_endpoint_url = "http://seaweedfs:9000"
 
     data = {}
     for runtime in RUNTIMES:

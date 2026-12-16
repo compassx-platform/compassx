@@ -1,4 +1,4 @@
-"""MinIO service manager."""
+"""SeaweedFS service manager."""
 import logging
 
 from kubernetes import client
@@ -58,6 +58,7 @@ class MinioManager(BaseServiceManager):
             else:
                 raise
 
+        self._retire_legacy(namespace)
         deployment = build_minio_deployment(namespace)
         try:
             apps.replace_namespaced_deployment(
@@ -84,7 +85,7 @@ class MinioManager(BaseServiceManager):
                 else:
                     raise
 
-        return ServiceStatus(phase=ServicePhase.STARTING, message="MinIO starting.", details=self._details())
+        return ServiceStatus(phase=ServicePhase.STARTING, message="SeaweedFS starting.", details=self._details())
 
     def stop(self) -> ServiceStatus:
         namespace = minio_settings.MINIO_NAMESPACE
@@ -100,7 +101,7 @@ class MinioManager(BaseServiceManager):
             except ApiException as exc:
                 if exc.status != 404:
                     raise
-        return ServiceStatus(phase=ServicePhase.STOPPED, message="MinIO stopped.", details=self._details())
+        return ServiceStatus(phase=ServicePhase.STOPPED, message="SeaweedFS stopped.", details=self._details())
 
     def restart(self) -> ServiceStatus:
         return self.start()
@@ -115,11 +116,11 @@ class MinioManager(BaseServiceManager):
             )
             available = deploy.status.available_replicas or 0
             phase = ServicePhase.RUNNING if available >= 1 else ServicePhase.STARTING
-            msg = "MinIO running." if available >= 1 else "MinIO starting."
+            msg = "SeaweedFS running." if available >= 1 else "SeaweedFS starting."
             return ServiceStatus(phase=phase, message=msg, details=self._details())
         except ApiException as exc:
             if exc.status == 404:
-                return ServiceStatus(phase=ServicePhase.STOPPED, message="MinIO not deployed.", details=self._details())
+                return ServiceStatus(phase=ServicePhase.STOPPED, message="SeaweedFS not deployed.", details=self._details())
             raise
 
     def get_resource_usage(self) -> ServiceResourceUsage:
@@ -129,7 +130,30 @@ class MinioManager(BaseServiceManager):
         fs = MinioFS()
         for bucket in bucket_names():
             fs.ensure_bucket(bucket)
-        logger.info("minio: buckets ready: %s", ", ".join(bucket_names()))
+        logger.info("seaweedfs: buckets ready: %s", ", ".join(bucket_names()))
+
+    def _retire_legacy(self, namespace: str) -> None:
+        """Remove a previously deployed MinIO server when the names have changed."""
+        current = {
+            minio_settings.MINIO_DEPLOYMENT_NAME,
+            minio_settings.MINIO_SERVICE_NAME,
+            minio_settings.MINIO_CONSOLE_SERVICE_NAME,
+        }
+        core = get_k8s_client().core()
+        apps = get_k8s_client().apps()
+        legacy = (
+            (apps.delete_namespaced_deployment, "compassx-minio"),
+            (core.delete_namespaced_service, "minio"),
+            (core.delete_namespaced_service, "minio-console"),
+        )
+        for delete_fn, name in legacy:
+            if name in current:
+                continue
+            try:
+                delete_fn(name=name, namespace=namespace)
+            except ApiException as exc:
+                if exc.status != 404:
+                    logger.warning("seaweedfs: could not remove legacy %s: %s", name, exc.status)
 
     def _details(self) -> dict:
         external_ui_url = minio_settings.MINIO_CONSOLE_EXTERNAL_URL.strip()

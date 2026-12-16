@@ -5,7 +5,7 @@ metadata:
   name: {{ include "compassx.minioFullname" . }}
   labels:
     {{- include "compassx.labels" . | nindent 4 }}
-    app.kubernetes.io/component: minio
+    app.kubernetes.io/component: seaweedfs
 spec:
   type: {{ .Values.minio.service.api.type }}
   ports:
@@ -19,5 +19,5 @@ spec:
       name: console
   selector:
     {{- include "compassx.selectorLabels" . | nindent 4 }}
-    app.kubernetes.io/component: minio
+    app.kubernetes.io/component: seaweedfs
 {{- end }}

@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Building2, ScrollText, Settings, Users, type LucideIcon } from "lucide-react";
+import { Building2, HardDrive, ScrollText, Settings, Users, type LucideIcon } from "lucide-react";
 import { CompassXLogo } from "@/components/common/CompassXLogo";
 import {
   useMe, useUsers, useCreateUser, useInvites, useGroups, useWorkspacesAdmin, useAuditLog,
@@ -14,21 +14,23 @@ import { PageTabs } from "@/components/common/PageTabs";
 import AccountSettingsPage from "./AccountSettingsPage";
 import { ServicePrincipalsTab } from "./ServicePrincipalsTab";
 import { GroupDetailsPanel } from "./GroupDetailsPanel";
+import StorageSection from "./StorageSection";
 
 const IDENTITY_TABS = ["Users", "Groups", "Service Principals", "Invites"] as const;
 type IdentityTab = typeof IDENTITY_TABS[number];
-export type Section = "identity" | "workspaces" | "audit" | "settings";
+export type Section = "identity" | "workspaces" | "audit" | "storage" | "settings";
 
 const SIDE_ITEMS: { id: Section; label: string; icon: LucideIcon }[] = [
   { id: "identity", label: "Identity", icon: Users },
   { id: "workspaces", label: "Workspaces", icon: Building2 },
+  { id: "storage", label: "Storage", icon: HardDrive },
   { id: "audit", label: "Audit", icon: ScrollText },
   { id: "settings", label: "Settings", icon: Settings },
 ];
 
 function readSection(params: URLSearchParams): Section {
   const section = params.get("section");
-  if (section === "workspaces" || section === "audit" || section === "settings" || section === "identity") return section;
+  if (section === "workspaces" || section === "audit" || section === "storage" || section === "settings" || section === "identity") return section;
   if (params.get("tab") === "settings") return "settings";
   return "identity";
 }
@@ -654,6 +656,7 @@ export default function AccountConsolePage() {
                   <p className="page-subtitle">
                     {section === "identity" && "Manage users, groups, service principals, and invites."}
                     {section === "workspaces" && "Workspaces in this account."}
+                    {section === "storage" && "Buckets and files on the account object store."}
                     {section === "audit" && "Recent account activity."}
                   </p>
                 </div>
@@ -673,6 +676,7 @@ export default function AccountConsolePage() {
             {section === "identity" && identityTab === "Service Principals" && <ServicePrincipalsTab />}
             {section === "identity" && identityTab === "Invites" && <InvitesTab />}
             {section === "workspaces" && <WorkspacesTab />}
+            {section === "storage" && <StorageSection />}
             {section === "audit" && <AuditLogTab />}
             {section === "settings" && <AccountSettingsPage embedded />}
         </div>

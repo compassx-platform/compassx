@@ -363,6 +363,8 @@ export default function App() {
                   <Route path="compute/sandboxes/:sandboxId" element={<ComputeSandboxTerminalPage />} />
                   <Route path="compute/:resourceId" element={<ComputeResourceDetailPage />} />
                   <Route path="monitoring" element={<UMSuspense><MonitoringPage /></UMSuspense>} />
+                  <Route path="ask" element={<Navigate to="../agent-runtime" relative="path" replace />} />
+                  <Route path="ask/:conversationId" element={<Navigate to="../../agent-runtime" relative="path" replace />} />
                   <Route path="dashboards" element={<DashboardsPage />} />
                   <Route path="dashboards/:dashboardId" element={<DashboardEditorPage />} />
                   <Route path="dashboards/:dashboardId/edit" element={<DashboardEditorPage />} />

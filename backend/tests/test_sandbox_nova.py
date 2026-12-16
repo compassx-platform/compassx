@@ -143,6 +143,10 @@ class TestSandboxNova(unittest.TestCase):
             names = [item["function"]["name"] for item in tool_definitions(registry.openai_tools(), "plan")]
             self.assertIn("write_plan", names)
             self.assertNotIn("write_file", names)
+            ask_names = [item["function"]["name"] for item in tool_definitions(registry.openai_tools(), "ask")]
+            self.assertIn("answer_from_data", ask_names)
+            self.assertNotIn("write_file", ask_names)
+            self.assertNotIn("sql_warehouse", ask_names)
             self.assertNotIn("create_plan", names)
             loop = NovaAgentLoop(settings, llm, registry, transcript)
             loop.handle_turn("plan the note", mode="plan")

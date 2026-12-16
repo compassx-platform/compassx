@@ -340,15 +340,16 @@ externalRedis:
   existingSecret: ""
 
 # ------------------------------------------------------------------------------
-# MinIO / Object Storage
+# SeaweedFS object storage. The values key stays `minio` so overlays that set
+# minio.enabled still turn the bundled store on or off.
 # ------------------------------------------------------------------------------
 minio:
   enabled: true
 
   image:
-    repository: minio/minio
+    repository: chrislusf/seaweedfs
     pullPolicy: IfNotPresent
-    tag: "RELEASE.2025-02-28T09-55-16Z"
+    tag: "4.53"
 
   auth:
     rootUser: "minioadmin"
@@ -362,7 +363,7 @@ minio:
     console:
       type: ClusterIP
       port: 9001
-      targetPort: 9001
+      targetPort: 8888
 
   persistence:
     enabled: true

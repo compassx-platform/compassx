@@ -254,11 +254,19 @@ def delete_session(session_id: str):
 
 
 
+def _person_id(request: Request) -> str | None:
+    ctx = getattr(request.state, "workspace", None)
+    user_id = str(getattr(ctx, "principal_id", "") or "")
+    if not user_id or user_id.startswith("id_app_"):
+        return None
+    return user_id
+
+
 @router.post("/sessions/{session_id}/start", response_model=AgentChatMessage)
-def start_session(session_id: str, body: SendMessageRequest):
+def start_session(session_id: str, body: SendMessageRequest, request: Request):
     """Start the selected agent in tmux and deliver the first prompt."""
     from app.agent_runtime.http.sessions.application.start_session import start_session as start_session_action
-    return start_session_action(session_id, body)
+    return start_session_action(session_id, body, _person_id(request))
 
 
 @router.post("/sessions/{session_id}/notices/sync", response_model=AgentRuntimeSession)
@@ -276,10 +284,10 @@ def stop_session(session_id: str):
 
 
 @router.post("/sessions/{session_id}/messages", response_model=AgentChatMessage)
-def send_message(session_id: str, body: SendMessageRequest):
+def send_message(session_id: str, body: SendMessageRequest, request: Request):
     """Send a follow-up prompt into the running tmux agent."""
     from app.agent_runtime.http.sessions.application.send_message import send_message as send_message_action
-    return send_message_action(session_id, body)
+    return send_message_action(session_id, body, _person_id(request))
 
 
 
