@@ -99,6 +99,7 @@ export const APP_DEFINITIONS: Record<AppId, AppDefinition> = {
       '/notebooks',
       '/agents',
       '/agent-runtime',
+      '/voice-traces',
       '/ai-gateway',
       '/ontology',
       '/topology',
@@ -115,6 +116,7 @@ export const APP_DEFINITIONS: Record<AppId, AppDefinition> = {
       '/design-system',
       '/settings',
       '/workspace-settings',
+      '/previews',
     ],
   },
   apps: {
@@ -132,6 +134,7 @@ export const APP_DEFINITIONS: Record<AppId, AppDefinition> = {
       '/design-system',
       '/settings',
       '/workspace-settings',
+      '/previews',
     ],
   },
   portal: {
@@ -151,6 +154,7 @@ export const APP_DEFINITIONS: Record<AppId, AppDefinition> = {
       '/design-system',
       '/settings',
       '/workspace-settings',
+      '/previews',
     ],
   },
 };

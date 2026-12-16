@@ -7,6 +7,7 @@ import {
   X,
   Plus,
   Trash2,
+  Mic,
   Sliders,
   Sparkles,
   Server,
@@ -17,7 +18,7 @@ import {
   Cpu,
 } from 'lucide-react';
 import { useWorkspaceContext } from '@/lib/workspaceContext';
-import { useCurrentWorkspaceSlug } from '@/lib/appNavigation';
+import { useCurrentWorkspaceSlug, useScopedNavigate } from '@/lib/appNavigation';
 import {
   useWorkspaceSettings,
   useUpdateWorkspaceSettings,
@@ -28,11 +29,13 @@ import {
   type ClassicComputePoliciesConfig,
 } from '@/lib/workspaceSettingsApi';
 import { useToast } from '@/lib/toast';
+import { fetchAIGatewayModels, type GatewayModelOption } from '@/modules/ai_gateway/api';
 import './workspace-settings.css';
 
 export default function WorkspaceSettingsPage() {
   const workspaceCtx = useWorkspaceContext();
   const workspaceSlug = useCurrentWorkspaceSlug() || workspaceCtx?.slug || 'default';
+  const goScoped = useScopedNavigate();
   const toast = useToast();
 
   const { data: settings, isLoading } = useWorkspaceSettings(workspaceSlug);
@@ -73,6 +76,8 @@ export default function WorkspaceSettingsPage() {
   });
   const [newTagKey, setNewTagKey] = useState('');
 
+  const [voiceModels, setVoiceModels] = useState<GatewayModelOption[]>([]);
+
   const [classicConfig, setClassicConfig] = useState<ClassicComputePoliciesConfig>({
     allow_unrestricted_cluster_creation: false,
     default_node_type: 'standard_d4s_v5',
@@ -80,6 +85,10 @@ export default function WorkspaceSettingsPage() {
     auto_termination_minutes: 60,
     cluster_tags: { ManagedBy: 'CompassX', Tier: 'Workspace' },
   });
+
+  useEffect(() => {
+    fetchAIGatewayModels().then(setVoiceModels).catch(() => setVoiceModels([]));
+  }, []);
 
   useEffect(() => {
     if (settings) {
@@ -99,6 +108,16 @@ export default function WorkspaceSettingsPage() {
       }
     }
   }, [settings]);
+
+  const handleVoiceModelChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    updateSettingsMutation.mutate(
+      { voice_model: e.target.value },
+      {
+        onSuccess: () => toast.success('Voice model updated.'),
+        onError: () => toast.error('Failed to update the voice model.'),
+      }
+    );
+  };
 
   const handleWarehouseChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const val = e.target.value;
@@ -217,6 +236,54 @@ export default function WorkspaceSettingsPage() {
       </div>
 
       <div className="ws-settings-container">
+        {settings && settings.voice_enabled !== false && (
+        <section className="ws-section">
+          <h2 className="ws-section-header">Voice</h2>
+          <div className="ws-setting-item">
+            <div className="ws-setting-info">
+              <div className="ws-setting-label">
+                <Mic size={15} style={{ marginRight: 6, verticalAlign: 'text-bottom' }} />
+                Voice model
+              </div>
+              <p className="ws-setting-desc">
+                The AI Gateway model voice uses to turn a spoken or typed request into CompassX actions.
+                Until one is chosen, voice does not call a model.
+              </p>
+            </div>
+            <div className="ws-setting-control">
+              <div className="ws-select-wrap">
+                <select
+                  className="ws-select"
+                  aria-label="Voice model"
+                  value={settings?.voice_model || ''}
+                  onChange={handleVoiceModelChange}
+                  disabled={isLoading || updateSettingsMutation.isPending}
+                >
+                  <option value="">Not set</option>
+                  {voiceModels.map((item) => (
+                    <option key={item.id} value={item.id}>{item.id}</option>
+                  ))}
+                </select>
+                <ChevronDown size={14} className="ws-select-arrow" />
+              </div>
+            </div>
+          </div>
+          <div className="ws-setting-item">
+            <div className="ws-setting-info">
+              <div className="ws-setting-label">Voice traces</div>
+              <p className="ws-setting-desc">
+                Open the trace page to see every voice turn, filter it, and read the model steps.
+              </p>
+            </div>
+            <div className="ws-setting-control">
+              <button type="button" className="ws-btn-manage" onClick={() => goScoped('/voice-traces')}>
+                Open
+              </button>
+            </div>
+          </div>
+        </section>
+        )}
+
         {/* ── 1. Compute Section ── */}
         <section className="ws-section">
           <h2 className="ws-section-header">Compute</h2>

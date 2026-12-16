@@ -50,6 +50,7 @@ import app.user_manager.models.system_models  # noqa: F401, E402
 import app.governance.models  # noqa: F401, E402  (ObjectGrant, SecurableOwner, ...)
 import app.ai_gateway.models  # noqa: F401, E402 (AIGatewayInferenceLog, AIGatewayToolLog)
 import app.agent_runtime.models  # noqa: F401, E402 (AgentRuntimeSessionDB)
+import app.voice.models  # noqa: F401, E402 (VoiceTurn, VoiceTraceStep)
 
 from app.database import SystemBase  # noqa: E402
 

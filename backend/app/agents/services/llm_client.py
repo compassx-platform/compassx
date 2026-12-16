@@ -668,6 +668,10 @@ async def _openai_stream_with_client(
         "messages": all_messages,
         "stream": True,
     }
+    if getattr(conn, "voice_temperature", None) is not None:
+        kwargs["temperature"] = conn.voice_temperature
+    if getattr(conn, "voice_extra_body", None):
+        kwargs["extra_body"] = conn.voice_extra_body
     if getattr(conn, "provider", None) in (LLMProvider.openai, LLMProvider.azure, LLMProvider.litellm):
         kwargs["stream_options"] = {"include_usage": True}
 
@@ -685,11 +689,19 @@ async def _openai_stream_with_client(
 
     stream = None
     max_retries = 3
+    dropped_latency = False
     for attempt in range(max_retries):
         try:
             stream = await client.chat.completions.create(**kwargs)
             break
         except Exception as exc:
+            status = getattr(exc, "status_code", None)
+            if status == 400 and not dropped_latency and ("extra_body" in kwargs or "temperature" in kwargs):
+                kwargs.pop("extra_body", None)
+                kwargs.pop("temperature", None)
+                dropped_latency = True
+                logger.info("Voice latency options were rejected; retrying the model call without them")
+                continue
             is_conn_error = "Connection" in type(exc).__name__ or "connect" in str(exc).lower() or "socket" in str(exc).lower()
             if is_conn_error and attempt < max_retries - 1:
                 import asyncio

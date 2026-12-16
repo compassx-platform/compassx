@@ -53,6 +53,8 @@ def _require_workspace_admin(ctx: WorkspaceContext) -> None:
         raise HTTPException(status_code=403, detail="Workspace admin required")
 
 DEFAULT_WORKSPACE_SETTINGS = {
+    "voice_enabled": True,
+    "voice_model": "",
     "default_warehouse": "last_selected",
     "serverless_interactive_timeout": 9000,
     "package_repositories": {
