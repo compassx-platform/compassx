@@ -2012,3 +2012,181 @@ def test_executor_gate_failure_marks_query_failed(monkeypatch):
     assert failed_call[1]["error_message"] == MAT_TABLE_MSG
     assert "completed_at" in failed_call[1]
     records.deregister_active.assert_called()
+
+
+def _executor_for_cache_tests(monkeypatch):
+    import asyncio
+    from unittest.mock import AsyncMock, MagicMock
+
+    from app.sql_warehouse.query.executor import QueryExecutor, _sql_cache_hash
+    from app.sql_warehouse.query.result_cache import ResultCache
+
+    warehouse = MagicMock()
+    warehouse.id = "wh-1"
+    warehouse.engine = "duckdb"
+    warehouse.resource_policy = {}
+
+    records = MagicMock()
+    adapter = MagicMock()
+    adapter.execute = AsyncMock(
+        return_value=MagicMock(
+            columns=["x"],
+            rows=[["fresh"]],
+            bytes_scanned=0,
+            duration_ms=1,
+            query_analysis=None,
+        )
+    )
+
+    monkeypatch.setattr(
+        "app.sql_warehouse.query.executor.get_adapter", lambda _wh: adapter
+    )
+    monkeypatch.setattr(
+        "app.sql_warehouse.query.executor.enforce_policy", lambda *_args: None
+    )
+    monkeypatch.setattr(
+        "app.sql_warehouse.query.executor.build_duckdb_catalog_plan",
+        lambda *_args, **_kwargs: MagicMock(setup_sql=[]),
+    )
+
+    cache = ResultCache()
+    executor = QueryExecutor(db=MagicMock(), data_db=MagicMock())
+    executor.records = records
+    executor.cache = cache
+    return asyncio, executor, warehouse, records, adapter, cache, _sql_cache_hash
+
+
+def test_executor_measure_stale_cache_invokes_gate(monkeypatch):
+    asyncio, executor, warehouse, records, adapter, cache, sql_hash = (
+        _executor_for_cache_tests(monkeypatch)
+    )
+    measure_sql = "SELECT MEASURE(revenue) FROM sales.public.revenue"
+    stale = {
+        "columns": ["x"],
+        "rows": [["stale"]],
+        "rows_returned": 1,
+    }
+    asyncio.run(
+        cache.set(
+            sql_hash(measure_sql, max_rows=10000, catalog="sales", schema_name="public"),
+            str(warehouse.id),
+            stale,
+        )
+    )
+
+    gate_calls: list[str] = []
+
+    def fake_gate(**kwargs):
+        gate_calls.append(kwargs["sql"])
+        return "SELECT rewritten AS x"
+
+    monkeypatch.setattr("app.sql_warehouse.query.executor.gate_sql", fake_gate)
+
+    result = asyncio.run(
+        executor.run(
+            warehouse=warehouse,
+            sql=measure_sql,
+            user_id="u1",
+            workspace_id="ws",
+            metric_views=_VIEWS,
+            catalog="sales",
+            schema_name="public",
+        )
+    )
+    assert gate_calls == [measure_sql]
+    assert result["rows"] != [["stale"]]
+    adapter.execute.assert_awaited_once()
+
+
+def test_executor_mat_stale_cache_raises_without_execute(monkeypatch):
+    asyncio, executor, warehouse, records, adapter, cache, sql_hash = (
+        _executor_for_cache_tests(monkeypatch)
+    )
+    mat_sql = "SELECT * FROM sales.public.revenue__mat"
+    stale = {
+        "columns": ["x"],
+        "rows": [["stale"]],
+        "rows_returned": 1,
+    }
+    asyncio.run(
+        cache.set(
+            sql_hash(mat_sql, max_rows=10000, catalog="sales", schema_name="public"),
+            str(warehouse.id),
+            stale,
+        )
+    )
+
+    gate_calls: list[object] = []
+    real_gate = __import__(
+        "app.sql_warehouse.query.metric_gate", fromlist=["gate_sql"]
+    ).gate_sql
+
+    def counting_gate(**kwargs):
+        gate_calls.append(1)
+        return real_gate(**kwargs)
+
+    monkeypatch.setattr(
+        "app.sql_warehouse.query.executor.gate_sql", counting_gate
+    )
+
+    from fastapi import HTTPException
+
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(
+            executor.run(
+                warehouse=warehouse,
+                sql=mat_sql,
+                user_id="u1",
+                workspace_id="ws",
+                metric_views=_VIEWS,
+                catalog="sales",
+                schema_name="public",
+            )
+        )
+    assert exc.value.detail == MAT_TABLE_MSG
+    assert gate_calls == [1]
+    adapter.execute.assert_not_called()
+
+
+def test_executor_normal_select_returns_cache_without_gate(monkeypatch):
+    asyncio, executor, warehouse, records, adapter, cache, sql_hash = (
+        _executor_for_cache_tests(monkeypatch)
+    )
+    orders_sql = "SELECT amount FROM sales.public.orders"
+    cached = {
+        "columns": ["amount"],
+        "rows": [[42]],
+        "rows_returned": 1,
+    }
+    asyncio.run(
+        cache.set(
+            sql_hash(orders_sql, max_rows=10000, catalog="sales", schema_name="public"),
+            str(warehouse.id),
+            cached,
+        )
+    )
+
+    gate_calls: list[object] = []
+
+    def fail_gate(**_kwargs):
+        gate_calls.append(1)
+        raise AssertionError("gate must not run on cache hit")
+
+    monkeypatch.setattr("app.sql_warehouse.query.executor.gate_sql", fail_gate)
+
+    result = asyncio.run(
+        executor.run(
+            warehouse=warehouse,
+            sql=orders_sql,
+            user_id="u1",
+            workspace_id="ws",
+            metric_views=_VIEWS,
+            catalog="sales",
+            schema_name="public",
+        )
+    )
+    assert result["cache_hit"] is True
+    assert result["rows"] == [[42]]
+    assert gate_calls == []
+    adapter.execute.assert_not_called()
+    records.create.assert_called_once()

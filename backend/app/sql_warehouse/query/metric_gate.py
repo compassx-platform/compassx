@@ -102,6 +102,20 @@ def mentions_metric_view(
     return False
 
 
+def requires_metric_gate_before_cache(
+    sql: str,
+    *,
+    metric_views: Collection[tuple[str, str, str]],
+    catalog: str,
+    schema: str,
+) -> bool:
+    if _references_materialization_table(sql):
+        return True
+    return mentions_metric_view(
+        sql, metric_views=metric_views, catalog=catalog, schema=schema
+    )
+
+
 def is_metric_refresh_sql(sql: str) -> bool:
     if not sql.lstrip().upper().startswith("CREATE OR REPLACE TABLE"):
         return False
