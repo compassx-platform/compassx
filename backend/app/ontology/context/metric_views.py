@@ -292,51 +292,73 @@ def _metric_view_asset_filter(workspace_id: str, view_id: str):
     )
 
 
+def _delete_other_metric_view_links(
+    db: Session, workspace_id: str, view_id: str, target_domain_id: str
+) -> None:
+    asset_filter = _metric_view_asset_filter(workspace_id, view_id)
+    with db.begin_nested():
+        db.execute(
+            delete(OntologyDomainAsset).where(
+                *asset_filter,
+                OntologyDomainAsset.domain_id != target_domain_id,
+            )
+        )
+        db.flush()
+
+
 def _sync_metric_view_domain_link(
     db: Session, workspace_id: str, view_id: str, domain_id: str | None
 ) -> None:
     asset_filter = _metric_view_asset_filter(workspace_id, view_id)
-    with db.begin_nested():
-        if domain_id is None:
+    if domain_id is None:
+        with db.begin_nested():
             db.execute(delete(OntologyDomainAsset).where(*asset_filter))
             db.flush()
-            return
+        return
 
+    target_domain_id = str(domain_id)
+    with db.begin_nested():
         db.execute(
             delete(OntologyDomainAsset).where(
                 *asset_filter,
-                OntologyDomainAsset.domain_id != domain_id,
+                OntologyDomainAsset.domain_id != target_domain_id,
             )
         )
-        existing = db.execute(
+        db.flush()
+
+    existing = db.execute(
+        select(OntologyDomainAsset).where(
+            *asset_filter,
+            OntologyDomainAsset.domain_id == target_domain_id,
+        )
+    ).scalar_one_or_none()
+    if existing is not None:
+        return
+
+    row = OntologyDomainAsset(
+        workspace_id=workspace_id,
+        domain_id=target_domain_id,
+        asset_kind="metric_view",
+        asset_id=view_id,
+    )
+    try:
+        with db.begin_nested():
+            db.add(row)
+            db.flush()
+    except IntegrityError:
+        if row in db:
+            db.expunge(row)
+        raced = db.execute(
             select(OntologyDomainAsset).where(
                 *asset_filter,
-                OntologyDomainAsset.domain_id == domain_id,
+                OntologyDomainAsset.domain_id == target_domain_id,
             )
         ).scalar_one_or_none()
-        if existing is not None:
-            db.flush()
-            return
-        row = OntologyDomainAsset(
-            workspace_id=workspace_id,
-            domain_id=domain_id,
-            asset_kind="metric_view",
-            asset_id=view_id,
+        if raced is None:
+            raise
+        _delete_other_metric_view_links(
+            db, workspace_id, view_id, target_domain_id
         )
-        db.add(row)
-        try:
-            db.flush()
-        except IntegrityError:
-            if row in db:
-                db.expunge(row)
-            raced = db.execute(
-                select(OntologyDomainAsset).where(
-                    *asset_filter,
-                    OntologyDomainAsset.domain_id == domain_id,
-                )
-            ).scalar_one_or_none()
-            if raced is None:
-                raise
 
 
 def _quoted_table(catalog: str, schema: str, table: str) -> str:

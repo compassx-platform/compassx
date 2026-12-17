@@ -479,6 +479,62 @@ def test_save_keeps_one_domain_link_and_refresh_grant(db):
     require_refresh_grant(db, view, "ws_dom", "analyst")
 
 
+def test_sync_domain_link_insert_conflict_keeps_one_link(db, monkeypatch):
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.grants import grant
+    from app.ontology.context.metric_views import (
+        _sync_metric_view_domain_link,
+        save_metric_view,
+    )
+
+    domain_a = create_domain(db, "ws", name="Gamma", parent_id=None, actor="u")
+    domain_b = create_domain(db, "ws", name="Delta", parent_id=None, actor="u")
+    grant(db, "ws", "admin", "manage_domain", domain_id=None)
+    view = save_metric_view(
+        db,
+        "ws",
+        "admin",
+        "workspace_admin",
+        _payload(name="conflict", domain_id=domain_a.id),
+        can_select=_can_select_true,
+    )
+
+    flush_calls = {"n": 0}
+    original_flush = db.flush
+
+    def flush_with_race(*args, **kwargs):
+        flush_calls["n"] += 1
+        if flush_calls["n"] == 2:
+            db.add(
+                OntologyDomainAsset(
+                    workspace_id="ws",
+                    domain_id=domain_b.id,
+                    asset_kind="metric_view",
+                    asset_id=view.id,
+                )
+            )
+            original_flush()
+        return original_flush(*args, **kwargs)
+
+    monkeypatch.setattr(db, "flush", flush_with_race)
+    _sync_metric_view_domain_link(db, "ws", view.id, domain_b.id)
+
+    assets = (
+        db.execute(
+            select(OntologyDomainAsset).where(
+                OntologyDomainAsset.workspace_id == "ws",
+                OntologyDomainAsset.asset_kind == "metric_view",
+                OntologyDomainAsset.asset_id == view.id,
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert len(assets) == 1
+    assert assets[0].domain_id == domain_b.id
+    assert db.execute(select(func.count()).select_from(OntologyDomainAsset)).scalar() >= 1
+
+
 def test_request_refresh_outcomes(db):
     from app.ontology.context.grants import grant
     from app.ontology.context.metric_views import request_refresh, save_metric_view
