@@ -562,6 +562,7 @@ def test_create_page_returns_existing_published_same_title(db):
     )
     count_after = db.execute(select(func.count()).select_from(OntologyPage)).scalar()
     assert returned.id == original.id
+    assert returned.title == "Revenue"
     assert count_before == count_after
 
 
@@ -594,6 +595,8 @@ def test_visible_page_draft_to_owner(db):
     from app.ontology.context.pages import create_page, visible_page
 
     domain = create_domain(db, "ws", name="Finance", parent_id=None, actor="u")
+    domain.status = "published"
+    db.flush()
     page = create_page(
         db,
         "ws",
@@ -690,6 +693,146 @@ def test_create_page_foreign_domain_raises(db):
             db,
             "ws",
             domain_id=foreign.id,
+            title="Revenue",
+            description=None,
+            body=None,
+            synonyms=[],
+            actor="u",
+        )
+
+
+def test_visible_page_owner_denied_published_page_in_draft_domain(db):
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.grants import grant
+    from app.ontology.context.pages import PageError, create_page, publish_page, visible_page
+
+    domain = create_domain(db, "ws", name="Finance", parent_id=None, actor="u")
+    grant(db, "ws", "editor", "manage_pages", domain_id=domain.id)
+    page = create_page(
+        db,
+        "ws",
+        domain_id=domain.id,
+        title="Revenue",
+        description=None,
+        body=None,
+        synonyms=[],
+        actor="owner-u",
+    )
+    domain.status = "published"
+    db.flush()
+    publish_page(db, page, user_id="editor", role="analyst")
+    domain.status = "draft"
+    db.flush()
+    with pytest.raises(PageError, match="That page is not available."):
+        visible_page(db, page, user_id="owner-u", role="analyst")
+
+
+def test_visible_page_manage_domain_sees_published_page_in_draft_domain(db):
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.grants import grant
+    from app.ontology.context.pages import create_page, publish_page, visible_page
+
+    domain = create_domain(db, "ws", name="Finance", parent_id=None, actor="u")
+    grant(db, "ws", "editor", "manage_pages", domain_id=domain.id)
+    grant(db, "ws", "dom-admin", "manage_domain", domain_id=domain.id)
+    page = create_page(
+        db,
+        "ws",
+        domain_id=domain.id,
+        title="Revenue",
+        description=None,
+        body=None,
+        synonyms=[],
+        actor="owner-u",
+    )
+    domain.status = "published"
+    db.flush()
+    publish_page(db, page, user_id="editor", role="analyst")
+    domain.status = "draft"
+    db.flush()
+    seen = visible_page(db, page, user_id="dom-admin", role="analyst")
+    assert seen.id == page.id
+
+
+def test_unpublish_page_grant_and_effect(db):
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.grants import GrantError, grant
+    from app.ontology.context.pages import create_page, publish_page, unpublish_page
+
+    domain = create_domain(db, "ws", name="Finance", parent_id=None, actor="u")
+    grant(db, "ws", "editor", "manage_pages", domain_id=domain.id)
+    page = create_page(
+        db,
+        "ws",
+        domain_id=domain.id,
+        title="Revenue",
+        description=None,
+        body=None,
+        synonyms=[],
+        actor="u",
+    )
+    publish_page(db, page, user_id="editor", role="analyst")
+    with pytest.raises(GrantError, match="You cannot change this domain."):
+        unpublish_page(db, page, user_id="stranger", role="analyst")
+    unpublish_page(db, page, user_id="editor", role="analyst")
+    assert page.status == "draft"
+    assert page.published_at is None
+
+
+def test_delete_page_grant_and_effect(db):
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.grants import GrantError, grant
+    from app.ontology.context.pages import create_page, delete_page
+
+    domain = create_domain(db, "ws", name="Finance", parent_id=None, actor="u")
+    grant(db, "ws", "editor", "manage_pages", domain_id=domain.id)
+    page = create_page(
+        db,
+        "ws",
+        domain_id=domain.id,
+        title="Revenue",
+        description=None,
+        body=None,
+        synonyms=[],
+        actor="u",
+    )
+    page_id = page.id
+    with pytest.raises(GrantError, match="You cannot change this domain."):
+        delete_page(db, page, user_id="stranger", role="analyst")
+    delete_page(db, page, user_id="editor", role="analyst")
+    assert db.get(OntologyPage, page_id) is None
+
+
+def test_publish_page_succeeds_with_manage_domain_only(db):
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.grants import grant
+    from app.ontology.context.pages import create_page, publish_page
+
+    domain = create_domain(db, "ws", name="Finance", parent_id=None, actor="u")
+    grant(db, "ws", "dom-admin", "manage_domain", domain_id=domain.id)
+    page = create_page(
+        db,
+        "ws",
+        domain_id=domain.id,
+        title="Revenue",
+        description=None,
+        body=None,
+        synonyms=[],
+        actor="u",
+    )
+    publish_page(db, page, user_id="dom-admin", role="analyst")
+    assert page.status == "published"
+    assert page.published_at is not None
+
+
+def test_create_page_missing_domain_raises(db):
+    from app.ontology.context.pages import PageError, create_page
+
+    with pytest.raises(PageError, match="Choose a domain in this workspace."):
+        create_page(
+            db,
+            "ws",
+            domain_id="missing-domain-id",
             title="Revenue",
             description=None,
             body=None,

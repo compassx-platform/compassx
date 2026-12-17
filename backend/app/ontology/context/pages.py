@@ -143,14 +143,19 @@ def visible_page(
     if domain is not None and page.status == "published" and domain.status == "published":
         return page
 
-    if page.owner_id == user_id:
-        return page
-
     workspace_id = page.workspace_id
     domain_id = page.domain_id
     if has_grant(db, workspace_id, user_id, role, "manage_pages", domain_id):
         return page
     if has_grant(db, workspace_id, user_id, role, "manage_domain", domain_id):
+        return page
+
+    if (
+        domain is not None
+        and domain.status == "published"
+        and page.status == "draft"
+        and page.owner_id == user_id
+    ):
         return page
 
     raise PageError(UNAVAILABLE_MESSAGE)
