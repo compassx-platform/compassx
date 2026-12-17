@@ -355,3 +355,62 @@ def test_parent_domain_grant_covers_child_not_sibling_branch(db):
     grant(db, "ws", "u", "manage_pages", domain_id=finance.id)
     assert has_grant(db, "ws", "u", "analyst", "manage_pages", tax.id) is True
     assert has_grant(db, "ws", "u", "analyst", "manage_pages", sales.id) is False
+
+
+def test_unknown_permission_denied_for_admin_and_analyst(db):
+    from app.ontology.context.grants import GrantError, has_grant, require_grant
+
+    assert has_grant(db, "ws", "u", "workspace_admin", "drop_all", "d") is False
+    assert has_grant(db, "ws", "u", "analyst", "drop_all", "d") is False
+    with pytest.raises(GrantError, match="You cannot change this domain."):
+        require_grant(db, "ws", "u", "workspace_admin", "drop_all", "d")
+
+
+def test_grant_on_foreign_domain_id_does_not_match_in_workspace(db):
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.grants import grant, has_grant
+
+    foreign = create_domain(db, "other-ws", name="Finance", parent_id=None, actor="u")
+    grant(db, "ws", "u", "manage_pages", domain_id=foreign.id)
+    assert has_grant(db, "ws", "u", "analyst", "manage_pages", foreign.id) is False
+
+
+def test_duplicate_grant_raises_grant_error(db):
+    from app.ontology.context.grants import GrantError, grant
+
+    grant(db, "ws", "u", "manage_pages", domain_id="finance")
+    with pytest.raises(GrantError, match="You cannot change this domain."):
+        grant(db, "ws", "u", "manage_pages", domain_id="finance")
+
+
+def test_cycle_domain_ancestor_walk_terminates(db):
+    from app.ontology.context.grants import grant, has_grant
+
+    cycle_x = "cycle-node-x"
+    cycle_y = "cycle-node-y"
+    db.add_all(
+        [
+            OntologyDomain(
+                id=cycle_x,
+                workspace_id="ws",
+                parent_id=cycle_y,
+                name="CycleX",
+                status="draft",
+                depth=1,
+                created_by="u",
+            ),
+            OntologyDomain(
+                id=cycle_y,
+                workspace_id="ws",
+                parent_id=cycle_x,
+                name="CycleY",
+                status="draft",
+                depth=1,
+                created_by="u",
+            ),
+        ]
+    )
+    db.flush()
+    assert has_grant(db, "ws", "u", "analyst", "manage_pages", cycle_x) is False
+    grant(db, "ws", "u", "manage_pages", domain_id=cycle_y)
+    assert has_grant(db, "ws", "u", "analyst", "manage_pages", cycle_x) is True

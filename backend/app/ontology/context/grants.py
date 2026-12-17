@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.ontology.context.models import OntologyDomain, OntologyGrant
 
 GRANT_MESSAGE = "You cannot change this domain."
 ALLOWED_PERMISSIONS = frozenset({"manage_domain", "manage_pages", "certify"})
+MAX_ANCESTOR_DEPTH = 5
 
 
 class GrantError(Exception):
@@ -32,8 +34,21 @@ def grant(
         domain_id=domain_id,
     )
     db.add(row)
-    db.flush()
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        raise GrantError(GRANT_MESSAGE) from None
     return row
+
+
+def _stored_domain_id_matches_workspace(
+    db: Session, workspace_id: str, domain_id: str
+) -> bool:
+    domain = db.get(OntologyDomain, domain_id)
+    if domain is None:
+        return True
+    return domain.workspace_id == workspace_id
 
 
 def _ancestor_ids(db: Session, workspace_id: str, domain_id: str) -> set[str]:
@@ -41,9 +56,14 @@ def _ancestor_ids(db: Session, workspace_id: str, domain_id: str) -> set[str]:
     if domain is None or domain.workspace_id != workspace_id:
         return set()
     ancestors: set[str] = set()
+    seen: set[str] = {domain.id}
     current: OntologyDomain | None = domain
-    while current is not None and current.parent_id is not None:
-        parent = db.get(OntologyDomain, current.parent_id)
+    while current is not None and current.parent_id is not None and len(ancestors) < MAX_ANCESTOR_DEPTH:
+        parent_id = current.parent_id
+        if parent_id in seen:
+            break
+        seen.add(parent_id)
+        parent = db.get(OntologyDomain, parent_id)
         if parent is None or parent.workspace_id != workspace_id:
             break
         ancestors.add(parent.id)
@@ -62,7 +82,9 @@ def _grant_matches_domain(
     if requested_domain_id is None:
         return False
     if grant_domain_id == requested_domain_id:
-        return True
+        return _stored_domain_id_matches_workspace(db, workspace_id, requested_domain_id)
+    if not _stored_domain_id_matches_workspace(db, workspace_id, requested_domain_id):
+        return False
     return grant_domain_id in _ancestor_ids(db, workspace_id, requested_domain_id)
 
 
@@ -74,6 +96,8 @@ def has_grant(
     permission: str,
     domain_id: str | None,
 ) -> bool:
+    if permission not in ALLOWED_PERMISSIONS:
+        return False
     if role == "workspace_admin":
         return True
     rows = db.execute(
