@@ -89,6 +89,40 @@ def _table_reference_from_sql(
     return catalog, schema, name
 
 
+def _qualify_rewrite_sql(
+    sql: str, *, default_catalog: str, default_schema: str
+) -> str:
+    try:
+        statements = parse(sql, read="duckdb")
+    except Exception as exc:
+        raise MetricError(
+            "Filters and grouping on a metric view use its dimensions."
+        ) from exc
+    if len(statements) != 1 or not isinstance(statements[0], exp.Select):
+        raise MetricError(
+            "Filters and grouping on a metric view use its dimensions."
+        )
+    select = statements[0]
+    from_ = select.args.get("from_")
+    if from_ is None:
+        raise MetricError(
+            "Filters and grouping on a metric view use its dimensions."
+        )
+    table = from_.this
+    if not isinstance(table, exp.Table):
+        raise MetricError(
+            "Filters and grouping on a metric view use its dimensions."
+        )
+    if _identifier_value(table.catalog):
+        return sql
+    if _identifier_value(table.db):
+        table.set("catalog", exp.to_identifier(default_catalog))
+        return select.sql(dialect="duckdb")
+    table.set("catalog", exp.to_identifier(default_catalog))
+    table.set("db", exp.to_identifier(default_schema))
+    return select.sql(dialect="duckdb")
+
+
 def _load_metric_view(
     db: Session,
     workspace_id: str,
@@ -145,7 +179,12 @@ def rewrite_endpoint(
         raise HTTPException(status_code=422, detail=WORKSPACE_VIEW_MESSAGE)
 
     try:
-        result = rewrite_metric_sql(view, body.sql)
+        qualified_sql = _qualify_rewrite_sql(
+            body.sql,
+            default_catalog=body.catalog,
+            default_schema=body.schema_name,
+        )
+        result = rewrite_metric_sql(view, qualified_sql)
     except MetricError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 

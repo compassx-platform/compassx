@@ -1366,6 +1366,49 @@ def test_metric_service_rewrite_known_view(metric_client, db):
     assert body["reason"] == "source"
 
 
+def test_metric_service_rewrite_unqualified_table_name(metric_client, db):
+    view = _save_rewrite_view(db)
+    db.commit()
+    for sql in (
+        "SELECT region, MEASURE(revenue) FROM revenue GROUP BY region",
+        "SELECT region, MEASURE(revenue) FROM public.revenue GROUP BY region",
+    ):
+        response = metric_client.post(
+            "/v1/rewrite",
+            headers=_auth_headers(),
+            json={
+                "workspace_id": "ws",
+                "sql": sql,
+                "catalog": "sales",
+                "schema": "public",
+            },
+        )
+        assert response.status_code == 200
+        body = response.json()
+        assert body["metric_view_id"] == view.id
+        assert "sql" in body
+        assert "used_materialization" in body
+        assert "reason" in body
+
+
+def test_metric_service_rewrite_foreign_three_part_name(metric_client, db):
+    _save_rewrite_view(db)
+    db.commit()
+    response = metric_client.post(
+        "/v1/rewrite",
+        headers=_auth_headers(),
+        json={
+            "workspace_id": "ws",
+            "sql": "SELECT region, MEASURE(revenue) FROM other.public.revenue "
+            "GROUP BY region",
+            "catalog": "sales",
+            "schema": "public",
+        },
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"] == WORKSPACE_VIEW_MSG
+
+
 def test_metric_service_rewrite_unknown_view(metric_client):
     response = metric_client.post(
         "/v1/rewrite",
