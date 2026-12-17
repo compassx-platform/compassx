@@ -611,6 +611,27 @@ def test_visible_page_draft_to_owner(db):
     assert seen.id == page.id
 
 
+def test_visible_page_owner_denied_draft_in_draft_domain(db):
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.pages import PageError, create_page, visible_page
+
+    domain = create_domain(db, "ws", name="Finance", parent_id=None, actor="u")
+    assert domain.status == "draft"
+    page = create_page(
+        db,
+        "ws",
+        domain_id=domain.id,
+        title="DraftOnly",
+        description=None,
+        body=None,
+        synonyms=[],
+        actor="owner-u",
+    )
+    assert page.status == "draft"
+    with pytest.raises(PageError, match="That page is not available."):
+        visible_page(db, page, user_id="owner-u", role="analyst")
+
+
 def test_visible_page_draft_and_draft_domain_to_grant_holder(db):
     from app.ontology.context.domains import create_domain
     from app.ontology.context.grants import grant
