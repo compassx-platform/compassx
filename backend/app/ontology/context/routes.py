@@ -14,7 +14,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, defer
 
 from app.database import get_account_db, get_system_db
-from app.governance.dependencies import current_workspace_id
+from app.governance.dependencies import Guard, current_workspace_id, get_guard
+from app.governance.privileges import Privilege
+from app.governance.securable import Securable
 from app.ontology.context.certification import CertError, set_certification
 from app.ontology.context.domains import (
     GENERAL_MESSAGE,
@@ -612,6 +614,7 @@ def post_metric_view(
     request: Request,
     workspace_id: str = Depends(current_workspace_id),
     account_db: Session = Depends(get_account_db),
+    guard: Guard = Depends(get_guard),
 ):
     user_id = _principal_id(request)
     role = _role(request)
@@ -629,7 +632,10 @@ def post_metric_view(
         ).scalar_one_or_none()
 
         def _can_select(catalog: str, schema: str, table: str) -> bool:
-            return True
+            return guard.can(
+                Privilege.SELECT,
+                Securable.table(catalog, schema, table),
+            )
 
         payload_dict = body.model_dump(exclude_none=True)
         view = save_metric_view(

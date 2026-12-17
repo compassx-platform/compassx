@@ -76,11 +76,12 @@ def _agg_measure_kind(node: exp.AggFunc) -> str | None:
 
 
 def validate_dimension(expr: str) -> None:
+    _reject_semicolon(expr, message=SCALAR_MESSAGE)
     try:
         root = parse_one(expr, read="duckdb")
     except Exception as exc:
         raise MetricError(SCALAR_MESSAGE) from exc
-    _reject_forbidden(root)
+    _reject_forbidden(root, message=SCALAR_MESSAGE)
     for node in root.walk():
         if isinstance(node, exp.AggFunc):
             raise MetricError(SCALAR_MESSAGE)

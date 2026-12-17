@@ -98,13 +98,44 @@ def test_validate_measure_rejects_bare_column_and_injection():
         validate_measure("SUM(amount); DROP TABLE t")
 
 
+@pytest.mark.parametrize(
+    "expr",
+    [
+        "SUM((SELECT 1))",
+        "DROP TABLE t",
+        "INSERT INTO t VALUES (1)",
+        "DELETE FROM t",
+        "UPDATE t SET x = 1",
+        "CREATE TABLE t (x INT)",
+        "EXECUTE stmt",
+    ],
+)
+def test_validate_measure_rejects_forbidden_tree_nodes(expr):
+    from app.metrics.validate import MetricError, validate_measure
+
+    with pytest.raises(MetricError, match=MEASURE_MSG):
+        validate_measure(expr)
+
+
 def test_validate_dimension_and_expression():
     from app.metrics.validate import MetricError, validate_dimension, validate_expression
 
     with pytest.raises(MetricError, match=SCALAR_MSG):
         validate_dimension("SUM(amount)")
+    with pytest.raises(MetricError, match=SCALAR_MSG):
+        validate_dimension("(SELECT region_id FROM other)")
+    with pytest.raises(MetricError, match=SCALAR_MSG):
+        validate_dimension("DROP TABLE t")
+    with pytest.raises(MetricError, match=SCALAR_MSG):
+        validate_dimension("region_id; DROP TABLE t")
     with pytest.raises(MetricError, match=EXPR_MSG):
         validate_expression("region IN (SELECT 1)")
+    with pytest.raises(MetricError, match=EXPR_MSG):
+        validate_expression("region_id = 1; DROP TABLE t")
+    with pytest.raises(MetricError, match=EXPR_MSG):
+        validate_expression("DROP TABLE t")
+    with pytest.raises(MetricError, match=EXPR_MSG):
+        validate_expression("on_col = other.x; DELETE FROM t")
     validate_expression("")
 
 
@@ -168,6 +199,100 @@ def test_save_grants_and_domain_asset(db):
             "dom",
             "analyst",
             _payload(name="no_domain"),
+            can_select=_can_select_true,
+        )
+
+
+def test_save_can_select_denies_source_table(db):
+    from app.metrics.validate import MetricError
+    from app.ontology.context.grants import grant
+    from app.ontology.context.metric_views import save_metric_view
+
+    grant(db, "ws", "admin", "manage_domain", domain_id=None)
+
+    def deny_source(_catalog, _schema, table):
+        return table != "orders"
+
+    with pytest.raises(MetricError, match=SELECT_MSG):
+        save_metric_view(
+            db,
+            "ws",
+            "admin",
+            "workspace_admin",
+            _payload(joins=[]),
+            can_select=deny_source,
+        )
+
+
+def test_save_foreign_domain_and_domain_grant(db):
+    from app.ontology.context.domains import DomainError, create_domain
+    from app.ontology.context.grants import GrantError, grant
+    from app.ontology.context.metric_views import save_metric_view
+
+    foreign = create_domain(db, "other-ws", name="Finance", parent_id=None, actor="u")
+    local = create_domain(db, "ws", name="Finance", parent_id=None, actor="u")
+    grant(db, "ws", "admin", "manage_domain", domain_id=None)
+
+    with pytest.raises(DomainError, match="Choose a domain in this workspace."):
+        save_metric_view(
+            db,
+            "ws",
+            "admin",
+            "workspace_admin",
+            _payload(domain_id=foreign.id, name="foreign_dom"),
+            can_select=_can_select_true,
+        )
+
+    with pytest.raises(GrantError):
+        save_metric_view(
+            db,
+            "ws",
+            "analyst",
+            "analyst",
+            _payload(domain_id=local.id, name="no_grant"),
+            can_select=_can_select_true,
+        )
+
+
+def test_save_join_on_sql_rejects_unsafe_expression(db):
+    from app.metrics.validate import MetricError
+    from app.ontology.context.grants import grant
+    from app.ontology.context.metric_views import save_metric_view
+
+    grant(db, "ws", "admin", "manage_domain", domain_id=None)
+    with pytest.raises(MetricError, match=EXPR_MSG):
+        save_metric_view(
+            db,
+            "ws",
+            "admin",
+            "workspace_admin",
+            _payload(
+                joins=[
+                    {
+                        "catalog": "sales",
+                        "schema": "public",
+                        "table": "customers",
+                        "on_sql": "DROP TABLE customers",
+                    }
+                ]
+            ),
+            can_select=_can_select_true,
+        )
+
+
+def test_save_rejects_unknown_materialization_dimension(db):
+    from app.metrics.validate import MetricError
+    from app.ontology.context.grants import grant
+    from app.ontology.context.metric_views import save_metric_view
+
+    grant(db, "ws", "admin", "manage_domain", domain_id=None)
+    with pytest.raises(MetricError, match=DIM_GRAIN_MSG):
+        save_metric_view(
+            db,
+            "ws",
+            "admin",
+            "workspace_admin",
+            _payload(materialization_dimensions=["month"]),
             can_select=_can_select_true,
         )
 
@@ -251,15 +376,48 @@ def test_request_refresh_outcomes(db):
     assert view.last_error == "refresh status 500"
 
 
-from tests.unit.test_workspace_ontology import _set_caller
+from tests.unit.test_workspace_ontology import _set_caller, _set_guard_allow_select
 
 
 def test_route_post_metric_view_analyst_forbidden(context_api, account_db):
     client, holder = context_api
     _set_caller(holder, principal_id="analyst-u", principal_role="analyst")
+    _set_guard_allow_select(holder)
     response = client.post("/api/v1/ontology/metric-views", json=_payload())
     assert response.status_code == 403
     assert response.json()["detail"] == "You cannot change this domain."
+
+
+def test_route_post_metric_view_denied_without_select(context_api, account_db):
+    from app.ontology.context.grants import grant
+
+    grant(account_db, "ws", "admin", "manage_domain", domain_id=None)
+    account_db.commit()
+
+    client, holder = context_api
+    _set_caller(holder, principal_id="admin", principal_role="workspace_admin")
+    holder.guard_can = lambda _privilege, _securable: False
+    response = client.post("/api/v1/ontology/metric-views", json=_payload(name="no_select"))
+    assert response.status_code == 400
+    assert response.json()["detail"] == SELECT_MSG
+
+
+def test_route_post_metric_view_bad_measure(context_api, account_db):
+    from app.ontology.context.grants import grant
+
+    grant(account_db, "ws", "admin", "manage_domain", domain_id=None)
+    account_db.commit()
+
+    client, holder = context_api
+    _set_caller(holder, principal_id="admin", principal_role="workspace_admin")
+    _set_guard_allow_select(holder)
+    payload = _payload(
+        name="bad_measure",
+        measures=[{"name": "revenue", "expr": "amount"}],
+    )
+    response = client.post("/api/v1/ontology/metric-views", json=payload)
+    assert response.status_code == 400
+    assert response.json()["detail"] == MEASURE_MSG
 
 
 def test_route_metric_views_list_and_refresh(context_api, account_db, monkeypatch):
@@ -271,6 +429,7 @@ def test_route_metric_views_list_and_refresh(context_api, account_db, monkeypatc
 
     client, holder = context_api
     _set_caller(holder, principal_id="admin", principal_role="workspace_admin")
+    _set_guard_allow_select(holder)
     created = client.post("/api/v1/ontology/metric-views", json=_payload())
     assert created.status_code == 201
     view_id = created.json()["id"]
@@ -314,3 +473,75 @@ def test_route_metric_views_list_and_refresh(context_api, account_db, monkeypatc
         refreshed = refreshed.replace(tzinfo=UTC)
     assert refreshed == stale
     assert row.last_error == "refresh status 500"
+
+
+def test_route_refresh_foreign_workspace(context_api, account_db):
+    from app.ontology.context.grants import grant
+    from app.ontology.context.metric_views import save_metric_view
+
+    grant(account_db, "other-ws", "admin", "manage_domain", domain_id=None)
+    view = save_metric_view(
+        account_db,
+        "other-ws",
+        "admin",
+        "workspace_admin",
+        _payload(name="foreign"),
+        can_select=_can_select_true,
+    )
+    account_db.commit()
+
+    client, holder = context_api
+    _set_caller(holder, principal_id="admin", principal_role="workspace_admin")
+    response = client.post(f"/api/v1/ontology/metric-views/{view.id}/refresh")
+    assert response.status_code == 400
+    assert response.json()["detail"] == "That metric view is not in this workspace."
+
+
+def test_route_refresh_empty_warehouse_url(context_api, account_db, monkeypatch):
+    from app.ontology.context.grants import grant
+
+    grant(account_db, "ws", "admin", "manage_domain", domain_id=None)
+    account_db.commit()
+
+    client, holder = context_api
+    _set_caller(holder, principal_id="admin", principal_role="workspace_admin")
+    _set_guard_allow_select(holder)
+    created = client.post("/api/v1/ontology/metric-views", json=_payload(name="empty_url"))
+    view_id = created.json()["id"]
+    row = account_db.get(OntologyMetricView, view_id)
+    stale = datetime(2018, 6, 1, tzinfo=UTC)
+    row.last_refreshed_at = stale
+    account_db.commit()
+
+    monkeypatch.delenv("WAREHOUSE_INTERNAL_URL", raising=False)
+    monkeypatch.setenv("WAREHOUSE_INTERNAL_URL", "")
+    response = client.post(f"/api/v1/ontology/metric-views/{view_id}/refresh")
+    assert response.status_code == 502
+    assert response.json()["detail"] == "The metric service could not rewrite this query."
+    account_db.refresh(row)
+    refreshed = row.last_refreshed_at
+    if refreshed is not None and refreshed.tzinfo is None:
+        refreshed = refreshed.replace(tzinfo=UTC)
+    assert refreshed == stale
+
+
+def test_route_refresh_analyst_forbidden(context_api, account_db, monkeypatch):
+    from app.ontology.context.grants import grant
+
+    grant(account_db, "ws", "admin", "manage_domain", domain_id=None)
+    account_db.commit()
+
+    client, holder = context_api
+    _set_caller(holder, principal_id="admin", principal_role="workspace_admin")
+    _set_guard_allow_select(holder)
+    created = client.post(
+        "/api/v1/ontology/metric-views",
+        json=_payload(name="refresh_guard"),
+    )
+    view_id = created.json()["id"]
+    monkeypatch.setenv("WAREHOUSE_INTERNAL_URL", "http://warehouse.test")
+
+    _set_caller(holder, principal_id="analyst-u", principal_role="analyst")
+    response = client.post(f"/api/v1/ontology/metric-views/{view_id}/refresh")
+    assert response.status_code == 403
+    assert response.json()["detail"] == "You cannot change this domain."

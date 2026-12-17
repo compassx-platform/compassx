@@ -2492,10 +2492,10 @@ def context_api(account_db, system_db):
     from fastapi.testclient import TestClient
 
     from app.database import get_account_db, get_system_db
-    from app.governance.dependencies import current_workspace_id
+    from app.governance.dependencies import Guard, current_workspace_id, get_guard
     from app.ontology.context.routes import router
 
-    holder: SimpleNamespace = SimpleNamespace(workspace=None)
+    holder: SimpleNamespace = SimpleNamespace(workspace=None, guard_can=None)
 
     app = FastAPI()
 
@@ -2515,9 +2515,19 @@ def context_api(account_db, system_db):
         ctx = getattr(request.state, "workspace", None)
         return str(ctx.workspace_id)
 
+    def _override_guard() -> Guard:
+        class _StubGuard:
+            def can(self, privilege, securable) -> bool:  # noqa: ANN001
+                if holder.guard_can is None:
+                    return False
+                return bool(holder.guard_can(privilege, securable))
+
+        return _StubGuard()  # type: ignore[return-value]
+
     app.dependency_overrides[get_account_db] = _account_db
     app.dependency_overrides[get_system_db] = _system_db
     app.dependency_overrides[current_workspace_id] = _workspace_id
+    app.dependency_overrides[get_guard] = _override_guard
     app.include_router(router)
 
     client = TestClient(app)
@@ -2526,6 +2536,15 @@ def context_api(account_db, system_db):
 
 def _set_caller(holder, workspace_id="ws", principal_id="u", principal_role="analyst"):
     holder.workspace = _RouteWorkspace(workspace_id, principal_id, principal_role)
+
+
+def _set_guard_allow_select(holder):
+    from app.governance.privileges import Privilege
+
+    def _allow(privilege, _securable):
+        return privilege is Privilege.SELECT
+
+    holder.guard_can = _allow
 
 
 def test_route_get_domains_creates_general(context_api, account_db):
