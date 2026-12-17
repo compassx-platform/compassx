@@ -292,14 +292,14 @@ def _feedback_item_links_domain(
     if kind == "page":
         page = account_db.get(OntologyPage, item_id)
         return page is not None and page.domain_id in domain_scope
-    asset = account_db.execute(
+    assets = account_db.execute(
         select(OntologyDomainAsset).where(
             OntologyDomainAsset.workspace_id == workspace_id,
             OntologyDomainAsset.asset_kind == kind,
             OntologyDomainAsset.asset_id == item_id,
         )
-    ).scalar_one_or_none()
-    return asset is not None and asset.domain_id in domain_scope
+    ).scalars().all()
+    return any(asset.domain_id in domain_scope for asset in assets)
 
 
 def _feedback_row_links_domain(

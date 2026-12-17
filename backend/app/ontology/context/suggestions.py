@@ -18,7 +18,6 @@ from app.ontology.context.models import (
 from app.ontology.context.search import (
     _as_utc,
     _feedback_row_links_domain,
-    _page_fields,
     _window_start,
 )
 from app.ontology.models.ontology import OntologyAssetOpen, OntologySnippet
@@ -72,8 +71,8 @@ def _domain_asset_exists(
 def _published_page_shares_token(
     db: Session, workspace_id: str, snippet_title: str
 ) -> bool:
-    title_tokens = set(tokens(snippet_title))
-    if not title_tokens:
+    snippet_tokens = set(tokens(snippet_title))
+    if not snippet_tokens:
         return False
     for page in db.execute(
         select(OntologyPage).where(
@@ -81,8 +80,10 @@ def _published_page_shares_token(
             OntologyPage.status == "published",
         )
     ).scalars():
-        blob = " ".join(_page_fields(page)).lower()
-        if any(token in blob for token in title_tokens):
+        page_tokens = set(tokens(page.title))
+        for synonym in page.synonyms or []:
+            page_tokens.update(tokens(synonym))
+        if snippet_tokens & page_tokens:
             return True
     return False
 
