@@ -860,3 +860,274 @@ def test_create_page_missing_domain_raises(db):
             synonyms=[],
             actor="u",
         )
+
+
+def _cert_rows(db, workspace_id="ws", asset_kind="table", asset_id="asset-1"):
+    return (
+        db.execute(
+            select(OntologyCertification).where(
+                OntologyCertification.workspace_id == workspace_id,
+                OntologyCertification.asset_kind == asset_kind,
+                OntologyCertification.asset_id == asset_id,
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+
+def test_set_certification_certified_inserts_one_row(db):
+    from app.ontology.context.certification import set_certification
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.grants import grant
+
+    finance = create_domain(db, "ws", name="Finance", parent_id=None, actor="u")
+    grant(db, "ws", "certifier", "certify", domain_id=finance.id)
+    set_certification(
+        db,
+        "ws",
+        user_id="certifier",
+        role="analyst",
+        kind="table",
+        asset_id="asset-1",
+        status="certified",
+        domain_ids=[finance.id],
+    )
+    rows = _cert_rows(db)
+    assert len(rows) == 1
+    assert rows[0].status == "certified"
+
+
+def test_set_certification_deprecated_updates_same_row(db):
+    from app.ontology.context.certification import set_certification
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.grants import grant
+
+    finance = create_domain(db, "ws", name="Finance", parent_id=None, actor="u")
+    grant(db, "ws", "certifier", "certify", domain_id=finance.id)
+    set_certification(
+        db,
+        "ws",
+        user_id="certifier",
+        role="analyst",
+        kind="table",
+        asset_id="asset-1",
+        status="certified",
+        domain_ids=[finance.id],
+    )
+    row_id = _cert_rows(db)[0].id
+    set_certification(
+        db,
+        "ws",
+        user_id="certifier",
+        role="analyst",
+        kind="table",
+        asset_id="asset-1",
+        status="deprecated",
+        domain_ids=[finance.id],
+    )
+    rows = _cert_rows(db)
+    assert len(rows) == 1
+    assert rows[0].id == row_id
+    assert rows[0].status == "deprecated"
+
+
+def test_set_certification_none_deletes_row(db):
+    from app.ontology.context.certification import set_certification
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.grants import grant
+
+    finance = create_domain(db, "ws", name="Finance", parent_id=None, actor="u")
+    grant(db, "ws", "certifier", "certify", domain_id=finance.id)
+    set_certification(
+        db,
+        "ws",
+        user_id="certifier",
+        role="analyst",
+        kind="table",
+        asset_id="asset-1",
+        status="certified",
+        domain_ids=[finance.id],
+    )
+    set_certification(
+        db,
+        "ws",
+        user_id="certifier",
+        role="analyst",
+        kind="table",
+        asset_id="asset-1",
+        status="none",
+        domain_ids=[finance.id],
+    )
+    assert _cert_rows(db) == []
+
+
+def test_set_certification_none_without_row_is_no_op(db):
+    from app.ontology.context.certification import set_certification
+    from app.ontology.context.grants import grant
+
+    grant(db, "ws", "certifier", "certify", domain_id=None)
+    set_certification(
+        db,
+        "ws",
+        user_id="certifier",
+        role="analyst",
+        kind="table",
+        asset_id="asset-1",
+        status="none",
+        domain_ids=[],
+    )
+    assert _cert_rows(db) == []
+
+
+def test_set_certification_bad_status_raises(db):
+    from app.ontology.context.certification import CertError, set_certification
+    from app.ontology.context.grants import grant
+
+    grant(db, "ws", "certifier", "certify", domain_id=None)
+    with pytest.raises(CertError, match="Choose certified, deprecated, or none."):
+        set_certification(
+            db,
+            "ws",
+            user_id="certifier",
+            role="analyst",
+            kind="table",
+            asset_id="asset-1",
+            status="pending",
+            domain_ids=[],
+        )
+
+
+def test_set_certification_bad_kind_raises(db):
+    from app.ontology.context.certification import CertError, set_certification
+    from app.ontology.context.grants import grant
+
+    grant(db, "ws", "certifier", "certify", domain_id=None)
+    with pytest.raises(
+        CertError,
+        match="Choose a table, dashboard, notebook, query, agent, metric view, or page.",
+    ):
+        set_certification(
+            db,
+            "ws",
+            user_id="certifier",
+            role="analyst",
+            kind="widget",
+            asset_id="asset-1",
+            status="certified",
+            domain_ids=[],
+        )
+
+
+def test_set_certification_analyst_without_grant_raises(db):
+    from app.ontology.context.certification import set_certification
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.grants import GrantError
+
+    finance = create_domain(db, "ws", name="Finance", parent_id=None, actor="u")
+    with pytest.raises(GrantError, match="You cannot change this domain."):
+        set_certification(
+            db,
+            "ws",
+            user_id="stranger",
+            role="analyst",
+            kind="table",
+            asset_id="asset-1",
+            status="certified",
+            domain_ids=[finance.id],
+        )
+
+
+def test_set_certification_analyst_with_domain_grant_succeeds(db):
+    from app.ontology.context.certification import set_certification
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.grants import grant
+
+    finance = create_domain(db, "ws", name="Finance", parent_id=None, actor="u")
+    grant(db, "ws", "certifier", "certify", domain_id=finance.id)
+    set_certification(
+        db,
+        "ws",
+        user_id="certifier",
+        role="analyst",
+        kind="table",
+        asset_id="asset-1",
+        status="certified",
+        domain_ids=[finance.id],
+    )
+    assert len(_cert_rows(db)) == 1
+
+
+def test_set_certification_workspace_wide_grant_empty_domain_ids(db):
+    from app.ontology.context.certification import set_certification
+    from app.ontology.context.grants import grant
+
+    grant(db, "ws", "certifier", "certify", domain_id=None)
+    set_certification(
+        db,
+        "ws",
+        user_id="certifier",
+        role="analyst",
+        kind="table",
+        asset_id="asset-1",
+        status="certified",
+        domain_ids=[],
+    )
+    assert len(_cert_rows(db)) == 1
+
+
+def test_set_certification_parent_grant_covers_child_domain_id(db):
+    from app.ontology.context.certification import set_certification
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.grants import grant
+
+    finance = create_domain(db, "ws", name="Finance", parent_id=None, actor="u")
+    tax = create_domain(db, "ws", name="Tax", parent_id=finance.id, actor="u")
+    grant(db, "ws", "certifier", "certify", domain_id=finance.id)
+    set_certification(
+        db,
+        "ws",
+        user_id="certifier",
+        role="analyst",
+        kind="table",
+        asset_id="asset-1",
+        status="certified",
+        domain_ids=[tax.id],
+    )
+    assert len(_cert_rows(db)) == 1
+
+
+def test_set_certification_foreign_domain_grant_denied(db):
+    from app.ontology.context.certification import set_certification
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.grants import GrantError, grant
+
+    foreign = create_domain(db, "other-ws", name="Finance", parent_id=None, actor="u")
+    grant(db, "ws", "certifier", "certify", domain_id=foreign.id)
+    with pytest.raises(GrantError, match="You cannot change this domain."):
+        set_certification(
+            db,
+            "ws",
+            user_id="certifier",
+            role="analyst",
+            kind="table",
+            asset_id="asset-1",
+            status="certified",
+            domain_ids=[foreign.id],
+        )
+
+
+def test_set_certification_workspace_admin_without_grant(db):
+    from app.ontology.context.certification import set_certification
+
+    set_certification(
+        db,
+        "ws",
+        user_id="admin-u",
+        role="workspace_admin",
+        kind="table",
+        asset_id="asset-1",
+        status="certified",
+        domain_ids=[],
+    )
+    assert len(_cert_rows(db)) == 1
