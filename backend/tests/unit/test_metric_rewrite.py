@@ -1784,18 +1784,36 @@ def test_gate_sql_rewrite_rejects_redirect_without_following(monkeypatch):
 
     from app.sql_warehouse.query.metric_gate import MetricGateError, gate_sql
 
-    target_hits: list[object] = []
+    posted_measure_sql = "SELECT MEASURE(revenue) FROM sales.public.revenue"
+    target_requests: list[str] = []
 
     class TargetHandler(BaseHTTPRequestHandler):
-        def do_POST(self):
-            target_hits.append(1)
-            length = int(self.headers.get("Content-Length", 0))
-            posted = self.rfile.read(length).decode("utf-8") if length else ""
-            body = json.dumps({"sql": json.loads(posted)["sql"]})
+        def _record(self) -> None:
+            target_requests.append(self.command)
+
+        def do_GET(self):
+            self._record()
+            body = json.dumps({"sql": posted_measure_sql})
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.end_headers()
             self.wfile.write(body.encode("utf-8"))
+
+        def do_POST(self):
+            self._record()
+            length = int(self.headers.get("Content-Length", 0))
+            if length:
+                self.rfile.read(length)
+            body = json.dumps({"sql": posted_measure_sql})
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(body.encode("utf-8"))
+
+        def do_HEAD(self):
+            self._record()
+            self.send_response(200)
+            self.end_headers()
 
         def log_message(self, *_args):
             return
@@ -1826,7 +1844,7 @@ def test_gate_sql_rewrite_rejects_redirect_without_following(monkeypatch):
     try:
         with pytest.raises(MetricGateError, match=METRIC_REWRITE_FAIL_MSG):
             gate_sql(**_gate_kwargs(rewrite_client=None))
-        assert target_hits == []
+        assert target_requests == []
     finally:
         redirect_server.shutdown()
         target_server.shutdown()
