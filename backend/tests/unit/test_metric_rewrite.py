@@ -1086,6 +1086,66 @@ def test_rewrite_source_single_select_for_filter_and_measures():
     assert group.expressions[0].sql(dialect="duckdb") == "region_id"
 
 
+def test_rewrite_having_filter_dimension_moves_to_where():
+    view = _rewrite_view(
+        name="orders",
+        source_table="orders",
+        materialization_name="sales.public.orders__mat",
+        dimensions=[
+            {"name": "region", "expr": "region_id"},
+            {"name": "month", "expr": "month_name"},
+        ],
+        measures=[
+            {"name": "amount", "expr": "AVG(amount)", "kind": "avg"},
+        ],
+        materialization_dimensions=["region"],
+        last_refreshed_at=None,
+    )
+    tree = _parsed_rewrite(
+        "SELECT region, MEASURE(amount) FROM sales.public.orders "
+        "GROUP BY region HAVING month = 'Jan'",
+        view=view,
+    )
+    where = tree.args.get("where")
+    assert where is not None
+    assert "month_name" in where.this.sql(dialect="duckdb")
+    assert tree.args.get("having") is None
+
+
+def test_rewrite_materialization_implicit_group_by_selected_region():
+    result = _rewrite(
+        "SELECT region, MEASURE(revenue) FROM sales.public.revenue"
+    )
+    assert result.used_materialization is True
+    tree = _parsed_rewrite(
+        "SELECT region, MEASURE(revenue) FROM sales.public.revenue"
+    )
+    group = tree.args.get("group")
+    assert group is not None
+    assert len(group.expressions) == 1
+    assert group.expressions[0].name == "region"
+
+
+def test_rewrite_materialization_implicit_group_by_month_in_grain():
+    view = _rewrite_view(
+        materialization_dimensions=["region", "month"],
+    )
+    result = _rewrite(
+        "SELECT month, MEASURE(revenue) FROM sales.public.revenue",
+        view=view,
+    )
+    assert result.used_materialization is True
+    assert '"revenue__mat"' in result.sql
+    tree = _parsed_rewrite(
+        "SELECT month, MEASURE(revenue) FROM sales.public.revenue",
+        view=view,
+    )
+    group = tree.args.get("group")
+    assert group is not None
+    assert len(group.expressions) == 1
+    assert group.expressions[0].name == "month"
+
+
 def test_rewrite_selected_dimension_implicit_group_by():
     view = _rewrite_view(
         dimensions=[

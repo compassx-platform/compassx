@@ -307,6 +307,39 @@ def _combine_predicates(*exprs: exp.Expression | None) -> exp.Expression | None:
     return combined
 
 
+def _flatten_and(expr: exp.Expression) -> list[exp.Expression]:
+    if isinstance(expr, exp.And):
+        left = expr.args.get("this")
+        right = expr.args.get("expression")
+        if left is not None and right is not None:
+            return _flatten_and(left) + _flatten_and(right)
+    return [expr]
+
+
+def _dimension_names_in_predicate(expr: exp.Expression) -> set[str]:
+    names: set[str] = set()
+    for node in expr.walk():
+        if isinstance(node, exp.Column) and not node.table:
+            name = _identifier_value(node.this)
+            if name is not None:
+                names.add(name)
+    return names
+
+
+def _partition_having_by_group(
+    having: exp.Expression, group_names: set[str]
+) -> tuple[exp.Expression | None, exp.Expression | None]:
+    where_parts: list[exp.Expression] = []
+    having_parts: list[exp.Expression] = []
+    for part in _flatten_and(having):
+        dims = _dimension_names_in_predicate(part)
+        if dims and dims <= group_names:
+            having_parts.append(part)
+        else:
+            where_parts.append(part)
+    return _combine_predicates(*where_parts), _combine_predicates(*having_parts)
+
+
 def _remap_dimension_columns(
     expr: exp.Expression, dim_by_name: dict[str, dict]
 ) -> exp.Expression:
@@ -391,6 +424,17 @@ def _build_source_sql(view: OntologyMetricView, parsed: _ParsedQuery) -> str:
     if view_joins:
         query.set("joins", view_joins)
 
+    group_names = _source_group_by_names(parsed)
+    group_name_set = set(group_names)
+
+    having_for_where: exp.Expression | None = None
+    having_for_having: exp.Expression | None = None
+    if parsed.having is not None:
+        remapped_having = _remap_dimension_columns(parsed.having.copy(), dim_by_name)
+        having_for_where, having_for_having = _partition_having_by_group(
+            remapped_having, group_name_set
+        )
+
     where_expr = _combine_predicates(
         _embed_allowed(str(view.filters)) if view.filters else None,
         (
@@ -398,19 +442,13 @@ def _build_source_sql(view: OntologyMetricView, parsed: _ParsedQuery) -> str:
             if parsed.where is not None
             else None
         ),
+        having_for_where,
     )
     if where_expr is not None:
         query.set("where", exp.Where(this=where_expr))
 
-    if parsed.having is not None:
-        query.set(
-            "having",
-            exp.Having(
-                this=_remap_dimension_columns(parsed.having.copy(), dim_by_name)
-            ),
-        )
-
-    group_names = _source_group_by_names(parsed)
+    if having_for_having is not None:
+        query.set("having", exp.Having(this=having_for_having))
     if group_names:
         query.set(
             "group",
@@ -445,17 +483,31 @@ def _build_materialization_sql(view: OntologyMetricView, parsed: _ParsedQuery) -
 
     outer = exp.Select(expressions=outer_exprs)
     outer.set("from_", exp.From(this=mat_table))
-    if parsed.where is not None:
-        outer.set("where", exp.Where(this=parsed.where.copy()))
+
+    group_names = _source_group_by_names(parsed)
+    group_name_set = set(group_names)
+
+    having_for_where: exp.Expression | None = None
+    having_for_having: exp.Expression | None = None
     if parsed.having is not None:
-        outer.set("having", exp.Having(this=parsed.having.copy()))
-    if parsed.group_dimensions:
+        having_for_where, having_for_having = _partition_having_by_group(
+            parsed.having.copy(), group_name_set
+        )
+
+    where_expr = _combine_predicates(
+        parsed.where.copy() if parsed.where is not None else None,
+        having_for_where,
+    )
+    if where_expr is not None:
+        outer.set("where", exp.Where(this=where_expr))
+    if having_for_having is not None:
+        outer.set("having", exp.Having(this=having_for_having))
+
+    if group_names:
         outer.set(
             "group",
             exp.Group(
-                expressions=[
-                    _dim_identifier(name) for name in parsed.group_dimensions
-                ]
+                expressions=[_dim_identifier(name) for name in group_names]
             ),
         )
     return outer.sql(dialect="duckdb")
