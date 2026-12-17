@@ -4,14 +4,15 @@ from __future__ import annotations
 
 import re
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.ontology.context.models import OntologyDomain, OntologyDomainAsset
 
 GENERAL_MESSAGE = "The General domain stays as it is."
+WORKSPACE_MESSAGE = "Choose a domain in this workspace."
 
-NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,62}$")
+NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,62}\Z")
 
 
 class DomainError(Exception):
@@ -32,6 +33,21 @@ def ensure_general(db: Session, workspace_id: str) -> OntologyDomain:
     if existing is not None:
         return existing
 
+    conflicting_root = (
+        db.execute(
+            select(OntologyDomain).where(
+                OntologyDomain.workspace_id == workspace_id,
+                OntologyDomain.parent_id.is_(None),
+                OntologyDomain.is_general.is_(False),
+                func.lower(OntologyDomain.name) == "general",
+            )
+        )
+        .scalars()
+        .first()
+    )
+    if conflicting_root is not None:
+        raise DomainError(GENERAL_MESSAGE)
+
     domain = OntologyDomain(
         workspace_id=workspace_id,
         parent_id=None,
@@ -47,8 +63,13 @@ def ensure_general(db: Session, workspace_id: str) -> OntologyDomain:
 
 
 def _validate_name(name: str) -> None:
-    if not NAME.match(name):
+    if not NAME.fullmatch(name):
         raise DomainError("Choose a domain name that starts with a letter.")
+
+
+def _reject_general_name(name: str) -> None:
+    if name.lower() == "general":
+        raise DomainError(GENERAL_MESSAGE)
 
 
 def _sibling_clause(workspace_id: str, parent_id: str | None):
@@ -84,13 +105,16 @@ def create_domain(
     actor: str,
 ) -> OntologyDomain:
     _validate_name(name)
+    _reject_general_name(name)
 
     depth = 1
     if parent_id is not None:
         parent = db.get(OntologyDomain, parent_id)
-        if parent is not None and parent.is_general:
+        if parent is None or parent.workspace_id != workspace_id:
+            raise DomainError(WORKSPACE_MESSAGE)
+        if parent.is_general:
             raise DomainError(GENERAL_MESSAGE)
-        depth = parent.depth + 1 if parent is not None else 1
+        depth = parent.depth + 1
 
     if depth > 5:
         raise DomainError("A domain can be nested five levels deep.")
@@ -114,6 +138,7 @@ def rename_domain(db: Session, domain: OntologyDomain, name: str) -> OntologyDom
     if domain.is_general:
         raise DomainError(GENERAL_MESSAGE)
     _validate_name(name)
+    _reject_general_name(name)
     _assert_sibling_name_unique(
         db, domain.workspace_id, domain.parent_id, name, exclude_id=domain.id
     )
@@ -139,7 +164,12 @@ def delete_domain(db: Session, domain: OntologyDomain) -> None:
 
 def list_domain_assets(db: Session, domain: OntologyDomain) -> list[OntologyDomainAsset]:
     child_ids = (
-        db.execute(select(OntologyDomain.id).where(OntologyDomain.parent_id == domain.id))
+        db.execute(
+            select(OntologyDomain.id).where(
+                OntologyDomain.parent_id == domain.id,
+                OntologyDomain.workspace_id == domain.workspace_id,
+            )
+        )
         .scalars()
         .all()
     )

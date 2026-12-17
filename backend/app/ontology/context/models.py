@@ -16,6 +16,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    func,
     text,
 )
 from sqlalchemy.orm import relationship
@@ -33,26 +34,6 @@ def _uuid() -> str:
 
 class OntologyDomain(Base):
     __tablename__ = "ontology_domains"
-    __table_args__ = (
-        Index(
-            "uq_ontology_domain_sibling_child",
-            "workspace_id",
-            "parent_id",
-            "name",
-            unique=True,
-            postgresql_where=text("parent_id IS NOT NULL"),
-            sqlite_where=text("parent_id IS NOT NULL"),
-        ),
-        Index(
-            "uq_ontology_domain_sibling_root",
-            "workspace_id",
-            "name",
-            unique=True,
-            postgresql_where=text("parent_id IS NULL"),
-            sqlite_where=text("parent_id IS NULL"),
-        ),
-        Index("ix_ontology_domains_parent_id", "parent_id"),
-    )
 
     id = Column(String(36), primary_key=True, default=_uuid)
     workspace_id = Column(String(36), nullable=False)
@@ -78,6 +59,27 @@ class OntologyDomain(Base):
     children = relationship("OntologyDomain", back_populates="parent", cascade="all, delete-orphan")
     assets = relationship("OntologyDomainAsset", back_populates="domain", cascade="all, delete-orphan")
     pages = relationship("OntologyPage", back_populates="domain", cascade="all, delete-orphan")
+
+    __table_args__ = (
+        Index(
+            "uq_ontology_domain_sibling_child",
+            "workspace_id",
+            "parent_id",
+            func.lower(name),
+            unique=True,
+            postgresql_where=text("parent_id IS NOT NULL"),
+            sqlite_where=text("parent_id IS NOT NULL"),
+        ),
+        Index(
+            "uq_ontology_domain_sibling_root",
+            "workspace_id",
+            func.lower(name),
+            unique=True,
+            postgresql_where=text("parent_id IS NULL"),
+            sqlite_where=text("parent_id IS NULL"),
+        ),
+        Index("ix_ontology_domains_parent_id", "parent_id"),
+    )
 
 
 class OntologyDomainAsset(Base):

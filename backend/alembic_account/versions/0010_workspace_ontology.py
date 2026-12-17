@@ -167,14 +167,14 @@ def upgrade() -> None:
     op.create_index(
         "uq_ontology_domain_sibling_child",
         "ontology_domains",
-        ["workspace_id", "parent_id", "name"],
+        ["workspace_id", "parent_id", sa.text("lower(name)")],
         unique=True,
         postgresql_where=sa.text("parent_id IS NOT NULL"),
     )
     op.create_index(
         "uq_ontology_domain_sibling_root",
         "ontology_domains",
-        ["workspace_id", "name"],
+        ["workspace_id", sa.text("lower(name)")],
         unique=True,
         postgresql_where=sa.text("parent_id IS NULL"),
     )

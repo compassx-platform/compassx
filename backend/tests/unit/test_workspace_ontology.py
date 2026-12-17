@@ -1,7 +1,8 @@
 """Unit tests for workspace-scoped ontology context tables."""
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
 from app.database import AccountBase as Base
@@ -162,3 +163,128 @@ def test_invalid_domain_name_pattern(db):
 
     with pytest.raises(DomainError, match="Choose a domain name that starts with a letter."):
         create_domain(db, "ws", name="9bad", parent_id=None, actor="u")
+
+
+def test_domain_name_rejects_trailing_newline(db):
+    from app.ontology.context.domains import DomainError, create_domain
+
+    with pytest.raises(DomainError, match="Choose a domain name that starts with a letter."):
+        create_domain(db, "ws", name="Finance\n", parent_id=None, actor="u")
+
+
+def test_create_domain_sets_draft_status(db):
+    from app.ontology.context.domains import create_domain
+
+    domain = create_domain(db, "ws", name="Finance", parent_id=None, actor="u")
+    assert domain.status == "draft"
+
+
+def test_missing_parent_raises(db):
+    from app.ontology.context.domains import DomainError, create_domain
+
+    with pytest.raises(DomainError, match="Choose a domain in this workspace."):
+        create_domain(db, "ws", name="Tax", parent_id="missing-parent", actor="u")
+
+
+def test_parent_in_other_workspace_raises_and_does_not_store_child(db):
+    from app.ontology.context.domains import DomainError, create_domain
+
+    other_parent = create_domain(db, "other-ws", name="Finance", parent_id=None, actor="u")
+    with pytest.raises(DomainError, match="Choose a domain in this workspace."):
+        create_domain(db, "ws", name="Tax", parent_id=other_parent.id, actor="u")
+    stored = (
+        db.execute(
+            select(func.count())
+            .select_from(OntologyDomain)
+            .where(OntologyDomain.workspace_id == "ws", OntologyDomain.name == "Tax")
+        ).scalar()
+    )
+    assert stored == 0
+
+
+def test_reserved_general_name_on_create_and_rename(db):
+    from app.ontology.context.domains import DomainError, create_domain, rename_domain
+
+    with pytest.raises(DomainError, match="The General domain stays as it is."):
+        create_domain(db, "ws", name="general", parent_id=None, actor="u")
+    parent = create_domain(db, "ws", name="Finance", parent_id=None, actor="u")
+    with pytest.raises(DomainError, match="The General domain stays as it is."):
+        create_domain(db, "ws", name="GENERAL", parent_id=parent.id, actor="u")
+    domain = create_domain(db, "ws", name="Sales", parent_id=None, actor="u")
+    with pytest.raises(DomainError, match="The General domain stays as it is."):
+        rename_domain(db, domain, "general")
+
+
+def test_ensure_general_rejects_existing_general_named_root(db):
+    from app.ontology.context.domains import DomainError, ensure_general
+
+    db.add(
+        OntologyDomain(
+            workspace_id="ws",
+            parent_id=None,
+            name="general",
+            is_general=False,
+            status="draft",
+            depth=1,
+            created_by="u",
+        )
+    )
+    db.flush()
+    with pytest.raises(DomainError, match="The General domain stays as it is."):
+        ensure_general(db, "ws")
+
+
+def test_list_domain_assets_ignores_child_in_other_workspace(db):
+    from app.ontology.context.domains import create_domain, list_domain_assets
+
+    root = create_domain(db, "ws", name="Finance", parent_id=None, actor="u")
+    foreign_child = OntologyDomain(
+        workspace_id="other-ws",
+        parent_id=root.id,
+        name="Tax",
+        status="draft",
+        depth=2,
+        created_by="u",
+    )
+    db.add(foreign_child)
+    db.flush()
+    db.add(
+        OntologyDomainAsset(
+            workspace_id="other-ws",
+            domain_id=foreign_child.id,
+            asset_kind="table",
+            asset_id="foreign-only",
+        )
+    )
+    db.flush()
+
+    asset_ids = {row.asset_id for row in list_domain_assets(db, root)}
+    assert "foreign-only" not in asset_ids
+
+
+def test_sibling_unique_index_raises_integrity_error(db):
+    from app.ontology.context.domains import create_domain
+
+    parent = create_domain(db, "ws", name="Finance", parent_id=None, actor="u")
+    db.add(
+        OntologyDomain(
+            workspace_id="ws",
+            parent_id=parent.id,
+            name="Tax",
+            status="draft",
+            depth=2,
+            created_by="u",
+        )
+    )
+    db.add(
+        OntologyDomain(
+            workspace_id="ws",
+            parent_id=parent.id,
+            name="tax",
+            status="draft",
+            depth=2,
+            created_by="u",
+        )
+    )
+    with pytest.raises(IntegrityError):
+        db.flush()
