@@ -223,6 +223,8 @@ services:
       PG_PASSWORD: postgres
       SYSTEM_DB_NAME: compassx_account
       DATA_DB_NAME: compassx_system
+    volumes:
+      - ../../backend:/ms-home
 
   frontend:
     build:
