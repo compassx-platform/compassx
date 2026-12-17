@@ -1283,6 +1283,212 @@ def test_rewrite_materialization_avg_ast_shape():
     assert revenue_proj.expression.this.this.name == "revenue_count"
 
 
+METRIC_TOKEN = "test-token"
+
+
+@pytest.fixture
+def metric_client(db, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app.metrics.app import app, get_metric_db
+
+    monkeypatch.setenv("METRIC_SERVICE_TOKEN", METRIC_TOKEN)
+
+    def override_db():
+        try:
+            yield db
+        finally:
+            pass
+
+    app.dependency_overrides[get_metric_db] = override_db
+    client = TestClient(app)
+    try:
+        yield client
+    finally:
+        app.dependency_overrides.clear()
+
+
+def _auth_headers():
+    return {"Authorization": f"Bearer {METRIC_TOKEN}"}
+
+
+def _save_rewrite_view(db, **overrides):
+    from app.ontology.context.grants import grant
+    from app.ontology.context.metric_views import save_metric_view
+
+    grant(db, "ws", "admin", "manage_domain", domain_id=None)
+    payload = _payload(**overrides)
+    if "measures" not in overrides:
+        payload["measures"] = [
+            {"name": "revenue", "expr": "AVG(amount)"},
+            {
+                "name": "buyers",
+                "expr": "COUNT(DISTINCT customer_id)",
+            },
+        ]
+    return save_metric_view(
+        db, "ws", "admin", "workspace_admin", payload, can_select=_can_select_true
+    )
+
+
+def test_metric_service_rewrite_unauthorized(metric_client):
+    response = metric_client.post(
+        "/v1/rewrite",
+        json={
+            "workspace_id": "ws",
+            "sql": "SELECT MEASURE(revenue) FROM sales.public.revenue",
+            "catalog": "sales",
+            "schema": "public",
+        },
+    )
+    assert response.status_code == 401
+
+
+def test_metric_service_rewrite_known_view(metric_client, db):
+    view = _save_rewrite_view(db)
+    db.commit()
+    response = metric_client.post(
+        "/v1/rewrite",
+        headers=_auth_headers(),
+        json={
+            "workspace_id": "ws",
+            "sql": "SELECT region, MEASURE(revenue) FROM sales.public.revenue "
+            "GROUP BY region",
+            "catalog": "sales",
+            "schema": "public",
+        },
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["metric_view_id"] == view.id
+    assert "sql" in body
+    assert body["used_materialization"] is False
+    assert body["reason"] == "source"
+
+
+def test_metric_service_rewrite_unknown_view(metric_client):
+    response = metric_client.post(
+        "/v1/rewrite",
+        headers=_auth_headers(),
+        json={
+            "workspace_id": "ws",
+            "sql": "SELECT MEASURE(revenue) FROM sales.public.missing",
+            "catalog": "sales",
+            "schema": "public",
+        },
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"] == WORKSPACE_VIEW_MSG
+
+
+def test_metric_service_refresh_endpoint(metric_client, db):
+    _save_rewrite_view(db)
+    db.commit()
+    response = metric_client.post(
+        "/v1/refresh",
+        headers=_auth_headers(),
+        json={
+            "workspace_id": "ws",
+            "catalog": "sales",
+            "schema": "public",
+            "name": "revenue",
+        },
+    )
+    assert response.status_code == 200
+    sql = response.json()["sql"]
+    assert sql.startswith("CREATE OR REPLACE TABLE sales.public.revenue__mat AS")
+    assert "SUM(amount) AS revenue_sum" in sql
+    assert "COUNT(amount) AS revenue_count" in sql
+    assert "COUNT(DISTINCT" not in sql.upper()
+
+
+def test_due_views_refresh_interval(db):
+    from datetime import timedelta
+
+    from app.metrics.app import due_views
+    from app.ontology.context.grants import grant
+    from app.ontology.context.metric_views import save_metric_view
+
+    grant(db, "ws", "admin", "manage_domain", domain_id=None)
+    view = save_metric_view(
+        db,
+        "ws",
+        "admin",
+        "workspace_admin",
+        _payload(refresh_interval_minutes=5),
+        can_select=_can_select_true,
+    )
+    now = datetime(2025, 1, 1, 12, 0, tzinfo=UTC)
+    view.last_refreshed_at = None
+    assert view in due_views(db, now)
+
+    view.last_refreshed_at = now - timedelta(minutes=4)
+    assert view not in due_views(db, now)
+
+    view.last_refreshed_at = now - timedelta(minutes=5)
+    assert view in due_views(db, now)
+
+
+def test_run_due_refreshes_logs_status_not_sql(db, caplog):
+    import logging
+
+    from app.metrics.app import run_due_refreshes
+    from app.ontology.context.grants import grant
+    from app.ontology.context.metric_views import refresh_sql, save_metric_view
+
+    grant(db, "ws", "admin", "manage_domain", domain_id=None)
+    view = save_metric_view(
+        db,
+        "ws",
+        "admin",
+        "workspace_admin",
+        _payload(name="sched"),
+        can_select=_can_select_true,
+    )
+    view.last_refreshed_at = None
+    db.flush()
+    expected_sql = refresh_sql(view)
+
+    with caplog.at_level(logging.INFO, logger="app.metrics.app"):
+        run_due_refreshes(db, datetime(2025, 1, 1, tzinfo=UTC), lambda _sql: 500)
+
+    assert view.last_error == "refresh status 500"
+    assert view.last_refreshed_at is None
+    assert view.id in caplog.text
+    assert "500" in caplog.text
+    assert expected_sql not in caplog.text
+
+    stale = datetime(2020, 1, 1, tzinfo=UTC)
+    view.last_refreshed_at = stale
+    view.last_error = "refresh status 500"
+    db.flush()
+
+    with caplog.at_level(logging.INFO, logger="app.metrics.app"):
+        run_due_refreshes(db, datetime(2025, 1, 1, tzinfo=UTC), lambda _sql: 200)
+
+    assert view.last_refreshed_at is not None
+    assert view.last_refreshed_at != stale
+    assert view.last_error is None
+
+
+def test_metrics_main_starts_uvicorn(monkeypatch):
+    import uvicorn
+
+    from app.metrics import __main__ as metrics_main
+
+    calls: list[tuple] = []
+
+    def fake_run(*args, **kwargs):
+        calls.append((args, kwargs))
+
+    monkeypatch.setattr(uvicorn, "run", fake_run)
+    metrics_main.main()
+    assert calls
+    _args, kwargs = calls[-1]
+    assert kwargs.get("host") == "0.0.0.0"
+    assert kwargs.get("port") == 8090
+
+
 def test_route_refresh_analyst_forbidden(context_api, account_db, monkeypatch):
     from app.ontology.context.grants import grant
 

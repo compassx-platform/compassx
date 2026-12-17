@@ -15,11 +15,12 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from sqlglot import exp
+from sqlglot import exp, parse_one
 
 from app.metrics.validate import (
     MEASURE_MESSAGE,
     EXPRESSION_MESSAGE,
+    SCALAR_MESSAGE,
     MetricError,
     validate_dimension,
     validate_expression,
@@ -369,13 +370,179 @@ def _quoted_table(catalog: str, schema: str, table: str) -> str:
     ).sql(dialect="duckdb")
 
 
+_FORBIDDEN_EMBED_ROOTS: tuple[type, ...] = (
+    exp.Select,
+    exp.Union,
+    exp.With,
+    exp.Copy,
+    exp.Subquery,
+)
+if hasattr(exp, "Pragma"):
+    _FORBIDDEN_EMBED_ROOTS = _FORBIDDEN_EMBED_ROOTS + (getattr(exp, "Pragma"),)
+
+
+def _embed_expression(expr: str, *, message: str) -> exp.Expression:
+    try:
+        root = parse_one(expr, read="duckdb")
+    except Exception as exc:
+        raise MetricError(message) from exc
+    if isinstance(root, _FORBIDDEN_EMBED_ROOTS):
+        raise MetricError(message)
+    for node in root.walk():
+        if isinstance(node, exp.Subquery):
+            raise MetricError(message)
+    return root
+
+
+def _embed_dimension(expr: str) -> exp.Expression:
+    return _embed_expression(expr, message=SCALAR_MESSAGE)
+
+
+def _embed_filter_or_join(expr: str) -> exp.Expression:
+    return _embed_expression(expr, message=EXPRESSION_MESSAGE)
+
+
+def _measure_inner_argument(measure_expr: str) -> exp.Expression:
+    try:
+        root = parse_one(measure_expr, read="duckdb")
+    except Exception as exc:
+        raise MetricError(MEASURE_MESSAGE) from exc
+    if isinstance(root, exp.Alias):
+        root = root.this
+    if isinstance(root, exp.Distinct):
+        root = root.parent
+    if isinstance(root, exp.AggFunc):
+        inner = root.args.get("this")
+        if inner is not None:
+            return inner.copy()
+    if isinstance(root, exp.Anonymous):
+        expressions = root.expressions or []
+        if len(expressions) == 1:
+            return expressions[0].copy()
+    raise MetricError(MEASURE_MESSAGE)
+
+
+def _safe_alias(name: str) -> exp.Identifier:
+    return exp.to_identifier(name, quoted=not bool(_IDENT_NAME.match(name)))
+
+
+def _refresh_select_expressions(view: OntologyMetricView) -> list[exp.Expression]:
+    dim_by_name = {d["name"]: d for d in view.dimensions or []}
+    grain = view.materialization_dimensions or []
+    select_exprs: list[exp.Expression] = []
+    for dim_name in grain:
+        dim_meta = dim_by_name.get(dim_name)
+        if dim_meta is None:
+            raise MetricError(DIMENSION_GRAIN_MESSAGE)
+        dim_expr = _embed_dimension(str(dim_meta["expr"]))
+        select_exprs.append(exp.alias_(dim_expr, _safe_alias(dim_name), copy=False))
+
+    for measure in view.measures or []:
+        if not isinstance(measure, dict):
+            continue
+        kind = str(measure.get("kind") or "")
+        name = str(measure.get("name") or "")
+        expr = str(measure.get("expr") or "")
+        if not name or not expr:
+            continue
+        if kind == "count_distinct":
+            continue
+        arg = _measure_inner_argument(expr)
+        if kind == "sum":
+            select_exprs.append(
+                exp.alias_(exp.Sum(this=arg.copy()), _safe_alias(name), copy=False)
+            )
+        elif kind == "count":
+            select_exprs.append(
+                exp.alias_(exp.Count(this=arg.copy()), _safe_alias(name), copy=False)
+            )
+        elif kind == "min":
+            select_exprs.append(
+                exp.alias_(exp.Min(this=arg.copy()), _safe_alias(name), copy=False)
+            )
+        elif kind == "max":
+            select_exprs.append(
+                exp.alias_(exp.Max(this=arg.copy()), _safe_alias(name), copy=False)
+            )
+        elif kind == "avg":
+            select_exprs.append(
+                exp.alias_(
+                    exp.Sum(this=arg.copy()),
+                    _safe_alias(f"{name}_sum"),
+                    copy=False,
+                )
+            )
+            select_exprs.append(
+                exp.alias_(
+                    exp.Count(this=arg.copy()),
+                    _safe_alias(f"{name}_count"),
+                    copy=False,
+                )
+            )
+    return select_exprs
+
+
 def refresh_sql(view: OntologyMetricView) -> str:
     qualified = _quoted_table(
         view.catalog_name,
         view.schema_name,
         f"{view.name}__mat",
     )
-    return f"CREATE OR REPLACE TABLE {qualified} AS SELECT 1"
+    select_exprs = _refresh_select_expressions(view)
+    query = exp.Select(expressions=select_exprs)
+    query.set(
+        "from_",
+        exp.From(
+            this=_quoted_table(
+                view.source_catalog,
+                view.source_schema,
+                view.source_table,
+            )
+        ),
+    )
+
+    view_joins: list[exp.Join] = []
+    for join in view.joins or []:
+        if not isinstance(join, dict):
+            continue
+        join_table = _quoted_table(
+            str(join["catalog"]),
+            str(join["schema"]),
+            str(join["table"]),
+        )
+        alias = join.get("alias")
+        if alias:
+            join_table.set(
+                "alias",
+                exp.TableAlias(this=exp.to_identifier(str(alias), quoted=True)),
+            )
+        on_sql = join.get("on_sql")
+        view_joins.append(
+            exp.Join(
+                this=join_table,
+                on=_embed_filter_or_join(str(on_sql)) if on_sql else None,
+            )
+        )
+    if view_joins:
+        query.set("joins", view_joins)
+
+    if view.filters:
+        query.set("where", exp.Where(this=_embed_filter_or_join(str(view.filters))))
+
+    grain = view.materialization_dimensions or []
+    dim_by_name = {d["name"]: d for d in view.dimensions or []}
+    if grain:
+        query.set(
+            "group",
+            exp.Group(
+                expressions=[
+                    _embed_dimension(str(dim_by_name[dim_name]["expr"]))
+                    for dim_name in grain
+                ]
+            ),
+        )
+
+    return f"CREATE OR REPLACE TABLE {qualified} AS {query.sql(dialect='duckdb')}"
 
 
 def request_refresh(view: OntologyMetricView, post: Callable[[str], int]) -> bool:
