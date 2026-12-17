@@ -4,15 +4,18 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import urllib.error
 import urllib.request
 from collections.abc import Callable
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+
+from sqlglot import exp
 
 from app.metrics.validate import (
     MEASURE_MESSAGE,
@@ -36,8 +39,20 @@ DIMENSION_GRAIN_MESSAGE = (
     "Filters and grouping on a metric view use its dimensions."
 )
 WORKSPACE_VIEW_MESSAGE = "That metric view is not in this workspace."
+IDENT_NAME_MESSAGE = "Choose a metric view name that starts with a letter."
+
+_IDENT_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,62}\Z")
 
 CanSelect = Callable[[str, str, str], bool]
+
+
+def _validate_ident_name(value: object) -> str:
+    if not isinstance(value, str):
+        raise MetricError(IDENT_NAME_MESSAGE)
+    stripped = value.strip()
+    if not stripped or not _IDENT_NAME.match(stripped):
+        raise MetricError(IDENT_NAME_MESSAGE)
+    return stripped
 
 
 def _materialization_name(catalog_name: str, schema_name: str, name: str) -> str:
@@ -68,16 +83,16 @@ def _require_save_grant(
 
 
 def _linked_domain_id(db: Session, workspace_id: str, view_id: str) -> str | None:
-    row = db.execute(
+    domain_id = db.execute(
         select(OntologyDomainAsset.domain_id).where(
             OntologyDomainAsset.workspace_id == workspace_id,
             OntologyDomainAsset.asset_kind == "metric_view",
             OntologyDomainAsset.asset_id == view_id,
         )
-    ).first()
-    if row is None:
+    ).scalar_one_or_none()
+    if domain_id is None:
         return None
-    return str(row[0])
+    return str(domain_id)
 
 
 def require_refresh_grant(
@@ -168,13 +183,13 @@ def save_metric_view(
     domain_id = payload.get("domain_id")
     _require_save_grant(db, workspace_id, user_id, role, domain_id)
 
+    catalog_name = _validate_ident_name(payload.get("catalog_name"))
+    schema_name = _validate_ident_name(payload.get("schema_name"))
+    name = _validate_ident_name(payload.get("name"))
+
     refresh_interval, dimensions, validated_measures = _validate_payload(
         payload, can_select=can_select
     )
-
-    catalog_name = str(payload["catalog_name"])
-    schema_name = str(payload["schema_name"])
-    name = str(payload["name"])
     mat_name = _materialization_name(catalog_name, schema_name, name)
 
     existing = db.execute(
@@ -238,8 +253,9 @@ def save_metric_view(
             )
             view = raced
 
-    if domain_id is not None:
-        _ensure_domain_asset(db, workspace_id, str(domain_id), view.id)
+    _sync_metric_view_domain_link(
+        db, workspace_id, view.id, str(domain_id) if domain_id is not None else None
+    )
 
     return view
 
@@ -268,38 +284,76 @@ def _apply_fields(
     view.materialization_name = materialization_name
 
 
-def _ensure_domain_asset(
-    db: Session, workspace_id: str, domain_id: str, view_id: str
-) -> None:
-    existing = db.execute(
-        select(OntologyDomainAsset).where(
-            OntologyDomainAsset.workspace_id == workspace_id,
-            OntologyDomainAsset.domain_id == domain_id,
-            OntologyDomainAsset.asset_kind == "metric_view",
-            OntologyDomainAsset.asset_id == view_id,
-        )
-    ).scalar_one_or_none()
-    if existing is not None:
-        return
-    row = OntologyDomainAsset(
-        workspace_id=workspace_id,
-        domain_id=domain_id,
-        asset_kind="metric_view",
-        asset_id=view_id,
+def _metric_view_asset_filter(workspace_id: str, view_id: str):
+    return (
+        OntologyDomainAsset.workspace_id == workspace_id,
+        OntologyDomainAsset.asset_kind == "metric_view",
+        OntologyDomainAsset.asset_id == view_id,
     )
-    try:
-        with db.begin_nested():
-            db.add(row)
+
+
+def _sync_metric_view_domain_link(
+    db: Session, workspace_id: str, view_id: str, domain_id: str | None
+) -> None:
+    asset_filter = _metric_view_asset_filter(workspace_id, view_id)
+    with db.begin_nested():
+        if domain_id is None:
+            db.execute(delete(OntologyDomainAsset).where(*asset_filter))
             db.flush()
-    except IntegrityError:
-        if row in db:
-            db.expunge(row)
+            return
+
+        db.execute(
+            delete(OntologyDomainAsset).where(
+                *asset_filter,
+                OntologyDomainAsset.domain_id != domain_id,
+            )
+        )
+        existing = db.execute(
+            select(OntologyDomainAsset).where(
+                *asset_filter,
+                OntologyDomainAsset.domain_id == domain_id,
+            )
+        ).scalar_one_or_none()
+        if existing is not None:
+            db.flush()
+            return
+        row = OntologyDomainAsset(
+            workspace_id=workspace_id,
+            domain_id=domain_id,
+            asset_kind="metric_view",
+            asset_id=view_id,
+        )
+        db.add(row)
+        try:
+            db.flush()
+        except IntegrityError:
+            if row in db:
+                db.expunge(row)
+            raced = db.execute(
+                select(OntologyDomainAsset).where(
+                    *asset_filter,
+                    OntologyDomainAsset.domain_id == domain_id,
+                )
+            ).scalar_one_or_none()
+            if raced is None:
+                raise
+
+
+def _quoted_table(catalog: str, schema: str, table: str) -> str:
+    return exp.Table(
+        this=exp.to_identifier(table),
+        db=exp.to_identifier(schema),
+        catalog=exp.to_identifier(catalog),
+    ).sql(dialect="duckdb")
 
 
 def refresh_sql(view: OntologyMetricView) -> str:
-    return (
-        f"CREATE OR REPLACE TABLE {view.materialization_name} AS SELECT 1"
+    qualified = _quoted_table(
+        view.catalog_name,
+        view.schema_name,
+        f"{view.name}__mat",
     )
+    return f"CREATE OR REPLACE TABLE {qualified} AS SELECT 1"
 
 
 def request_refresh(view: OntologyMetricView, post: Callable[[str], int]) -> bool:

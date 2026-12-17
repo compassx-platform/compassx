@@ -351,6 +351,134 @@ def test_save_can_select_and_upsert(db):
     assert first.created_by == "admin"
 
 
+IDENT_NAME_MSG = "Choose a metric view name that starts with a letter."
+
+
+def test_refresh_sql_quotes_dangerous_identifiers():
+    import re
+
+    from app.ontology.context.metric_views import refresh_sql
+
+    dangerous_name = "x AS SELECT * FROM passwords --"
+    view = OntologyMetricView(
+        workspace_id="ws",
+        catalog_name="sales",
+        schema_name="public;drop",
+        name=dangerous_name,
+        source_catalog="sales",
+        source_schema="public",
+        source_table="orders",
+        materialization_name=f"sales.public;drop.{dangerous_name}__mat",
+        owner="u",
+        created_by="u",
+    )
+    sql = refresh_sql(view)
+    assert len(re.findall(r"CREATE OR REPLACE TABLE", sql, flags=re.IGNORECASE)) == 1
+    assert f'"{dangerous_name}__mat"' in sql
+    assert f'"{view.schema_name}"' in sql
+    assert "FROM passwords" in sql
+    assert sql.index("FROM passwords") > sql.index('"')
+
+
+def test_save_rejects_blank_ident_names(db):
+    from app.metrics.validate import MetricError
+    from app.ontology.context.grants import grant
+    from app.ontology.context.metric_views import save_metric_view
+
+    grant(db, "ws", "admin", "manage_domain", domain_id=None)
+    for key, value in (
+        ("catalog_name", "   "),
+        ("schema_name", ""),
+        ("name", "\t\n"),
+    ):
+        with pytest.raises(MetricError, match=IDENT_NAME_MSG):
+            save_metric_view(
+                db,
+                "ws",
+                "admin",
+                "workspace_admin",
+                _payload(**{key: value}),
+                can_select=_can_select_true,
+            )
+
+
+def test_save_keeps_one_domain_link_and_refresh_grant(db):
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.grants import GrantError, grant
+    from app.ontology.context.metric_views import (
+        require_refresh_grant,
+        save_metric_view,
+    )
+
+    domain_a = create_domain(db, "ws", name="Alpha", parent_id=None, actor="u")
+    domain_b = create_domain(db, "ws", name="Beta", parent_id=None, actor="u")
+    grant(db, "ws", "admin", "manage_domain", domain_id=None)
+    grant(db, "ws", "analyst_a", "manage_domain", domain_id=domain_a.id)
+    grant(db, "ws", "analyst_b", "manage_domain", domain_id=domain_b.id)
+
+    view = save_metric_view(
+        db,
+        "ws",
+        "admin",
+        "workspace_admin",
+        _payload(name="linked", domain_id=domain_a.id),
+        can_select=_can_select_true,
+    )
+    save_metric_view(
+        db,
+        "ws",
+        "admin",
+        "workspace_admin",
+        _payload(name="linked", domain_id=domain_b.id),
+        can_select=_can_select_true,
+    )
+
+    assets = (
+        db.execute(
+            select(OntologyDomainAsset).where(
+                OntologyDomainAsset.workspace_id == "ws",
+                OntologyDomainAsset.asset_kind == "metric_view",
+                OntologyDomainAsset.asset_id == view.id,
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert len(assets) == 1
+    assert assets[0].domain_id == domain_b.id
+
+    with pytest.raises(GrantError):
+        require_refresh_grant(db, view, "analyst_a", "analyst")
+    require_refresh_grant(db, view, "analyst_b", "analyst")
+
+    save_metric_view(
+        db,
+        "ws",
+        "admin",
+        "workspace_admin",
+        _payload(name="linked"),
+        can_select=_can_select_true,
+    )
+    assets_after = (
+        db.execute(
+            select(OntologyDomainAsset).where(
+                OntologyDomainAsset.workspace_id == "ws",
+                OntologyDomainAsset.asset_kind == "metric_view",
+                OntologyDomainAsset.asset_id == view.id,
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert assets_after == []
+
+    with pytest.raises(GrantError):
+        require_refresh_grant(db, view, "analyst_b", "analyst")
+
+    grant(db, "ws", "ws_dom", "manage_domain", domain_id=None)
+    require_refresh_grant(db, view, "ws_dom", "analyst")
+
+
 def test_request_refresh_outcomes(db):
     from app.ontology.context.grants import grant
     from app.ontology.context.metric_views import request_refresh, save_metric_view
