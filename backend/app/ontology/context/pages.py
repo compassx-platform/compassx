@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import datetime, timezone
 
 from sqlalchemy import select
@@ -137,7 +138,12 @@ def delete_page(db: Session, page: OntologyPage, *, user_id: str, role: str) -> 
 
 
 def visible_page(
-    db: Session, page: OntologyPage, *, user_id: str, role: str
+    db: Session,
+    page: OntologyPage,
+    *,
+    user_id: str,
+    role: str,
+    grant_checker: Callable[[str, str | None], bool] | None = None,
 ) -> OntologyPage:
     domain = db.get(OntologyDomain, page.domain_id)
     if domain is not None and page.status == "published" and domain.status == "published":
@@ -145,9 +151,17 @@ def visible_page(
 
     workspace_id = page.workspace_id
     domain_id = page.domain_id
-    if has_grant(db, workspace_id, user_id, role, "manage_pages", domain_id):
+
+    def _has(permission: str, requested_domain_id: str | None) -> bool:
+        if grant_checker is not None:
+            return grant_checker(permission, requested_domain_id)
+        return has_grant(
+            db, workspace_id, user_id, role, permission, requested_domain_id
+        )
+
+    if _has("manage_pages", domain_id):
         return page
-    if has_grant(db, workspace_id, user_id, role, "manage_domain", domain_id):
+    if _has("manage_domain", domain_id):
         return page
 
     if (

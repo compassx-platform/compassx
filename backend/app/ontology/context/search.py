@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer, load_only
 
 from app.ask.search import overlap, tokens
 from app.ontology.context.grants import has_grant
@@ -160,21 +161,59 @@ def search_context(
 ) -> list[dict[str, Any]]:
     certs = _certification_map(account_db, workspace_id)
 
+    account_db.execute(
+        select(OntologyDomain).where(OntologyDomain.workspace_id == workspace_id)
+    ).scalars().all()
+
+    grant_cache: dict[tuple[str, str | None], bool] = {}
+
+    def grant_checker(permission: str, domain_id: str | None) -> bool:
+        key = (permission, domain_id)
+        if key not in grant_cache:
+            grant_cache[key] = has_grant(
+                account_db, workspace_id, user_id, role, permission, domain_id
+            )
+        return grant_cache[key]
+
     visible_pages: list[RankPage] = []
-    for page in account_db.execute(
-        select(OntologyPage).where(OntologyPage.workspace_id == workspace_id)
-    ).scalars():
+    page_rows = account_db.execute(
+        select(OntologyPage)
+        .where(OntologyPage.workspace_id == workspace_id)
+        .options(
+            load_only(
+                OntologyPage.id,
+                OntologyPage.workspace_id,
+                OntologyPage.domain_id,
+                OntologyPage.status,
+                OntologyPage.owner_id,
+                OntologyPage.title,
+                OntologyPage.description,
+                OntologyPage.synonyms,
+            ),
+            defer(OntologyPage.body),
+        )
+    ).scalars()
+    for page in page_rows:
         try:
-            visible_page(account_db, page, user_id=user_id, role=role)
+            visible_page(
+                account_db,
+                page,
+                user_id=user_id,
+                role=role,
+                grant_checker=grant_checker,
+            )
         except PageError:
             continue
         certification = certs.get(("page", page.id))
         visible_pages.append(RankPage(page=page, certification=certification))
 
+    snippet_query = select(OntologySnippet)
+    if visible_catalogs is not None:
+        snippet_query = snippet_query.where(
+            OntologySnippet.catalog_name.in_(visible_catalogs)
+        )
     ranked_snippets: list[RankSnippet] = []
-    for snippet in account_db.execute(select(OntologySnippet)).scalars():
-        if visible_catalogs is not None and snippet.catalog_name not in visible_catalogs:
-            continue
+    for snippet in account_db.execute(snippet_query).scalars():
         if not can(
             "USE_CATALOG",
             snippet.catalog_name,
@@ -189,18 +228,23 @@ def search_context(
     hits = rank_context(question, visible_pages, ranked_snippets)
 
     retrieved = [{"kind": hit["kind"], "id": hit["id"]} for hit in hits]
-    account_db.add(
-        OntologyFeedback(
-            workspace_id=workspace_id,
-            session_id=session_id,
-            user_id=user_id,
-            question=question,
-            retrieved=retrieved,
-            cited=[],
-            useful=None,
-        )
+    feedback = OntologyFeedback(
+        workspace_id=workspace_id,
+        session_id=session_id,
+        user_id=user_id,
+        question=question,
+        retrieved=retrieved,
+        cited=[],
+        useful=None,
     )
-    account_db.flush()
+    try:
+        with account_db.begin_nested():
+            account_db.add(feedback)
+            account_db.flush()
+    except Exception:
+        if feedback in account_db:
+            account_db.expunge(feedback)
+        raise
     return hits
 
 
@@ -249,73 +293,96 @@ def list_domains(
     return visible
 
 
-def _window_start(now: datetime) -> datetime:
+def window_start(now: datetime) -> datetime:
     return now - timedelta(days=30)
 
 
-def _as_utc(value: datetime) -> datetime:
+def as_utc(value: datetime) -> datetime:
     if value.tzinfo is None:
         return value.replace(tzinfo=timezone.utc)
     return value
 
 
-def _direct_child_domain_ids(
-    account_db: Session, workspace_id: str, domain_id: str
+def direct_child_ids_by_parent(
+    domains: list[OntologyDomain],
+) -> dict[str | None, set[str]]:
+    children: dict[str | None, set[str]] = {}
+    for domain in domains:
+        children.setdefault(domain.parent_id, set()).add(domain.id)
+    return children
+
+
+def domain_scope_ids(
+    domain_id: str, children_by_parent: dict[str | None, set[str]]
 ) -> set[str]:
-    return {
-        row.id
-        for row in account_db.execute(
-            select(OntologyDomain).where(
-                OntologyDomain.workspace_id == workspace_id,
-                OntologyDomain.parent_id == domain_id,
-            )
-        ).scalars()
-    }
+    return {domain_id, *children_by_parent.get(domain_id, set())}
 
 
-def _domain_scope(
-    account_db: Session, workspace_id: str, domain_id: str
-) -> set[str]:
-    return {domain_id, *_direct_child_domain_ids(account_db, workspace_id, domain_id)}
+def build_pages_by_id(pages: list[OntologyPage]) -> dict[str, str]:
+    return {page.id: page.domain_id for page in pages}
 
 
-def _feedback_item_links_domain(
-    account_db: Session,
-    workspace_id: str,
-    domain_scope: set[str],
+def build_asset_domain_ids(
+    assets: list[OntologyDomainAsset],
+) -> dict[tuple[str, str], set[str]]:
+    linked: dict[tuple[str, str], set[str]] = defaultdict(set)
+    for asset in assets:
+        linked[(asset.asset_kind, asset.asset_id)].add(asset.domain_id)
+    return dict(linked)
+
+
+def load_feedback_linking_maps(
+    account_db: Session, workspace_id: str
+) -> tuple[dict[str, str], dict[tuple[str, str], set[str]], dict[str | None, set[str]]]:
+    domains = account_db.execute(
+        select(OntologyDomain).where(OntologyDomain.workspace_id == workspace_id)
+    ).scalars().all()
+    children_by_parent = direct_child_ids_by_parent(list(domains))
+    pages = account_db.execute(
+        select(OntologyPage)
+        .where(OntologyPage.workspace_id == workspace_id)
+        .options(load_only(OntologyPage.id, OntologyPage.domain_id))
+    ).scalars().all()
+    pages_by_id = build_pages_by_id(list(pages))
+    assets = account_db.execute(
+        select(OntologyDomainAsset).where(
+            OntologyDomainAsset.workspace_id == workspace_id
+        )
+    ).scalars().all()
+    asset_domain_ids = build_asset_domain_ids(list(assets))
+    return pages_by_id, asset_domain_ids, children_by_parent
+
+
+def feedback_item_links(
     item: dict[str, str],
+    domain_scope: set[str],
+    pages_by_id: dict[str, str],
+    asset_domain_ids: dict[tuple[str, str], set[str]],
 ) -> bool:
     kind = item.get("kind")
     item_id = item.get("id")
     if not kind or not item_id:
         return False
     if kind == "page":
-        page = account_db.get(OntologyPage, item_id)
-        return page is not None and page.domain_id in domain_scope
-    assets = account_db.execute(
-        select(OntologyDomainAsset).where(
-            OntologyDomainAsset.workspace_id == workspace_id,
-            OntologyDomainAsset.asset_kind == kind,
-            OntologyDomainAsset.asset_id == item_id,
-        )
-    ).scalars().all()
-    return any(asset.domain_id in domain_scope for asset in assets)
+        page_domain_id = pages_by_id.get(item_id)
+        return page_domain_id is not None and page_domain_id in domain_scope
+    linked_domains = asset_domain_ids.get((kind, item_id), set())
+    return bool(linked_domains & domain_scope)
 
 
-def _feedback_row_links_domain(
-    account_db: Session,
-    workspace_id: str,
-    domain_id: str,
+def feedback_row_links(
     row: OntologyFeedback,
+    domain_scope: set[str],
+    pages_by_id: dict[str, str],
+    asset_domain_ids: dict[tuple[str, str], set[str]],
     *,
     use_cited: bool,
 ) -> bool:
-    domain_scope = _domain_scope(account_db, workspace_id, domain_id)
     items = row.cited if use_cited else row.retrieved
     if not items:
         return False
     return any(
-        _feedback_item_links_domain(account_db, workspace_id, domain_scope, item)
+        feedback_item_links(item, domain_scope, pages_by_id, asset_domain_ids)
         for item in items
     )
 
@@ -333,7 +400,7 @@ def health_counts(
 
     if now is None:
         now = datetime.now(timezone.utc)
-    window_start = _window_start(now)
+    start = window_start(now)
 
     ask_finished = (
         system_db.execute(
@@ -346,8 +413,8 @@ def health_counts(
             .where(
                 AskConversation.workspace_id == workspace_id,
                 AskMessage.role == "assistant",
-                AskMessage.created_at >= window_start,
-                AskMessage.created_at <= _as_utc(now),
+                AskMessage.created_at >= start,
+                AskMessage.created_at <= as_utc(now),
             )
         ).scalar()
         or 0
@@ -357,11 +424,10 @@ def health_counts(
     for session in system_db.execute(
         select(AgentRuntimeSessionDB).where(
             AgentRuntimeSessionDB.workspace_id == workspace_id,
+            AgentRuntimeSessionDB.updated_at >= start,
+            AgentRuntimeSessionDB.updated_at <= now,
         )
     ).scalars():
-        updated_at = _as_utc(session.updated_at) if session.updated_at else None
-        if updated_at is None or updated_at < window_start or updated_at > now:
-            continue
         messages = session.messages or []
         if any(
             isinstance(message, dict) and message.get("role") == "assistant"
@@ -374,7 +440,7 @@ def health_counts(
     feedback_rows = account_db.execute(
         select(OntologyFeedback).where(
             OntologyFeedback.workspace_id == workspace_id,
-            OntologyFeedback.created_at >= window_start,
+            OntologyFeedback.created_at >= start,
             OntologyFeedback.created_at <= now,
         )
     ).scalars().all()
@@ -388,19 +454,23 @@ def health_counts(
             "cited": cited,
         }
 
+    pages_by_id, asset_domain_ids, children_by_parent = load_feedback_linking_maps(
+        account_db, workspace_id
+    )
+    scope = domain_scope_ids(domain_id, children_by_parent)
     retrieved = sum(
         1
         for row in feedback_rows
-        if _feedback_row_links_domain(
-            account_db, workspace_id, domain_id, row, use_cited=False
+        if feedback_row_links(
+            row, scope, pages_by_id, asset_domain_ids, use_cited=False
         )
     )
     cited = sum(
         1
         for row in feedback_rows
         if row.cited
-        and _feedback_row_links_domain(
-            account_db, workspace_id, domain_id, row, use_cited=True
+        and feedback_row_links(
+            row, scope, pages_by_id, asset_domain_ids, use_cited=True
         )
     )
     return {

@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, load_only
 
 from app.ask.search import tokens
 from app.ontology.context.grants import has_grant
@@ -16,9 +16,13 @@ from app.ontology.context.models import (
     OntologyPage,
 )
 from app.ontology.context.search import (
-    _as_utc,
-    _feedback_row_links_domain,
-    _window_start,
+    as_utc,
+    build_asset_domain_ids,
+    build_pages_by_id,
+    domain_scope_ids,
+    direct_child_ids_by_parent,
+    feedback_row_links,
+    window_start,
 )
 from app.ontology.models.ontology import OntologyAssetOpen, OntologySnippet
 
@@ -32,100 +36,33 @@ def _can_manage_any_domain(
 
 
 def _manageable_domain_ids(
-    db: Session, workspace_id: str, user_id: str, role: str
+    domains: list[OntologyDomain],
+    db: Session,
+    workspace_id: str,
+    user_id: str,
+    role: str,
 ) -> list[str]:
     if role == "workspace_admin":
-        return [
-            row.id
-            for row in db.execute(
-                select(OntologyDomain).where(
-                    OntologyDomain.workspace_id == workspace_id
-                )
-            ).scalars()
-        ]
-    domains = db.execute(
-        select(OntologyDomain).where(OntologyDomain.workspace_id == workspace_id)
-    ).scalars()
+        return [domain.id for domain in domains]
     return [
         domain.id
         for domain in domains
-        if has_grant(
-            db, workspace_id, user_id, role, "manage_domain", domain.id
-        )
+        if has_grant(db, workspace_id, user_id, role, "manage_domain", domain.id)
     ]
 
 
-def _domain_asset_exists(
-    db: Session, workspace_id: str, asset_kind: str, asset_id: str
-) -> bool:
-    row = db.execute(
-        select(OntologyDomainAsset).where(
-            OntologyDomainAsset.workspace_id == workspace_id,
-            OntologyDomainAsset.asset_kind == asset_kind,
-            OntologyDomainAsset.asset_id == asset_id,
-        )
-    ).first()
-    return row is not None
-
-
 def _published_page_shares_token(
-    db: Session, workspace_id: str, snippet_title: str
+    snippet_title: str, published_pages: list[OntologyPage]
 ) -> bool:
     snippet_tokens = set(tokens(snippet_title))
     if not snippet_tokens:
         return False
-    for page in db.execute(
-        select(OntologyPage).where(
-            OntologyPage.workspace_id == workspace_id,
-            OntologyPage.status == "published",
-        )
-    ).scalars():
+    for page in published_pages:
         page_tokens = set(tokens(page.title))
         for synonym in page.synonyms or []:
             page_tokens.update(tokens(synonym))
         if snippet_tokens & page_tokens:
             return True
-    return False
-
-
-def _snippet_cited_in_window(
-    db: Session,
-    workspace_id: str,
-    snippet_id: str,
-    window_start: datetime,
-    now: datetime,
-) -> bool:
-    for row in db.execute(
-        select(OntologyFeedback).where(
-            OntologyFeedback.workspace_id == workspace_id,
-            OntologyFeedback.created_at >= window_start,
-            OntologyFeedback.created_at <= now,
-        )
-    ).scalars():
-        for item in row.cited or []:
-            if item.get("kind") == "snippet" and item.get("id") == snippet_id:
-                return True
-    return False
-
-
-def _open_signals_in_window(
-    db: Session,
-    workspace_id: str,
-    asset_kind: str,
-    asset_id: str,
-    window_start: datetime,
-    now: datetime,
-) -> bool:
-    for row in db.execute(
-        select(OntologyFeedback).where(
-            OntologyFeedback.workspace_id == workspace_id,
-            OntologyFeedback.created_at >= window_start,
-            OntologyFeedback.created_at <= now,
-        )
-    ).scalars():
-        for item in row.cited or []:
-            if item.get("kind") == asset_kind and item.get("id") == asset_id:
-                return True
     return False
 
 
@@ -139,7 +76,66 @@ def suggestions_for(
 ) -> list[dict]:
     if now is None:
         now = datetime.now(timezone.utc)
-    window_start = _window_start(now)
+    start = window_start(now)
+
+    feedback_rows = account_db.execute(
+        select(OntologyFeedback).where(
+            OntologyFeedback.workspace_id == workspace_id,
+            OntologyFeedback.created_at >= start,
+            OntologyFeedback.created_at <= now,
+        )
+    ).scalars().all()
+
+    domains = account_db.execute(
+        select(OntologyDomain).where(OntologyDomain.workspace_id == workspace_id)
+    ).scalars().all()
+    domain_list = list(domains)
+    children_by_parent = direct_child_ids_by_parent(domain_list)
+
+    domain_assets = account_db.execute(
+        select(OntologyDomainAsset).where(
+            OntologyDomainAsset.workspace_id == workspace_id
+        )
+    ).scalars().all()
+    linked_asset_keys = {
+        (asset.asset_kind, asset.asset_id) for asset in domain_assets
+    }
+
+    cited_snippet_ids: set[str] = set()
+    cited_asset_keys: set[tuple[str, str]] = set()
+    for row in feedback_rows:
+        for item in row.cited or []:
+            kind = item.get("kind")
+            item_id = item.get("id")
+            if not kind or not item_id:
+                continue
+            if kind == "snippet":
+                cited_snippet_ids.add(item_id)
+            else:
+                cited_asset_keys.add((kind, item_id))
+
+    published_pages = account_db.execute(
+        select(OntologyPage)
+        .where(
+            OntologyPage.workspace_id == workspace_id,
+            OntologyPage.status == "published",
+        )
+        .options(load_only(OntologyPage.title, OntologyPage.synonyms))
+    ).scalars().all()
+
+    snippet_rows = account_db.execute(
+        select(OntologySnippet).options(
+            load_only(OntologySnippet.id, OntologySnippet.title)
+        )
+    ).scalars().all()
+
+    page_link_rows = account_db.execute(
+        select(OntologyPage)
+        .where(OntologyPage.workspace_id == workspace_id)
+        .options(load_only(OntologyPage.id, OntologyPage.domain_id))
+    ).scalars().all()
+    pages_by_id = build_pages_by_id(list(page_link_rows))
+    asset_domain_ids = build_asset_domain_ids(list(domain_assets))
 
     suggestions: list[dict] = []
     seen: set[tuple[str, ...]] = set()
@@ -157,29 +153,15 @@ def suggestions_for(
     if can_add_to_domain:
         for open_row in account_db.execute(select(OntologyAssetOpen)).scalars():
             opened_at = (
-                _as_utc(open_row.last_opened_at)
+                as_utc(open_row.last_opened_at)
                 if open_row.last_opened_at is not None
                 else None
             )
-            opened_in_window = (
-                opened_at is not None and window_start <= opened_at <= now
-            )
-            cited_in_window = _open_signals_in_window(
-                account_db,
-                workspace_id,
-                open_row.asset_kind,
-                open_row.id,
-                window_start,
-                now,
-            )
+            opened_in_window = opened_at is not None and start <= opened_at <= now
+            cited_in_window = (open_row.asset_kind, open_row.id) in cited_asset_keys
             if not opened_in_window and not cited_in_window:
                 continue
-            if _domain_asset_exists(
-                account_db,
-                workspace_id,
-                open_row.asset_kind,
-                open_row.id,
-            ):
+            if (open_row.asset_kind, open_row.id) in linked_asset_keys:
                 continue
             _add(
                 "add_to_domain",
@@ -187,33 +169,24 @@ def suggestions_for(
                 asset_id=open_row.id,
             )
 
-    for snippet in account_db.execute(select(OntologySnippet)).scalars():
-        if not _snippet_cited_in_window(
-            account_db, workspace_id, snippet.id, window_start, now
-        ):
+    for snippet in snippet_rows:
+        if snippet.id not in cited_snippet_ids:
             continue
-        if _published_page_shares_token(account_db, workspace_id, snippet.title):
+        if _published_page_shares_token(snippet.title, list(published_pages)):
             continue
         _add("write_page", snippet_id=snippet.id)
 
     manageable = _manageable_domain_ids(
-        account_db, workspace_id, user_id, role
+        domain_list, account_db, workspace_id, user_id, role
     )
 
-    feedback_rows = account_db.execute(
-        select(OntologyFeedback).where(
-            OntologyFeedback.workspace_id == workspace_id,
-            OntologyFeedback.created_at >= window_start,
-            OntologyFeedback.created_at <= now,
-        )
-    ).scalars().all()
-
     for domain_id in manageable:
+        scope = domain_scope_ids(domain_id, children_by_parent)
         retrieved = sum(
             1
             for row in feedback_rows
-            if _feedback_row_links_domain(
-                account_db, workspace_id, domain_id, row, use_cited=False
+            if feedback_row_links(
+                row, scope, pages_by_id, asset_domain_ids, use_cited=False
             )
         )
         if retrieved < 5:
@@ -222,8 +195,8 @@ def suggestions_for(
             1
             for row in feedback_rows
             if row.cited
-            and _feedback_row_links_domain(
-                account_db, workspace_id, domain_id, row, use_cited=True
+            and feedback_row_links(
+                row, scope, pages_by_id, asset_domain_ids, use_cited=True
             )
         )
         if cited / retrieved >= 0.25:
