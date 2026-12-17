@@ -2844,6 +2844,88 @@ def _runtime_session(session_id: str, *, agent_type: str = "nova", actor_id: str
     )
 
 
+def test_ontology_search_limits_snippets_to_workspace_catalogs(
+    account_db, system_db, monkeypatch
+):
+    import asyncio
+
+    from app.agent_runtime.sandbox_tools import ontology_search_tool
+    from app.catalog.models import CatalogWorkspaceBinding, UnifiedCatalog
+    from app.database import AccountBase as CatalogBase
+
+    CatalogBase.metadata.create_all(
+        account_db.get_bind(),
+        tables=[UnifiedCatalog.__table__, CatalogWorkspaceBinding.__table__],
+    )
+    visible_catalog = UnifiedCatalog(
+        name="visible",
+        created_by="u",
+        all_workspaces=False,
+    )
+    other_catalog = UnifiedCatalog(
+        name="other",
+        created_by="u",
+        all_workspaces=False,
+    )
+    account_db.add_all([visible_catalog, other_catalog])
+    account_db.flush()
+    account_db.add(
+        CatalogWorkspaceBinding(
+            catalog_id=visible_catalog.id,
+            workspace_id="ws",
+            privilege="READ_ONLY",
+            bound_by="u",
+        )
+    )
+    account_db.add(
+        _snippet("keep", catalog="visible", asset_name="keep_tbl", title="Revenue keep")
+    )
+    account_db.add(
+        _snippet("drop", catalog="other", asset_name="drop_tbl", title="Revenue drop")
+    )
+    account_db.commit()
+
+    from app.ontology.context import search as search_module
+
+    captured: dict = {}
+    real_search_context = search_module.search_context
+
+    def _spy_search_context(*args, **kwargs):
+        captured.update(kwargs)
+        return real_search_context(*args, **kwargs)
+
+    monkeypatch.setattr(search_module, "search_context", _spy_search_context)
+
+    class _SessionLocal:
+        def __init__(self, db):
+            self._db = db
+
+        def __call__(self):
+            return self._db
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr("app.database.AccountSessionLocal", _SessionLocal(account_db))
+    monkeypatch.setattr("app.database.SystemSessionLocal", _SessionLocal(system_db))
+
+    class _Perms:
+        def can(self, *_args, **_kwargs):
+            return True
+
+    monkeypatch.setattr(
+        "app.agent_runtime.sandbox_tools._runtime_guard",
+        lambda *_args: (_Perms(), "owner-u", "analyst"),
+    )
+
+    session = _runtime_session("sess-search")
+    result = asyncio.run(ontology_search_tool(session, {"question": "revenue"}))
+
+    assert captured.get("visible_catalogs") is not None
+    assert captured["visible_catalogs"] == {"visible"}
+    assert {hit["id"] for hit in result["hits"]} == {"keep"}
+
+
 def test_sandbox_ontology_create_page_returns_draft_id(account_db, system_db, monkeypatch):
     import asyncio
 

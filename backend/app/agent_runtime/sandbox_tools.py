@@ -121,6 +121,24 @@ def _runtime_guard(account_db, system_db, session):
     return guard, user_id, role
 
 
+def _workspace_visible_catalog_names(account_db, workspace_id: str) -> set[str]:
+    """Catalog names a workspace may list, matching CatalogMetadataAPI.list_catalogs."""
+    from sqlalchemy import select
+
+    from app.catalog.models import CatalogWorkspaceBinding, UnifiedCatalog
+
+    stmt = (
+        select(UnifiedCatalog.name)
+        .order_by(UnifiedCatalog.name)
+        .outerjoin(CatalogWorkspaceBinding)
+        .where(
+            (UnifiedCatalog.all_workspaces.is_(True))
+            | (CatalogWorkspaceBinding.workspace_id == workspace_id)
+        )
+    )
+    return set(account_db.scalars(stmt).all())
+
+
 def _ontology_search_can(guard):
     from app.governance.privileges import Privilege
     from app.governance.securable import Securable
@@ -168,16 +186,18 @@ async def ontology_search_tool(session, arguments: dict[str, Any]) -> dict[str, 
     account_db = AccountSessionLocal()
     system_db = SystemSessionLocal()
     try:
+        workspace_id = str(session.workspace_id)
         guard, _, role = _runtime_guard(account_db, system_db, session)
         role = role or ""
         hits = search_context(
             account_db,
-            str(session.workspace_id),
+            workspace_id,
             user_id,
             role,
             question,
             str(session.id),
             can=_ontology_search_can(guard),
+            visible_catalogs=_workspace_visible_catalog_names(account_db, workspace_id),
         )
         account_db.commit()
         return {"hits": hits}
