@@ -8,11 +8,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, load_only
 
 from app.ask.search import tokens
-from app.ontology.context.grants import has_grant
+from app.ontology.context.grants import load_principal_grants, principal_has_grant
 from app.ontology.context.models import (
     OntologyDomain,
     OntologyDomainAsset,
     OntologyFeedback,
+    OntologyGrant,
     OntologyPage,
 )
 from app.ontology.context.search import (
@@ -28,26 +29,31 @@ from app.ontology.models.ontology import OntologyAssetOpen, OntologySnippet
 
 
 def _can_manage_any_domain(
-    db: Session, workspace_id: str, user_id: str, role: str
+    grants: list[OntologyGrant],
+    role: str,
+    workspace_id: str,
+    domains_by_id: dict[str, OntologyDomain],
 ) -> bool:
-    if role == "workspace_admin":
-        return True
-    return has_grant(db, workspace_id, user_id, role, "manage_domain", None)
+    return principal_has_grant(
+        grants, role, "manage_domain", None, workspace_id, domains_by_id
+    )
 
 
 def _manageable_domain_ids(
     domains: list[OntologyDomain],
-    db: Session,
-    workspace_id: str,
-    user_id: str,
+    grants: list[OntologyGrant],
     role: str,
+    workspace_id: str,
+    domains_by_id: dict[str, OntologyDomain],
 ) -> list[str]:
     if role == "workspace_admin":
         return [domain.id for domain in domains]
     return [
         domain.id
         for domain in domains
-        if has_grant(db, workspace_id, user_id, role, "manage_domain", domain.id)
+        if principal_has_grant(
+            grants, role, "manage_domain", domain.id, workspace_id, domains_by_id
+        )
     ]
 
 
@@ -90,6 +96,8 @@ def suggestions_for(
         select(OntologyDomain).where(OntologyDomain.workspace_id == workspace_id)
     ).scalars().all()
     domain_list = list(domains)
+    domains_by_id = {domain.id: domain for domain in domain_list}
+    principal_grants = load_principal_grants(account_db, workspace_id, user_id)
     children_by_parent = direct_child_ids_by_parent(domain_list)
 
     domain_assets = account_db.execute(
@@ -148,7 +156,7 @@ def suggestions_for(
         suggestions.append({"action": action, **payload})
 
     can_add_to_domain = _can_manage_any_domain(
-        account_db, workspace_id, user_id, role
+        principal_grants, role, workspace_id, domains_by_id
     )
     if can_add_to_domain:
         for open_row in account_db.execute(select(OntologyAssetOpen)).scalars():
@@ -177,7 +185,7 @@ def suggestions_for(
         _add("write_page", snippet_id=snippet.id)
 
     manageable = _manageable_domain_ids(
-        domain_list, account_db, workspace_id, user_id, role
+        domain_list, principal_grants, role, workspace_id, domains_by_id
     )
 
     for domain_id in manageable:

@@ -11,7 +11,11 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, defer, load_only
 
 from app.ask.search import overlap, tokens
-from app.ontology.context.grants import has_grant
+from app.ontology.context.grants import (
+    build_grant_checker,
+    load_principal_grants,
+    principal_has_grant,
+)
 from app.ontology.context.models import (
     OntologyCertification,
     OntologyDomain,
@@ -161,19 +165,16 @@ def search_context(
 ) -> list[dict[str, Any]]:
     certs = _certification_map(account_db, workspace_id)
 
-    account_db.execute(
-        select(OntologyDomain).where(OntologyDomain.workspace_id == workspace_id)
-    ).scalars().all()
-
-    grant_cache: dict[tuple[str, str | None], bool] = {}
-
-    def grant_checker(permission: str, domain_id: str | None) -> bool:
-        key = (permission, domain_id)
-        if key not in grant_cache:
-            grant_cache[key] = has_grant(
-                account_db, workspace_id, user_id, role, permission, domain_id
-            )
-        return grant_cache[key]
+    domains = list(
+        account_db.execute(
+            select(OntologyDomain).where(OntologyDomain.workspace_id == workspace_id)
+        ).scalars()
+    )
+    domains_by_id = {domain.id: domain for domain in domains}
+    principal_grants = load_principal_grants(account_db, workspace_id, user_id)
+    grant_checker = build_grant_checker(
+        principal_grants, role, workspace_id, domains_by_id
+    )
 
     visible_pages: list[RankPage] = []
     page_rows = account_db.execute(
@@ -276,18 +277,27 @@ def submit_feedback(
 def list_domains(
     account_db: Session, workspace_id: str, user_id: str, role: str
 ) -> list[OntologyDomain]:
-    domains = account_db.execute(
-        select(OntologyDomain)
-        .where(OntologyDomain.workspace_id == workspace_id)
-        .order_by(OntologyDomain.name)
-    ).scalars().all()
+    domains = list(
+        account_db.execute(
+            select(OntologyDomain)
+            .where(OntologyDomain.workspace_id == workspace_id)
+            .order_by(OntologyDomain.name)
+        ).scalars()
+    )
+    domains_by_id = {domain.id: domain for domain in domains}
+    principal_grants = load_principal_grants(account_db, workspace_id, user_id)
     visible: list[OntologyDomain] = []
     for domain in domains:
         if domain.status == "published":
             visible.append(domain)
             continue
-        if has_grant(
-            account_db, workspace_id, user_id, role, "manage_domain", domain.id
+        if principal_has_grant(
+            principal_grants,
+            role,
+            "manage_domain",
+            domain.id,
+            workspace_id,
+            domains_by_id,
         ):
             visible.append(domain)
     return visible
