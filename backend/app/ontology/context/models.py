@@ -41,6 +41,7 @@ class OntologyDomain(Base):
             "name",
             unique=True,
             postgresql_where=text("parent_id IS NOT NULL"),
+            sqlite_where=text("parent_id IS NOT NULL"),
         ),
         Index(
             "uq_ontology_domain_sibling_root",
@@ -48,6 +49,7 @@ class OntologyDomain(Base):
             "name",
             unique=True,
             postgresql_where=text("parent_id IS NULL"),
+            sqlite_where=text("parent_id IS NULL"),
         ),
         Index("ix_ontology_domains_parent_id", "parent_id"),
     )
@@ -130,6 +132,7 @@ class OntologyPageAsset(Base):
             "asset_id",
             unique=True,
             postgresql_where=text("asset_id IS NOT NULL"),
+            sqlite_where=text("asset_id IS NOT NULL"),
         ),
         Index("ix_ontology_page_assets_page_id", "page_id"),
     )
@@ -156,6 +159,7 @@ class OntologyGrant(Base):
             "domain_id",
             unique=True,
             postgresql_where=text("domain_id IS NOT NULL"),
+            sqlite_where=text("domain_id IS NOT NULL"),
         ),
         Index(
             "uq_ontology_grant_workspace",
@@ -164,6 +168,7 @@ class OntologyGrant(Base):
             "permission",
             unique=True,
             postgresql_where=text("domain_id IS NULL"),
+            sqlite_where=text("domain_id IS NULL"),
         ),
     )
 
