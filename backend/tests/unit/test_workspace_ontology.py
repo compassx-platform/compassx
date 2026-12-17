@@ -376,11 +376,15 @@ def test_grant_on_foreign_domain_id_does_not_match_in_workspace(db):
 
 
 def test_duplicate_grant_raises_grant_error(db):
-    from app.ontology.context.grants import GrantError, grant
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.grants import GrantError, grant, has_grant
 
-    grant(db, "ws", "u", "manage_pages", domain_id="finance")
+    finance = create_domain(db, "ws", name="Finance", parent_id=None, actor="u")
+    grant(db, "ws", "u", "manage_pages", domain_id=finance.id)
     with pytest.raises(GrantError, match="You cannot change this domain."):
-        grant(db, "ws", "u", "manage_pages", domain_id="finance")
+        grant(db, "ws", "u", "manage_pages", domain_id=finance.id)
+    assert db.get(OntologyDomain, finance.id) is not None
+    assert has_grant(db, "ws", "u", "analyst", "manage_pages", finance.id) is True
 
 
 def test_cycle_domain_ancestor_walk_terminates(db):

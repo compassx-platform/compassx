@@ -33,11 +33,13 @@ def grant(
         permission=permission,
         domain_id=domain_id,
     )
-    db.add(row)
     try:
-        db.flush()
+        with db.begin_nested():
+            db.add(row)
+            db.flush()
     except IntegrityError:
-        db.rollback()
+        if row in db:
+            db.expunge(row)
         raise GrantError(GRANT_MESSAGE) from None
     return row
 
