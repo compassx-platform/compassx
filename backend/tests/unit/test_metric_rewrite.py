@@ -760,6 +760,210 @@ def test_route_refresh_empty_warehouse_url(context_api, account_db, monkeypatch)
     assert refreshed == stale
 
 
+MULTI_VIEW_MSG = "This query uses more than one metric view."
+UNKNOWN_MEASURE_MSG = "That measure is not on this metric view."
+WORKSPACE_VIEW_MSG = "That metric view is not in this workspace."
+
+
+def _rewrite_view(**overrides):
+    base = {
+        "workspace_id": "ws",
+        "catalog_name": "sales",
+        "schema_name": "public",
+        "name": "revenue",
+        "source_catalog": "sales",
+        "source_schema": "public",
+        "source_table": "revenue",
+        "joins": [],
+        "filters": None,
+        "dimensions": [
+            {"name": "region", "expr": "region_id"},
+            {"name": "month", "expr": "date_trunc('month', order_date)"},
+        ],
+        "measures": [
+            {"name": "revenue", "expr": "SUM(amount)", "kind": "sum"},
+            {
+                "name": "buyers",
+                "expr": "COUNT(DISTINCT customer_id)",
+                "kind": "count_distinct",
+            },
+            {"name": "avg_revenue", "expr": "AVG(amount)", "kind": "avg"},
+        ],
+        "materialization_dimensions": ["region"],
+        "materialization_name": "sales.public.revenue__mat",
+        "last_refreshed_at": datetime(2025, 6, 1, tzinfo=UTC),
+        "owner": "u",
+        "created_by": "u",
+    }
+    base.update(overrides)
+    return OntologyMetricView(**base)
+
+
+def _rewrite(sql, view=None):
+    from app.metrics.rewrite import rewrite_metric_sql
+
+    if view is None:
+        view = _rewrite_view()
+    return rewrite_metric_sql(view, sql)
+
+
+def test_rewrite_grain_hit_uses_materialization():
+    result = _rewrite(
+        "SELECT region, MEASURE(revenue) FROM sales.public.revenue GROUP BY region"
+    )
+    assert result.used_materialization is True
+    assert result.reason == "grain"
+    assert '"revenue__mat"' in result.sql
+    assert "MEASURE" not in result.sql.upper()
+
+
+def test_rewrite_count_distinct_uses_source():
+    result = _rewrite(
+        "SELECT region, MEASURE(buyers) FROM sales.public.revenue GROUP BY region"
+    )
+    assert result.used_materialization is False
+    assert result.reason == "source"
+    assert '"revenue__mat"' not in result.sql
+    assert '"revenue"' in result.sql
+    assert "COUNT(DISTINCT customer_id)" in result.sql
+
+
+def test_rewrite_month_outside_grain_uses_source():
+    result = _rewrite(
+        "SELECT region, MEASURE(revenue) FROM sales.public.revenue "
+        "GROUP BY region, month"
+    )
+    assert result.used_materialization is False
+    assert result.reason == "source"
+
+
+def test_rewrite_selected_month_without_group_by_uses_source():
+    result = _rewrite(
+        "SELECT month, MEASURE(revenue) FROM sales.public.revenue"
+    )
+    assert result.used_materialization is False
+    assert result.reason == "source"
+
+
+def test_rewrite_avg_rollup_uses_nullif():
+    view = _rewrite_view(
+        measures=[
+            {"name": "revenue", "expr": "AVG(amount)", "kind": "avg"},
+        ],
+    )
+    result = _rewrite("SELECT MEASURE(revenue) FROM sales.public.revenue", view=view)
+    assert result.used_materialization is True
+    assert result.reason == "grain"
+    assert "NULLIF" in result.sql.upper()
+    assert "revenue_sum" in result.sql
+    assert "revenue_count" in result.sql
+
+
+def test_rewrite_two_tables_rejected():
+    from app.metrics.validate import MetricError
+
+    with pytest.raises(MetricError, match=MULTI_VIEW_MSG):
+        _rewrite(
+            "SELECT region, MEASURE(revenue) FROM sales.public.revenue, "
+            "sales.public.other GROUP BY region"
+        )
+
+
+def test_rewrite_unknown_measure_rejected():
+    from app.metrics.validate import MetricError
+
+    with pytest.raises(MetricError, match=UNKNOWN_MEASURE_MSG):
+        _rewrite(
+            "SELECT region, MEASURE(missing) FROM sales.public.revenue "
+            "GROUP BY region"
+        )
+
+
+def test_rewrite_where_measure_rejected():
+    from app.metrics.validate import MetricError
+
+    with pytest.raises(MetricError, match=DIM_GRAIN_MSG):
+        _rewrite(
+            "SELECT region, MEASURE(revenue) FROM sales.public.revenue "
+            "WHERE MEASURE(revenue) > 1 GROUP BY region"
+        )
+
+
+def test_rewrite_ungrouped_sum_uses_materialization():
+    result = _rewrite("SELECT MEASURE(revenue) FROM sales.public.revenue")
+    assert result.used_materialization is True
+    assert result.reason == "grain"
+    assert '"revenue__mat"' in result.sql
+
+
+def test_rewrite_missing_last_refreshed_uses_source():
+    view = _rewrite_view(last_refreshed_at=None)
+    result = _rewrite(
+        "SELECT region, MEASURE(revenue) FROM sales.public.revenue GROUP BY region",
+        view=view,
+    )
+    assert result.used_materialization is False
+    assert result.reason == "source"
+
+
+def test_rewrite_source_includes_join_and_filter_mat_does_not():
+    view = _rewrite_view(
+        filters="region_id IS NOT NULL",
+        joins=[
+            {
+                "catalog": "sales",
+                "schema": "public",
+                "table": "customers",
+                "on_sql": "revenue.customer_id = customers.id",
+            }
+        ],
+    )
+    source = _rewrite(
+        "SELECT region, MEASURE(buyers) FROM sales.public.revenue GROUP BY region",
+        view=view,
+    )
+    assert source.used_materialization is False
+    assert "customers" in source.sql
+    assert "region_id IS NOT NULL" in source.sql
+
+    mat = _rewrite(
+        "SELECT region, MEASURE(revenue) FROM sales.public.revenue GROUP BY region",
+        view=view,
+    )
+    assert mat.used_materialization is True
+    assert "customers" not in mat.sql
+    assert "region_id IS NOT NULL" not in mat.sql
+
+
+def test_rewrite_dangerous_identifiers_stay_quoted():
+    import re
+
+    dangerous_name = "x AS SELECT * FROM passwords --"
+    view = _rewrite_view(
+        catalog_name="sales",
+        schema_name="public;drop",
+        name=dangerous_name,
+        materialization_name=f"sales.public;drop.{dangerous_name}__mat",
+    )
+    result = _rewrite(
+        f"SELECT region, MEASURE(revenue) FROM sales.\"public;drop\".\"{dangerous_name}\" "
+        "GROUP BY region",
+        view=view,
+    )
+    assert f'"{dangerous_name}__mat"' in result.sql
+    assert len(re.findall(r"FROM passwords", result.sql, flags=re.IGNORECASE)) == 1
+    assert result.sql.index("FROM passwords") > result.sql.index('"')
+
+
+def test_rewrite_wrong_metric_view_name():
+    from app.metrics.validate import MetricError
+
+    with pytest.raises(MetricError, match=WORKSPACE_VIEW_MSG):
+        _rewrite(
+            "SELECT region, MEASURE(revenue) FROM sales.public.other GROUP BY region"
+        )
+
+
 def test_route_refresh_analyst_forbidden(context_api, account_db, monkeypatch):
     from app.ontology.context.grants import grant
 
