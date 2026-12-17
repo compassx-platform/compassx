@@ -2,6 +2,7 @@ from fastapi import HTTPException, Request
 from sqlalchemy.orm import Session
 
 from app.sql_warehouse.query.executor import QueryExecutor
+from app.sql_warehouse.query.metric_gate import workspace_metric_view_refs
 from app.sql_warehouse.shared.support import _resolve_user_and_workspace
 from app.sql_warehouse.warehouse.manager import get_default_warehouse, get_warehouse_by_id
 from app.sql_warehouse.warehouse.pod_orchestrator import WarehousePodOrchestrator
@@ -9,7 +10,9 @@ from datetime import datetime, timezone
 
 
 class RunQuery:
-    async def execute(self, request: Request, req, db: Session, data_db: Session, user):
+    async def execute(
+        self, request: Request, req, db: Session, data_db: Session, user, account_db: Session
+    ):
         user_id, workspace_id = _resolve_user_and_workspace(request, user)
         warehouse = None
         if req.warehouse_id:
@@ -31,6 +34,7 @@ class RunQuery:
             db.refresh(warehouse)
 
         try:
+            metric_views = workspace_metric_view_refs(account_db, workspace_id)
             result = await QueryExecutor(db, data_db).run(
                 warehouse=warehouse,
                 sql=req.sql,
@@ -40,6 +44,8 @@ class RunQuery:
                 catalog=req.catalog,
                 schema_name=req.schema_name,
                 source=req.source,
+                workspace_id=workspace_id,
+                metric_views=metric_views,
             )
             return result
         except HTTPException:
@@ -48,5 +54,5 @@ class RunQuery:
             raise HTTPException(status_code=400, detail={"error": "Query execution failed", "detail": str(exc)}) from exc
 
 
-def run_query(request, req, db, data_db, user):
-    return RunQuery().execute(request, req, db, data_db, user)
+def run_query(request, req, db, data_db, user, account_db):
+    return RunQuery().execute(request, req, db, data_db, user, account_db)

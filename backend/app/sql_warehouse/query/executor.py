@@ -4,7 +4,10 @@ import uuid
 import time
 from datetime import datetime, timezone
 
+from fastapi import HTTPException
+
 from app.sql_warehouse.engine.router import get_adapter
+from app.sql_warehouse.query.metric_gate import MetricGateError, gate_sql
 from app.sql_warehouse.catalog.duckdb_resolver import build_duckdb_catalog_plan
 from app.sql_warehouse.query.json_values import to_json_value
 from app.sql_warehouse.query.query_record import QueryRecordStore
@@ -35,6 +38,8 @@ class QueryExecutor:
         dataset_id: str | None = None,
         run_by_user_id: str | None = None,
         run_by_user_name: str | None = None,
+        workspace_id: str | None = None,
+        metric_views: set[tuple[str, str, str]] | None = None,
     ) -> dict:
         start = time.monotonic()
         cache_key_content = f"{sql}__limit={max_rows}__cat={catalog}__sch={schema_name}"
@@ -85,6 +90,24 @@ class QueryExecutor:
             cache_hit=False,
         )
         self.records.register_active(query_id, warehouse.id, query_id)
+        try:
+            sql = gate_sql(
+                engine=warehouse.engine,
+                sql=sql,
+                metric_views=metric_views or set(),
+                catalog=catalog or "",
+                schema=schema_name or "",
+                workspace_id=workspace_id or "",
+            )
+        except MetricGateError as exc:
+            self.records.set_status(
+                query_id,
+                "failed",
+                error_message=exc.sentence,
+                completed_at=datetime.now(timezone.utc),
+            )
+            self.records.deregister_active(query_id)
+            raise HTTPException(status_code=400, detail=exc.sentence) from exc
         policy = warehouse.resource_policy or {}
         adapter = get_adapter(warehouse)
         self.records.set_status(query_id, "running", started_at=datetime.now(timezone.utc))

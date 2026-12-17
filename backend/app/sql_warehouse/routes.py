@@ -88,9 +88,10 @@ async def run_query(
     req: QueryRequest,
     db: Session = Depends(get_system_db),
     data_db: Session = Depends(get_system_db),
+    account_db: Session = Depends(get_account_db),
     user=Depends(get_current_user),
 ):
-    return await run_query_action(request, req, db, data_db, user)
+    return await run_query_action(request, req, db, data_db, user, account_db)
 
 
 @router.post("/sql/explain")

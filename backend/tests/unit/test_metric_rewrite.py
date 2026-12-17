@@ -1663,3 +1663,352 @@ def test_route_refresh_analyst_forbidden(context_api, account_db, monkeypatch):
     response = client.post(f"/api/v1/ontology/metric-views/{view_id}/refresh")
     assert response.status_code == 403
     assert response.json()["detail"] == "You cannot change this domain."
+
+
+MAT_TABLE_MSG = "That table is a metric materialization."
+DUCKDB_WAREHOUSE_MSG = "Metric views run on the DuckDB warehouse."
+METRIC_REWRITE_FAIL_MSG = "The metric service could not rewrite this query."
+METRIC_REFRESH_REJECT_MSG = "That statement is not a metric refresh."
+
+_VIEWS = {("sales", "public", "revenue")}
+
+
+def _gate_kwargs(**overrides):
+    base = {
+        "engine": "duckdb",
+        "sql": "SELECT MEASURE(revenue) FROM sales.public.revenue",
+        "metric_views": _VIEWS,
+        "catalog": "sales",
+        "schema": "public",
+        "workspace_id": "ws",
+        "rewrite_client": lambda **_kwargs: {"sql": "SELECT 1 AS x"},
+    }
+    base.update(overrides)
+    return base
+
+
+def test_visible_table_name():
+    from app.sql_warehouse.query.metric_gate import visible_table_name
+
+    assert visible_table_name("revenue__mat") is False
+    assert visible_table_name("revenue") is True
+
+
+def test_gate_sql_rejects_materialization_table():
+    from app.sql_warehouse.query.metric_gate import MetricGateError, gate_sql
+
+    client_calls: list[object] = []
+
+    def client(**_kwargs):
+        client_calls.append(1)
+        return {"sql": "SELECT 1"}
+
+    with pytest.raises(MetricGateError, match=MAT_TABLE_MSG):
+        gate_sql(
+            **_gate_kwargs(
+                sql="SELECT * FROM sales.public.revenue__mat",
+                rewrite_client=client,
+            )
+        )
+    assert client_calls == []
+
+
+def test_gate_sql_passes_through_normal_select():
+    from app.sql_warehouse.query.metric_gate import gate_sql
+
+    client_calls: list[object] = []
+
+    def client(**_kwargs):
+        client_calls.append(1)
+        return {"sql": "SELECT 1"}
+
+    sql = "SELECT amount FROM sales.public.orders"
+    assert (
+        gate_sql(**_gate_kwargs(sql=sql, rewrite_client=client)) == sql
+    )
+    assert client_calls == []
+
+
+def test_gate_sql_postgres_engine_requires_duckdb():
+    from app.sql_warehouse.query.metric_gate import MetricGateError, gate_sql
+
+    client_calls: list[object] = []
+
+    def client(**_kwargs):
+        client_calls.append(1)
+        return {"sql": "SELECT 1"}
+
+    with pytest.raises(MetricGateError, match=DUCKDB_WAREHOUSE_MSG):
+        gate_sql(
+            **_gate_kwargs(engine="postgres", rewrite_client=client)
+        )
+    assert client_calls == []
+
+
+def test_gate_sql_empty_metric_service_url(monkeypatch):
+    from app.sql_warehouse.query.metric_gate import MetricGateError, gate_sql
+
+    monkeypatch.delenv("METRIC_SERVICE_URL", raising=False)
+    monkeypatch.setenv("METRIC_SERVICE_URL", "   ")
+    with pytest.raises(MetricGateError, match=METRIC_REWRITE_FAIL_MSG):
+        gate_sql(**_gate_kwargs(rewrite_client=None))
+
+
+def test_gate_sql_replaces_sql_from_service():
+    from app.sql_warehouse.query.metric_gate import gate_sql
+
+    def client(**_kwargs):
+        return {"sql": "SELECT rewritten"}
+
+    assert (
+        gate_sql(**_gate_kwargs(rewrite_client=client)) == "SELECT rewritten"
+    )
+
+
+def test_gate_sql_rewrite_client_timeout(monkeypatch):
+    import json
+    import urllib.request
+
+    from app.sql_warehouse.query.metric_gate import gate_sql
+
+    monkeypatch.setenv("METRIC_SERVICE_URL", "http://metrics.test")
+    monkeypatch.setenv("METRIC_SERVICE_TOKEN", METRIC_TOKEN)
+    timeouts: list[float] = []
+
+    class FakeResponse:
+        status = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def read(self):
+            return json.dumps({"sql": "SELECT from_service"}).encode("utf-8")
+
+    def fake_urlopen(req, timeout=0):
+        timeouts.append(timeout)
+        assert req.full_url == "http://metrics.test/v1/rewrite"
+        assert req.headers["Authorization"] == f"Bearer {METRIC_TOKEN}"
+        payload = json.loads(req.data.decode("utf-8"))
+        assert payload == {
+            "workspace_id": "ws",
+            "sql": "SELECT MEASURE(revenue) FROM sales.public.revenue",
+            "catalog": "sales",
+            "schema": "public",
+        }
+        return FakeResponse()
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    rewritten = gate_sql(**_gate_kwargs(rewrite_client=None))
+    assert rewritten == "SELECT from_service"
+    assert timeouts == [3]
+
+
+def test_mentions_metric_view_measure_and_table_name():
+    from app.sql_warehouse.query.metric_gate import mentions_metric_view
+
+    views = {("sales", "public", "revenue")}
+    assert mentions_metric_view(
+        "SELECT region FROM revenue",
+        metric_views=views,
+        catalog="sales",
+        schema="public",
+    )
+    assert mentions_metric_view(
+        "SELECT MEASURE(revenue) FROM sales.public.orders",
+        metric_views=views,
+        catalog="sales",
+        schema="public",
+    )
+    assert not mentions_metric_view(
+        "SELECT amount FROM sales.public.orders",
+        metric_views=views,
+        catalog="sales",
+        schema="public",
+    )
+
+
+def test_list_tables_filters_materializations(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+
+    from app.sql_warehouse.catalog.application.list_tables import ListTables
+
+    async def fake_list_tables(self, catalog, schema):
+        return {"tables": ["revenue", "revenue__mat", "orders"]}
+
+    monkeypatch.setattr(
+        "app.sql_warehouse.catalog.application.list_tables.CatalogMetadataAPI.list_tables",
+        fake_list_tables,
+    )
+    request = SimpleNamespace(state=SimpleNamespace(workspace=SimpleNamespace(workspace_id="ws")))
+    result = asyncio.run(
+        ListTables().execute(request, "sales", "public", db=None, user=None)
+    )
+    assert result == {"tables": ["revenue", "orders"]}
+
+
+def test_internal_metrics_refresh_auth(monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.sql_warehouse.internal_metrics import router as internal_metrics_router
+
+    monkeypatch.setenv("METRIC_SERVICE_TOKEN", METRIC_TOKEN)
+    app = FastAPI()
+    app.include_router(internal_metrics_router)
+    client = TestClient(app)
+    sql = "CREATE OR REPLACE TABLE sales.public.revenue__mat AS SELECT 1"
+    assert client.post("/internal/metrics/refresh", json={"sql": sql}).status_code == 401
+    assert (
+        client.post(
+            "/internal/metrics/refresh",
+            json={"sql": sql},
+            headers={"Authorization": "Bearer wrong"},
+        ).status_code
+        == 401
+    )
+
+
+def test_internal_metrics_refresh_rejects_bad_sql(monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.sql_warehouse.internal_metrics import router as internal_metrics_router
+
+    monkeypatch.setenv("METRIC_SERVICE_TOKEN", METRIC_TOKEN)
+    calls: list[str] = []
+
+    async def fake_execute(_sql: str) -> None:
+        calls.append(_sql)
+
+    app = FastAPI()
+    app.include_router(internal_metrics_router)
+
+    from app.sql_warehouse import internal_metrics as internal_metrics_mod
+
+    app.dependency_overrides[internal_metrics_mod.get_refresh_execute] = (
+        lambda: fake_execute
+    )
+    client = TestClient(app)
+    headers = _auth_headers()
+    bad = client.post(
+        "/internal/metrics/refresh",
+        headers=headers,
+        json={"sql": "SELECT * FROM sales.public.revenue__mat"},
+    )
+    assert bad.status_code == 400
+    assert bad.json()["detail"] == METRIC_REFRESH_REJECT_MSG
+    assert calls == []
+
+    bad_create = client.post(
+        "/internal/metrics/refresh",
+        headers=headers,
+        json={
+            "sql": "CREATE OR REPLACE TABLE sales.public.revenue AS SELECT 1",
+        },
+    )
+    assert bad_create.status_code == 400
+    assert bad_create.json()["detail"] == METRIC_REFRESH_REJECT_MSG
+    assert calls == []
+
+
+def test_internal_metrics_refresh_accepts_and_runs(monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.sql_warehouse.internal_metrics import router as internal_metrics_router
+
+    monkeypatch.setenv("METRIC_SERVICE_TOKEN", METRIC_TOKEN)
+    calls: list[str] = []
+
+    async def fake_execute(sql: str) -> None:
+        calls.append(sql)
+
+    app = FastAPI()
+    app.include_router(internal_metrics_router)
+
+    from app.sql_warehouse import internal_metrics as internal_metrics_mod
+
+    app.dependency_overrides[internal_metrics_mod.get_refresh_execute] = (
+        lambda: fake_execute
+    )
+    client = TestClient(app)
+    sql = "CREATE OR REPLACE TABLE sales.public.revenue__mat AS SELECT 1"
+    response = client.post(
+        "/internal/metrics/refresh",
+        headers=_auth_headers(),
+        json={"sql": sql},
+    )
+    assert response.status_code == 200
+    assert calls == [sql]
+
+
+def test_executor_gate_failure_marks_query_failed(monkeypatch):
+    import asyncio
+    from unittest.mock import AsyncMock, MagicMock
+
+    from fastapi import HTTPException
+
+    from app.sql_warehouse.query.executor import QueryExecutor
+    from app.sql_warehouse.query.metric_gate import MetricGateError
+
+    warehouse = MagicMock()
+    warehouse.id = "wh-1"
+    warehouse.engine = "duckdb"
+    warehouse.resource_policy = {}
+
+    records = MagicMock()
+    adapter = MagicMock()
+    adapter.execute = AsyncMock()
+
+    monkeypatch.setattr(
+        "app.sql_warehouse.query.executor.get_adapter", lambda _wh: adapter
+    )
+    monkeypatch.setattr(
+        "app.sql_warehouse.query.executor.enforce_policy", lambda *_args: None
+    )
+    monkeypatch.setattr(
+        "app.sql_warehouse.query.executor.build_duckdb_catalog_plan",
+        lambda *_args, **_kwargs: MagicMock(setup_sql=[]),
+    )
+
+    def fail_gate(**_kwargs):
+        raise MetricGateError(MAT_TABLE_MSG)
+
+    monkeypatch.setattr(
+        "app.sql_warehouse.query.executor.gate_sql",
+        fail_gate,
+    )
+
+    executor = QueryExecutor(db=MagicMock(), data_db=MagicMock())
+    executor.records = records
+
+    async def run_once():
+        with pytest.raises(HTTPException) as exc:
+            await executor.run(
+                warehouse=warehouse,
+                sql="SELECT * FROM revenue__mat",
+                user_id="u1",
+                workspace_id="ws",
+                metric_views=set(),
+                catalog="sales",
+                schema_name="public",
+            )
+        return exc
+
+    exc = asyncio.run(run_once())
+    assert exc.value.status_code == 400
+    assert exc.value.detail == MAT_TABLE_MSG
+    records.create.assert_called_once()
+    adapter.execute.assert_not_called()
+    failed_call = next(
+        call
+        for call in records.set_status.call_args_list
+        if len(call[0]) >= 2 and call[0][1] == "failed"
+    )
+    assert failed_call[1]["error_message"] == MAT_TABLE_MSG
+    assert "completed_at" in failed_call[1]
+    records.deregister_active.assert_called()

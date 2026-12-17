@@ -103,6 +103,7 @@ from app.dashboards.routes import dashboard_routes  # noqa: E402
 from app.notebooks.routes import notebook_routes  # noqa: E402
 from app.notebooks.routes import jupyter_proxy  # noqa: E402
 from app.sql_warehouse import routes as sql_warehouse_routes  # noqa: E402
+from app.sql_warehouse.internal_metrics import router as internal_metrics_router  # noqa: E402
 from app.workspace import auth_routes as workspace_auth_routes  # noqa: E402
 from app.workspace import account_routes as workspace_account_routes  # noqa: E402
 from app.workspace import workspace_routes as workspace_ws_routes  # noqa: E402
@@ -726,6 +727,7 @@ app.include_router(jupyter_proxy.router)
 app.include_router(dashboard_routes.router)
 app.include_router(monitoring_routes.router)
 app.include_router(sql_warehouse_routes.router)
+app.include_router(internal_metrics_router)
 app.include_router(app_routes.router)
 app.include_router(app_task_routes.router)
 app.include_router(portal_routes.router)
