@@ -430,10 +430,17 @@ def _build_source_sql(view: OntologyMetricView, parsed: _ParsedQuery) -> str:
     having_for_where: exp.Expression | None = None
     having_for_having: exp.Expression | None = None
     if parsed.having is not None:
-        remapped_having = _remap_dimension_columns(parsed.having.copy(), dim_by_name)
-        having_for_where, having_for_having = _partition_having_by_group(
-            remapped_having, group_name_set
+        where_from_having, having_from_having = _partition_having_by_group(
+            parsed.having.copy(), group_name_set
         )
+        if where_from_having is not None:
+            having_for_where = _remap_dimension_columns(
+                where_from_having, dim_by_name
+            )
+        if having_from_having is not None:
+            having_for_having = _remap_dimension_columns(
+                having_from_having, dim_by_name
+            )
 
     where_expr = _combine_predicates(
         _embed_allowed(str(view.filters)) if view.filters else None,

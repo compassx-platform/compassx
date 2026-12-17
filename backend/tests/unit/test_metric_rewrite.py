@@ -1086,6 +1086,41 @@ def test_rewrite_source_single_select_for_filter_and_measures():
     assert group.expressions[0].sql(dialect="duckdb") == "region_id"
 
 
+def test_rewrite_grouped_having_stays_on_source_path():
+    view = _rewrite_view(last_refreshed_at=None)
+    tree = _parsed_rewrite(
+        "SELECT region, MEASURE(revenue) FROM sales.public.revenue "
+        "GROUP BY region HAVING region = 'east'",
+        view=view,
+    )
+    having = tree.args.get("having")
+    assert having is not None
+    assert "region_id" in having.this.sql(dialect="duckdb")
+    assert tree.args.get("where") is None
+
+
+def test_rewrite_having_splits_grouped_and_filter_dimensions():
+    view = _rewrite_view(
+        dimensions=[
+            {"name": "region", "expr": "region_id"},
+            {"name": "month", "expr": "month_name"},
+        ],
+        last_refreshed_at=None,
+    )
+    tree = _parsed_rewrite(
+        "SELECT region, MEASURE(revenue) FROM sales.public.revenue "
+        "GROUP BY region HAVING region = 'east' AND month = 'Jan'",
+        view=view,
+    )
+    where = tree.args.get("where")
+    assert where is not None
+    assert "month_name" in where.this.sql(dialect="duckdb")
+    having = tree.args.get("having")
+    assert having is not None
+    assert "region_id" in having.this.sql(dialect="duckdb")
+    assert "month_name" not in having.this.sql(dialect="duckdb")
+
+
 def test_rewrite_having_filter_dimension_moves_to_where():
     view = _rewrite_view(
         name="orders",
