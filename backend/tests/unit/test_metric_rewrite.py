@@ -480,6 +480,9 @@ def test_save_keeps_one_domain_link_and_refresh_grant(db):
 
 
 def test_sync_domain_link_insert_conflict_keeps_one_link(db, monkeypatch):
+    from sqlalchemy.exc import IntegrityError
+    from sqlalchemy.sql.selectable import Select
+
     from app.ontology.context.domains import create_domain
     from app.ontology.context.grants import grant
     from app.ontology.context.metric_views import (
@@ -499,25 +502,58 @@ def test_sync_domain_link_insert_conflict_keeps_one_link(db, monkeypatch):
         can_select=_can_select_true,
     )
 
-    flush_calls = {"n": 0}
+    db.add(
+        OntologyDomainAsset(
+            workspace_id="ws",
+            domain_id=domain_b.id,
+            asset_kind="metric_view",
+            asset_id=view.id,
+        )
+    )
+    db.flush()
+
+    hook_state = {
+        "sync_active": False,
+        "target_selects": 0,
+        "integrity_errors": 0,
+    }
+    original_execute = db.execute
     original_flush = db.flush
 
-    def flush_with_race(*args, **kwargs):
-        flush_calls["n"] += 1
-        if flush_calls["n"] == 2:
-            db.add(
-                OntologyDomainAsset(
-                    workspace_id="ws",
-                    domain_id=domain_b.id,
-                    asset_kind="metric_view",
-                    asset_id=view.id,
-                )
-            )
-            original_flush()
-        return original_flush(*args, **kwargs)
+    class _MissOnceResult:
+        def __init__(self, inner):
+            self._inner = inner
 
-    monkeypatch.setattr(db, "flush", flush_with_race)
+        def scalar_one_or_none(self):
+            return None
+
+        def __getattr__(self, name):
+            return getattr(self._inner, name)
+
+    def execute_wrapper(statement, *args, **kwargs):
+        result = original_execute(statement, *args, **kwargs)
+        if hook_state["sync_active"] and isinstance(statement, Select):
+            hook_state["target_selects"] += 1
+            if hook_state["target_selects"] == 1:
+                return _MissOnceResult(result)
+        return result
+
+    def flush_wrapper(*args, **kwargs):
+        try:
+            return original_flush(*args, **kwargs)
+        except IntegrityError:
+            if hook_state["sync_active"]:
+                hook_state["integrity_errors"] += 1
+            raise
+
+    monkeypatch.setattr(db, "execute", execute_wrapper)
+    monkeypatch.setattr(db, "flush", flush_wrapper)
+
+    hook_state["sync_active"] = True
     _sync_metric_view_domain_link(db, "ws", view.id, domain_b.id)
+    hook_state["sync_active"] = False
+
+    assert hook_state["integrity_errors"] == 1, "insert conflict IntegrityError must run"
 
     assets = (
         db.execute(
