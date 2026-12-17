@@ -1430,6 +1430,19 @@ def test_rank_context_bands_overlap_and_order(db):
     assert ids.index("plain-snip") < ids.index(deprecated_page.id)
 
 
+def test_rank_context_within_band_overlap_before_title():
+    from app.ontology.context.search import RankSnippet, rank_context
+
+    alpha = _snippet("alpha-snip", title="Alpha notes", body="revenue")
+    zebra = _snippet("zebra-snip", title="Zebra notes", body="revenue forecast")
+    hits = rank_context(
+        "revenue forecast",
+        [],
+        [RankSnippet(snippet=alpha), RankSnippet(snippet=zebra)],
+    )
+    assert [hit["id"] for hit in hits] == ["zebra-snip", "alpha-snip"]
+
+
 def test_rank_context_matches_description_synonym_and_body():
     from app.ontology.context.search import RankPage, RankSnippet, rank_context
 
