@@ -2649,3 +2649,151 @@ def test_route_get_health_counts(context_api):
     assert response.status_code == 200
     body = response.json()
     assert set(body.keys()) == {"finished_turns", "retrieved", "cited"}
+
+
+def test_route_post_page_hides_existing_published_body(context_api, account_db):
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.grants import grant
+    from app.ontology.context.pages import create_page, publish_page
+
+    client, holder = context_api
+    domain = create_domain(account_db, "ws", name="Finance", parent_id=None, actor="u")
+    page = create_page(
+        account_db,
+        "ws",
+        domain_id=domain.id,
+        title="Revenue",
+        description=None,
+        body="SECRET",
+        synonyms=[],
+        actor="owner-u",
+    )
+    grant(account_db, "ws", "editor", "manage_pages", domain_id=domain.id)
+    publish_page(account_db, page, user_id="editor", role="analyst")
+    account_db.commit()
+    _set_caller(holder, principal_id="stranger", principal_role="analyst")
+    response = client.post(
+        "/api/v1/ontology/pages",
+        json={"domain_id": domain.id, "title": "revenue"},
+    )
+    assert response.status_code == 400
+    assert response.json()["detail"] == "That page is not available."
+    assert "SECRET" not in response.text
+
+
+def test_route_post_page_asset_owner_published_without_grant_forbidden(
+    context_api, account_db
+):
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.grants import grant
+    from app.ontology.context.pages import create_page, publish_page
+
+    client, holder = context_api
+    domain = create_domain(account_db, "ws", name="Finance", parent_id=None, actor="u")
+    page = create_page(
+        account_db,
+        "ws",
+        domain_id=domain.id,
+        title="Revenue",
+        description=None,
+        body=None,
+        synonyms=[],
+        actor="owner-u",
+    )
+    grant(account_db, "ws", "editor", "manage_pages", domain_id=domain.id)
+    publish_page(account_db, page, user_id="editor", role="analyst")
+    account_db.commit()
+    _set_caller(holder, principal_id="owner-u", principal_role="analyst")
+    response = client.post(
+        f"/api/v1/ontology/pages/{page.id}/assets",
+        json={"role": "related", "asset_kind": "table", "asset_id": "tbl-1"},
+    )
+    assert response.status_code == 403
+    assert response.json()["detail"] == "You cannot change this domain."
+
+
+def test_route_post_domain_asset_twice_keeps_session_usable(context_api, account_db):
+    from app.ontology.context.domains import create_domain
+
+    client, holder = context_api
+    domain = create_domain(account_db, "ws", name="Finance", parent_id=None, actor="u")
+    account_db.commit()
+    _set_caller(holder, principal_id="admin-u", principal_role="workspace_admin")
+    first = client.post(
+        f"/api/v1/ontology/domains/{domain.id}/assets",
+        json={"asset_kind": "table", "asset_id": "shared-asset"},
+    )
+    second = client.post(
+        f"/api/v1/ontology/domains/{domain.id}/assets",
+        json={"asset_kind": "table", "asset_id": "shared-asset"},
+    )
+    assert first.status_code == 201
+    assert second.status_code == 201
+    assert first.json()["id"] == second.json()["id"]
+    domains = client.get("/api/v1/ontology/domains")
+    assert domains.status_code == 200
+
+
+def test_route_get_pages_respects_visibility(context_api, account_db):
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.grants import grant
+    from app.ontology.context.pages import create_page, publish_page
+
+    client, holder = context_api
+    draft_domain = create_domain(account_db, "ws", name="DraftDom", parent_id=None, actor="u")
+    published_domain = create_domain(
+        account_db, "ws", name="PubDom", parent_id=None, actor="u"
+    )
+    published_domain.status = "published"
+    draft_page = create_page(
+        account_db,
+        "ws",
+        domain_id=draft_domain.id,
+        title="Draft notes",
+        description=None,
+        body=None,
+        synonyms=[],
+        actor="owner-u",
+    )
+    pub_in_draft = create_page(
+        account_db,
+        "ws",
+        domain_id=draft_domain.id,
+        title="Hidden pub",
+        description=None,
+        body=None,
+        synonyms=[],
+        actor="owner-u",
+    )
+    grant(account_db, "ws", "editor", "manage_pages", domain_id=draft_domain.id)
+    publish_page(account_db, pub_in_draft, user_id="editor", role="analyst")
+    pub_in_published = create_page(
+        account_db,
+        "ws",
+        domain_id=published_domain.id,
+        title="Visible pub",
+        description=None,
+        body=None,
+        synonyms=[],
+        actor="owner-u",
+    )
+    grant(account_db, "ws", "editor", "manage_pages", domain_id=published_domain.id)
+    publish_page(account_db, pub_in_published, user_id="editor", role="analyst")
+    account_db.commit()
+    _set_caller(holder, principal_id="stranger", principal_role="analyst")
+    response = client.get("/api/v1/ontology/pages")
+    assert response.status_code == 200
+    ids = {row["id"] for row in response.json()}
+    assert draft_page.id not in ids
+    assert pub_in_draft.id not in ids
+    assert pub_in_published.id in ids
+
+
+def test_route_publish_general_domain_forbidden(context_api):
+    client, holder = context_api
+    _set_caller(holder, principal_id="admin-u", principal_role="workspace_admin")
+    domains = client.get("/api/v1/ontology/domains")
+    general = next(row for row in domains.json() if row["name"] == "General")
+    response = client.post(f"/api/v1/ontology/domains/{general['id']}/publish")
+    assert response.status_code == 400
+    assert response.json()["detail"] == "The General domain stays as it is."

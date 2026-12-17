@@ -7,19 +7,29 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, defer
 
 from app.database import get_account_db, get_system_db
 from app.governance.dependencies import current_workspace_id
 from app.ontology.context.certification import CertError, set_certification
 from app.ontology.context.domains import (
+    GENERAL_MESSAGE,
     WORKSPACE_MESSAGE,
     DomainError,
     create_domain,
     delete_domain,
     ensure_general,
 )
-from app.ontology.context.grants import GRANT_MESSAGE, GrantError, grant, has_grant, require_grant
+from app.ontology.context.grants import (
+    GRANT_MESSAGE,
+    GrantError,
+    build_grant_checker,
+    grant,
+    has_grant,
+    load_principal_grant_context,
+    require_grant,
+)
 from app.ontology.context.models import (
     OntologyDomain,
     OntologyDomainAsset,
@@ -237,9 +247,10 @@ def publish_domain_route(
     role = _role(request)
     try:
         domain = manage_domain(account_db, workspace_id, user_id, role, domain_id)
-        if not domain.is_general:
-            domain.status = "published"
-            account_db.flush()
+        if domain.is_general:
+            raise DomainError(GENERAL_MESSAGE)
+        domain.status = "published"
+        account_db.flush()
         payload = _domain_payload(domain)
         account_db.commit()
         return payload
@@ -293,9 +304,25 @@ def add_domain_asset(
             asset_kind=body.asset_kind,
             asset_id=body.asset_id,
         )
-        account_db.add(row)
-        account_db.flush()
-        payload = _domain_asset_payload(row)
+        try:
+            with account_db.begin_nested():
+                account_db.add(row)
+                account_db.flush()
+            payload = _domain_asset_payload(row)
+        except IntegrityError:
+            if row in account_db:
+                account_db.expunge(row)
+            raced = account_db.execute(
+                select(OntologyDomainAsset).where(
+                    OntologyDomainAsset.workspace_id == workspace_id,
+                    OntologyDomainAsset.domain_id == domain_id,
+                    OntologyDomainAsset.asset_kind == body.asset_kind,
+                    OntologyDomainAsset.asset_id == body.asset_id,
+                )
+            ).scalar_one_or_none()
+            if raced is None:
+                raise
+            payload = _domain_asset_payload(raced)
         account_db.commit()
         return payload
     except Exception as exc:
@@ -311,14 +338,33 @@ def get_pages(
     user_id = _principal_id(request)
     role = _role(request)
     try:
+        workspace_domains = list(
+            account_db.execute(
+                select(OntologyDomain).where(
+                    OntologyDomain.workspace_id == workspace_id
+                )
+            ).scalars()
+        )
+        principal_grants, domains_by_id = load_principal_grant_context(
+            account_db, workspace_id, user_id, workspace_domains
+        )
+        grant_checker = build_grant_checker(
+            principal_grants, role, workspace_id, domains_by_id
+        )
         pages = account_db.execute(
-            select(OntologyPage).where(OntologyPage.workspace_id == workspace_id)
+            select(OntologyPage)
+            .options(defer(OntologyPage.body))
+            .where(OntologyPage.workspace_id == workspace_id)
         ).scalars()
         visible: list[dict[str, Any]] = []
         for page in pages:
             try:
                 seen = visible_page(
-                    account_db, page, user_id=user_id, role=role
+                    account_db,
+                    page,
+                    user_id=user_id,
+                    role=role,
+                    grant_checker=grant_checker,
                 )
             except PageError:
                 continue
@@ -338,6 +384,13 @@ def post_page(
     user_id = _principal_id(request)
     role = _role(request)
     try:
+        existing_page_ids = set(
+            account_db.execute(
+                select(OntologyPage.id).where(
+                    OntologyPage.workspace_id == workspace_id
+                )
+            ).scalars()
+        )
         page = create_page(
             account_db,
             workspace_id,
@@ -348,6 +401,8 @@ def post_page(
             synonyms=body.synonyms,
             actor=user_id,
         )
+        if page.id in existing_page_ids:
+            visible_page(account_db, page, user_id=user_id, role=role)
         payload = _page_payload(page)
         account_db.commit()
         return payload
@@ -358,7 +413,7 @@ def post_page(
 def _require_page_asset_grant(
     db: Session, page: OntologyPage, user_id: str, role: str
 ) -> None:
-    if page.owner_id == user_id:
+    if page.owner_id == user_id and page.status == "draft":
         return
     if has_grant(db, page.workspace_id, user_id, role, "manage_pages", page.domain_id):
         return
@@ -384,6 +439,7 @@ def add_page_asset(
         if body.role not in ("related", "source"):
             raise PageError("Choose related or source.")
         _require_page_asset_grant(account_db, page, user_id, role)
+        existing = None
         if body.asset_id is not None:
             existing = account_db.execute(
                 select(OntologyPageAsset).where(
@@ -393,8 +449,8 @@ def add_page_asset(
                     OntologyPageAsset.asset_id == body.asset_id,
                 )
             ).scalar_one_or_none()
-            if existing is not None:
-                return _page_asset_payload(existing)
+        if existing is not None:
+            return _page_asset_payload(existing)
         row = OntologyPageAsset(
             workspace_id=workspace_id,
             page_id=page_id,
@@ -403,9 +459,30 @@ def add_page_asset(
             asset_id=body.asset_id,
             external_url=body.external_url,
         )
-        account_db.add(row)
-        account_db.flush()
-        payload = _page_asset_payload(row)
+        if body.asset_id is not None:
+            try:
+                with account_db.begin_nested():
+                    account_db.add(row)
+                    account_db.flush()
+                payload = _page_asset_payload(row)
+            except IntegrityError:
+                if row in account_db:
+                    account_db.expunge(row)
+                raced = account_db.execute(
+                    select(OntologyPageAsset).where(
+                        OntologyPageAsset.page_id == page_id,
+                        OntologyPageAsset.role == body.role,
+                        OntologyPageAsset.asset_kind == body.asset_kind,
+                        OntologyPageAsset.asset_id == body.asset_id,
+                    )
+                ).scalar_one_or_none()
+                if raced is None:
+                    raise
+                payload = _page_asset_payload(raced)
+        else:
+            account_db.add(row)
+            account_db.flush()
+            payload = _page_asset_payload(row)
         account_db.commit()
         return payload
     except Exception as exc:
