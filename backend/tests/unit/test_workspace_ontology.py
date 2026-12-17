@@ -1,11 +1,14 @@
 """Unit tests for workspace-scoped ontology context tables."""
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
-from sqlalchemy import create_engine, func, select
+from sqlalchemy import JSON, create_engine, event, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
-from app.database import AccountBase as Base
+from app.database import AccountBase as Base, SystemBase
 from app.ontology.context.models import (
     OntologyCertification,
     OntologyDomain,
@@ -16,6 +19,7 @@ from app.ontology.context.models import (
     OntologyPage,
     OntologyPageAsset,
 )
+from app.ontology.models.ontology import OntologyAssetOpen, OntologySnippet
 
 CONTEXT_TABLES = [
     OntologyDomain.__table__,
@@ -28,11 +32,66 @@ CONTEXT_TABLES = [
     OntologyFeedback.__table__,
 ]
 
+SNIPPET_TABLES = [
+    OntologySnippet.__table__,
+    OntologyAssetOpen.__table__,
+]
+
+UTC = timezone.utc
+NOW = datetime(2026, 6, 15, 12, 0, 0, tzinfo=UTC)
+
 
 @pytest.fixture
 def db():
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine, tables=CONTEXT_TABLES)
+    Session = sessionmaker(bind=engine)
+    session = Session()
+    try:
+        yield session
+    finally:
+        session.close()
+
+
+@pytest.fixture
+def account_db(db):
+    Base.metadata.create_all(db.get_bind(), tables=SNIPPET_TABLES)
+    yield db
+
+
+@pytest.fixture
+def system_db():
+    from app.agent_runtime.models import AgentRuntimeSessionDB
+    from app.ask.models import AskConversation, AskMessage
+
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+
+    @event.listens_for(engine, "connect")
+    def _attach(dbapi_conn, _rec):
+        dbapi_conn.execute("ATTACH DATABASE ':memory:' AS ai")
+
+    result_col = AskMessage.__table__.c.result
+    trace_col = AskMessage.__table__.c.trace
+    orig_result, orig_trace = result_col.type, trace_col.type
+    result_col.type = JSON()
+    trace_col.type = JSON()
+    try:
+        SystemBase.metadata.create_all(
+            engine,
+            tables=[
+                AskConversation.__table__,
+                AskMessage.__table__,
+                AgentRuntimeSessionDB.__table__,
+            ],
+        )
+    finally:
+        result_col.type = orig_result
+        trace_col.type = orig_trace
+
     Session = sessionmaker(bind=engine)
     session = Session()
     try:
@@ -1131,3 +1190,691 @@ def test_set_certification_workspace_admin_without_grant(db):
         domain_ids=[],
     )
     assert len(_cert_rows(db)) == 1
+
+
+def _snippet(
+    snippet_id: str,
+    *,
+    title: str = "Revenue table",
+    body: str = "revenue facts",
+    catalog: str = "main",
+    asset_name: str = "revenue",
+) -> OntologySnippet:
+    return OntologySnippet(
+        id=snippet_id,
+        asset_kind="table",
+        catalog_name=catalog,
+        schema_name="sales",
+        asset_name=asset_name,
+        full_name=f"{catalog}.sales.{asset_name}",
+        title=title,
+        body=body,
+        origin="auto",
+    )
+
+
+def _published_domain_page(db, *, certified: bool = False, deprecated: bool = False):
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.grants import grant
+    from app.ontology.context.pages import create_page, publish_page
+
+    domain = create_domain(db, "ws", name="Finance", parent_id=None, actor="u")
+    domain.status = "published"
+    db.flush()
+    grant(db, "ws", "editor", "manage_pages", domain_id=domain.id)
+    page = create_page(
+        db,
+        "ws",
+        domain_id=domain.id,
+        title="Revenue playbook",
+        description="monthly revenue guidance",
+        body=None,
+        synonyms=[],
+        actor="u",
+    )
+    publish_page(db, page, user_id="editor", role="analyst")
+    if certified:
+        db.add(
+            OntologyCertification(
+                workspace_id="ws",
+                asset_kind="page",
+                asset_id=page.id,
+                status="certified",
+            )
+        )
+    if deprecated:
+        db.add(
+            OntologyCertification(
+                workspace_id="ws",
+                asset_kind="page",
+                asset_id=page.id,
+                status="deprecated",
+            )
+        )
+    db.flush()
+    return page
+
+
+def test_rank_context_certified_page_ahead_of_revenue_snippet(db):
+    from app.ontology.context.search import RankPage, RankSnippet, rank_context
+
+    page = _published_domain_page(db, certified=True)
+    plain = OntologyPage(
+        workspace_id="ws",
+        domain_id=page.domain_id,
+        title="Revenue overview",
+        description="revenue notes",
+        synonyms=[],
+        status="published",
+        owner_id="u",
+        created_by="u",
+    )
+    db.add(plain)
+    db.add(
+        OntologyCertification(
+            workspace_id="ws",
+            asset_kind="table",
+            asset_id="snip-cert",
+            status="certified",
+        )
+    )
+    certified_snippet = _snippet("snip-cert", title="Revenue dashboard")
+    plain_snippet = _snippet("snip-plain", title="Revenue extra")
+    deprecated = _snippet(
+        "snip-old",
+        title="Revenue legacy",
+        body="more revenue detail than anyone needs here",
+    )
+    db.add(
+        OntologyCertification(
+            workspace_id="ws",
+            asset_kind="table",
+            asset_id="snip-old",
+            status="deprecated",
+        )
+    )
+    db.flush()
+
+    hits = rank_context(
+        "revenue",
+        [RankPage(page=page, certification="certified"), RankPage(page=plain)],
+        [
+            RankSnippet(snippet=certified_snippet, certification="certified"),
+            RankSnippet(snippet=plain_snippet),
+            RankSnippet(snippet=deprecated, certification="deprecated"),
+        ],
+    )
+    kinds = [hit["kind"] for hit in hits]
+    assert kinds[0] == "page" and hits[0]["id"] == page.id
+    assert hits[1]["id"] == plain.id
+    assert hits[2]["kind"] == "snippet" and hits[2]["id"] == "snip-cert"
+    assert hits[-1]["id"] == "snip-old"
+
+
+def test_rank_context_short_token_matches_nothing():
+    from app.ontology.context.search import RankPage, RankSnippet, rank_context
+
+    page = OntologyPage(
+        workspace_id="ws",
+        domain_id="d",
+        title="Revenue",
+        synonyms=[],
+        status="published",
+        owner_id="u",
+        created_by="u",
+    )
+    snippet = _snippet("s1")
+    assert rank_context("rev", [RankPage(page=page)], [RankSnippet(snippet=snippet)]) == []
+
+
+def test_rank_context_caps_snippets_at_twenty():
+    from app.ontology.context.search import RankSnippet, rank_context
+
+    snippets = [
+        RankSnippet(snippet=_snippet(f"s{i:02d}", title=f"revenue item {i:02d}"))
+        for i in range(21)
+    ]
+    hits = rank_context("revenue", [], snippets)
+    assert len(hits) == 20
+    titles = {hit["title"] for hit in hits}
+    assert "revenue item 20" not in titles
+
+
+def test_search_context_writes_feedback_and_respects_visibility(account_db):
+    from app.ontology.context.grants import grant
+    from app.ontology.context.pages import create_page
+    from app.ontology.context.search import search_context
+    from app.ontology.context.domains import create_domain
+
+    domain = create_domain(account_db, "ws", name="Finance", parent_id=None, actor="u")
+    assert domain.status == "draft"
+    page = create_page(
+        account_db,
+        "ws",
+        domain_id=domain.id,
+        title="Secret revenue notes",
+        description="revenue",
+        body=None,
+        synonyms=[],
+        actor="owner-u",
+    )
+    def allow(*_args, **_kwargs):
+        return False
+
+    analyst_hits = search_context(
+        account_db,
+        "ws",
+        "analyst-u",
+        "analyst",
+        "revenue",
+        "sess-1",
+        can=allow,
+    )
+    assert analyst_hits == []
+    account_db.add(_snippet("snip-1"))
+    account_db.flush()
+    grant(account_db, "ws", "dom-admin", "manage_domain", domain_id=domain.id)
+
+    def allow_all(*_args, **_kwargs):
+        return True
+
+    admin_hits = search_context(
+        account_db,
+        "ws",
+        "dom-admin",
+        "analyst",
+        "revenue",
+        "sess-2",
+        can=allow_all,
+    )
+    assert any(hit["kind"] == "page" and hit["id"] == page.id for hit in admin_hits)
+    rows = account_db.execute(select(OntologyFeedback)).scalars().all()
+    assert len(rows) == 2
+    latest = sorted(rows, key=lambda row: row.created_at)[-1]
+    assert any(
+        item == {"kind": "page", "id": page.id} for item in latest.retrieved
+    )
+    assert latest.cited == []
+
+
+def test_search_context_filters_snippets_by_can_and_catalog(account_db):
+    from app.ontology.context.search import search_context
+
+    domain = OntologyDomain(
+        workspace_id="ws",
+        parent_id=None,
+        name="Finance",
+        status="published",
+        depth=1,
+        created_by="u",
+    )
+    account_db.add(domain)
+    account_db.flush()
+    account_db.add(
+        OntologyPage(
+            workspace_id="ws",
+            domain_id=domain.id,
+            title="Revenue hub",
+            synonyms=[],
+            status="published",
+            owner_id="u",
+            created_by="u",
+        )
+    )
+    account_db.add(
+        _snippet("allowed", catalog="visible", asset_name="allowed_tbl")
+    )
+    account_db.add(
+        _snippet("hidden", catalog="other", asset_name="hidden_tbl")
+    )
+    account_db.add(
+        _snippet(
+            "denied",
+            catalog="visible",
+            asset_name="denied_tbl",
+            title="Revenue denied",
+        )
+    )
+    account_db.flush()
+
+    def can(_priv, catalog, _schema, asset_name, _kind):
+        if catalog != "visible":
+            return False
+        return asset_name != "denied_tbl"
+
+    hits = search_context(
+        account_db,
+        "ws",
+        "u",
+        "analyst",
+        "revenue",
+        "sess",
+        can=can,
+        visible_catalogs={"visible"},
+    )
+    ids = {hit["id"] for hit in hits}
+    assert "allowed" in ids
+    assert "hidden" not in ids
+    assert "denied" not in ids
+
+
+def test_submit_feedback_updates_row_without_changing_snippet_body(account_db):
+    from app.ontology.context.search import search_context, submit_feedback
+
+    snippet = _snippet("body-snippet", body="original body text")
+    account_db.add(snippet)
+    account_db.flush()
+
+    def allow(*_args, **_kwargs):
+        return True
+
+    search_context(
+        account_db, "ws", "u", "analyst", "revenue", "sess-a", can=allow
+    )
+    submit_feedback(
+        account_db,
+        "ws",
+        "u",
+        "sess-a",
+        [{"kind": "snippet", "id": snippet.id}],
+        True,
+    )
+    row = account_db.execute(select(OntologyFeedback)).scalar_one()
+    assert row.cited == [{"kind": "snippet", "id": snippet.id}]
+    assert row.useful is True
+    assert account_db.get(OntologySnippet, snippet.id).body == "original body text"
+
+
+def test_submit_feedback_without_row_raises(account_db):
+    from app.ontology.context.search import submit_feedback
+
+    with pytest.raises(ValueError, match="No feedback row exists for this turn."):
+        submit_feedback(account_db, "ws", "u", "missing", [], True)
+
+
+def test_suggestions_add_to_domain_and_write_page(account_db):
+    from app.ontology.context.grants import grant
+    from app.ontology.context.suggestions import suggestions_for
+
+    account_db.add(
+        OntologyAssetOpen(
+            id="open-1",
+            asset_kind="table",
+            catalog_name="main",
+            schema_name="sales",
+            asset_name="orders",
+            open_count=3,
+            last_opened_at=NOW - timedelta(days=2),
+        )
+    )
+    account_db.add(
+        OntologyAssetOpen(
+            id="open-old",
+            asset_kind="table",
+            catalog_name="main",
+            schema_name="sales",
+            asset_name="archive",
+            open_count=1,
+            last_opened_at=NOW - timedelta(days=40),
+        )
+    )
+    account_db.add(_snippet("cite-snippet", title="Unique widget revenue"))
+    account_db.add(
+        OntologyFeedback(
+            workspace_id="ws",
+            session_id="s",
+            user_id="u",
+            question="q",
+            retrieved=[],
+            cited=[{"kind": "snippet", "id": "cite-snippet"}],
+            useful=True,
+            created_at=NOW - timedelta(days=1),
+        )
+    )
+    account_db.flush()
+    grant(account_db, "ws", "dom-admin", "manage_domain", domain_id=None)
+
+    admin = suggestions_for(
+        account_db, "ws", "dom-admin", "analyst", now=NOW
+    )
+    actions = {item["action"] for item in admin}
+    assert "add_to_domain" in actions
+    assert any(
+        item.get("asset_id") == "open-1" for item in admin if item["action"] == "add_to_domain"
+    )
+    analyst = suggestions_for(account_db, "ws", "analyst-u", "analyst", now=NOW)
+    assert "add_to_domain" not in {item["action"] for item in analyst}
+    assert any(item["action"] == "write_page" for item in analyst)
+
+
+def test_suggestions_domain_asset_suppresses_add_to_domain(account_db):
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.grants import grant
+    from app.ontology.context.suggestions import suggestions_for
+
+    domain = create_domain(account_db, "ws", name="Finance", parent_id=None, actor="u")
+    account_db.add(
+        OntologyAssetOpen(
+            id="open-2",
+            asset_kind="table",
+            catalog_name="main",
+            schema_name="sales",
+            asset_name="orders",
+            open_count=1,
+            last_opened_at=NOW,
+        )
+    )
+    account_db.add(
+        OntologyDomainAsset(
+            workspace_id="ws",
+            domain_id=domain.id,
+            asset_kind="table",
+            asset_id="open-2",
+        )
+    )
+    account_db.flush()
+    grant(account_db, "ws", "dom-admin", "manage_domain", domain_id=None)
+    items = suggestions_for(account_db, "ws", "dom-admin", "analyst", now=NOW)
+    assert not any(
+        item.get("asset_id") == "open-2" for item in items if item["action"] == "add_to_domain"
+    )
+
+
+def test_suggestions_write_page_suppressed_by_published_page_token(account_db):
+    from app.ontology.context.suggestions import suggestions_for
+
+    domain = OntologyDomain(
+        workspace_id="ws",
+        parent_id=None,
+        name="Finance",
+        status="published",
+        depth=1,
+        created_by="u",
+    )
+    account_db.add(domain)
+    account_db.flush()
+    account_db.add(
+        OntologyPage(
+            workspace_id="ws",
+            domain_id=domain.id,
+            title="Widget revenue guide",
+            synonyms=[],
+            status="published",
+            owner_id="u",
+            created_by="u",
+        )
+    )
+    account_db.add(_snippet("cite-snippet-2", title="Widget revenue snippet"))
+    account_db.add(
+        OntologyFeedback(
+            workspace_id="ws",
+            session_id="s",
+            user_id="u",
+            question="q",
+            retrieved=[],
+            cited=[{"kind": "snippet", "id": "cite-snippet-2"}],
+            useful=True,
+            created_at=NOW,
+        )
+    )
+    account_db.flush()
+    items = suggestions_for(account_db, "ws", "u", "analyst", now=NOW)
+    assert not any(
+        item.get("snippet_id") == "cite-snippet-2" for item in items if item["action"] == "write_page"
+    )
+
+
+def test_suggestions_review_domain_thresholds(account_db):
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.grants import grant
+    from app.ontology.context.suggestions import suggestions_for
+
+    def _seed_feedback(domain, page_id: str, count: int, cited_rows: int) -> None:
+        retrieved = [{"kind": "page", "id": page_id}]
+        for idx in range(count):
+            account_db.add(
+                OntologyFeedback(
+                    workspace_id="ws",
+                    session_id=f"{domain.id}-{idx}",
+                    user_id="u",
+                    question="q",
+                    retrieved=retrieved,
+                    cited=[{"kind": "page", "id": page_id}] if idx < cited_rows else [],
+                    useful=None,
+                    created_at=NOW - timedelta(hours=idx),
+                )
+            )
+        account_db.flush()
+
+    domain_five = create_domain(account_db, "ws", name="Finance", parent_id=None, actor="u")
+    page_five = OntologyPage(
+        workspace_id="ws",
+        domain_id=domain_five.id,
+        title="Link page",
+        synonyms=[],
+        status="published",
+        owner_id="u",
+        created_by="u",
+    )
+    account_db.add(page_five)
+    account_db.flush()
+    _seed_feedback(domain_five, page_five.id, 5, 0)
+    grant(account_db, "ws", "dom-admin", "manage_domain", domain_id=domain_five.id)
+    items = suggestions_for(account_db, "ws", "dom-admin", "analyst", now=NOW)
+    assert any(
+        item["action"] == "review_domain" and item["domain_id"] == domain_five.id
+        for item in items
+    )
+
+    domain_four = create_domain(account_db, "ws", name="Sales", parent_id=None, actor="u")
+    page_four = OntologyPage(
+        workspace_id="ws",
+        domain_id=domain_four.id,
+        title="Four",
+        synonyms=[],
+        status="published",
+        owner_id="u",
+        created_by="u",
+    )
+    account_db.add(page_four)
+    account_db.flush()
+    _seed_feedback(domain_four, page_four.id, 4, 0)
+    grant(account_db, "ws", "dom-admin", "manage_domain", domain_id=domain_four.id)
+    items_four = suggestions_for(account_db, "ws", "dom-admin", "analyst", now=NOW)
+    assert not any(
+        item["action"] == "review_domain" and item["domain_id"] == domain_four.id
+        for item in items_four
+    )
+
+    domain_cited = create_domain(account_db, "ws", name="Ops", parent_id=None, actor="u")
+    page_cited = OntologyPage(
+        workspace_id="ws",
+        domain_id=domain_cited.id,
+        title="Cited",
+        synonyms=[],
+        status="published",
+        owner_id="u",
+        created_by="u",
+    )
+    account_db.add(page_cited)
+    account_db.flush()
+    _seed_feedback(domain_cited, page_cited.id, 5, 2)
+    grant(account_db, "ws", "dom-admin", "manage_domain", domain_id=domain_cited.id)
+    items_cited = suggestions_for(account_db, "ws", "dom-admin", "analyst", now=NOW)
+    assert not any(
+        item["action"] == "review_domain" and item["domain_id"] == domain_cited.id
+        for item in items_cited
+    )
+
+    analyst_items = suggestions_for(
+        account_db, "ws", "stranger", "analyst", now=NOW
+    )
+    assert "review_domain" not in {item["action"] for item in analyst_items}
+
+
+def test_health_counts_ask_and_agent_sessions(account_db, system_db):
+    from app.agent_runtime.models import AgentRuntimeSessionDB
+    from app.ask.models import AskConversation, AskMessage
+    from app.ontology.context.search import health_counts
+
+    conv = AskConversation(workspace_id="ws", user_id="u", title="t")
+    other = AskConversation(workspace_id="other", user_id="u", title="t")
+    system_db.add_all([conv, other])
+    system_db.flush()
+    system_db.add_all(
+        [
+            AskMessage(
+                conversation_id=conv.id,
+                role="assistant",
+                content="answer",
+                created_at=NOW - timedelta(days=1),
+            ),
+            AskMessage(
+                conversation_id=conv.id,
+                role="user",
+                content="question",
+                created_at=NOW - timedelta(days=1),
+            ),
+            AskMessage(
+                conversation_id=other.id,
+                role="assistant",
+                content="elsewhere",
+                created_at=NOW - timedelta(days=1),
+            ),
+            AskMessage(
+                conversation_id=conv.id,
+                role="assistant",
+                content="old",
+                created_at=NOW - timedelta(days=40),
+            ),
+        ]
+    )
+    system_db.add(
+        AgentRuntimeSessionDB(
+            id="agent-1",
+            workspace_id="ws",
+            title="t",
+            sandbox_id="sb",
+            status="active",
+            created_at=NOW,
+            updated_at=NOW - timedelta(days=2),
+            messages=[{"role": "assistant", "content": "done"}],
+        )
+    )
+    system_db.add(
+        AgentRuntimeSessionDB(
+            id="agent-2",
+            workspace_id="ws",
+            title="t2",
+            sandbox_id="sb2",
+            status="active",
+            created_at=NOW,
+            updated_at=NOW - timedelta(days=2),
+            messages=[{"role": "user", "content": "only user"}],
+        )
+    )
+    system_db.flush()
+    account_db.add(
+        OntologyFeedback(
+            workspace_id="ws",
+            session_id="s",
+            user_id="u",
+            question="q",
+            retrieved=[{"kind": "page", "id": "p1"}],
+            cited=[],
+            useful=None,
+            created_at=NOW - timedelta(days=3),
+        )
+    )
+    account_db.flush()
+
+    counts = health_counts(account_db, system_db, "ws", now=NOW)
+    assert counts["finished_turns"] == 2
+    assert counts["retrieved"] == 1
+    assert counts["cited"] == 0
+
+
+def test_health_counts_domain_scoped_links(account_db, system_db):
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.search import health_counts
+
+    root = create_domain(account_db, "ws", name="Finance", parent_id=None, actor="u")
+    child = create_domain(account_db, "ws", name="Tax", parent_id=root.id, actor="u")
+    grand = create_domain(account_db, "ws", name="VAT", parent_id=child.id, actor="u")
+    child_page = OntologyPage(
+        workspace_id="ws",
+        domain_id=child.id,
+        title="Child",
+        synonyms=[],
+        status="published",
+        owner_id="u",
+        created_by="u",
+    )
+    grand_page = OntologyPage(
+        workspace_id="ws",
+        domain_id=grand.id,
+        title="Grand",
+        synonyms=[],
+        status="published",
+        owner_id="u",
+        created_by="u",
+    )
+    account_db.add_all([child_page, grand_page])
+    account_db.flush()
+    account_db.add_all(
+        [
+            OntologyFeedback(
+                workspace_id="ws",
+                session_id="child-hit",
+                user_id="u",
+                question="q",
+                retrieved=[{"kind": "page", "id": child_page.id}],
+                cited=[{"kind": "page", "id": child_page.id}],
+                useful=True,
+                created_at=NOW,
+            ),
+            OntologyFeedback(
+                workspace_id="ws",
+                session_id="grand-hit",
+                user_id="u",
+                question="q",
+                retrieved=[{"kind": "page", "id": grand_page.id}],
+                cited=[],
+                useful=None,
+                created_at=NOW,
+            ),
+        ]
+    )
+    account_db.flush()
+
+    scoped = health_counts(account_db, system_db, "ws", domain_id=root.id, now=NOW)
+    assert scoped["retrieved"] == 1
+    assert scoped["cited"] == 1
+    assert scoped["finished_turns"] == health_counts(
+        account_db, system_db, "ws", now=NOW
+    )["finished_turns"]
+
+
+def test_list_domains_shows_drafts_only_with_grant(db):
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.grants import grant
+    from app.ontology.context.search import list_domains
+
+    published = create_domain(db, "ws", name="Finance", parent_id=None, actor="u")
+    published.status = "published"
+    draft = create_domain(db, "ws", name="Secret", parent_id=None, actor="u")
+    foreign = create_domain(db, "other-ws", name="Elsewhere", parent_id=None, actor="u")
+    foreign.status = "published"
+    db.flush()
+
+    analyst_names = {d.name for d in list_domains(db, "ws", "analyst-u", "analyst")}
+    assert "Finance" in analyst_names
+    assert "Secret" not in analyst_names
+    assert "Elsewhere" not in analyst_names
+
+    admin_names = {d.name for d in list_domains(db, "ws", "admin", "workspace_admin")}
+    assert "Secret" in admin_names
+
+    grant(db, "ws", "dom-admin", "manage_domain", domain_id=draft.id)
+    granted = {d.name for d in list_domains(db, "ws", "dom-admin", "analyst")}
+    assert "Secret" in granted
