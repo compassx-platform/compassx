@@ -418,3 +418,281 @@ def test_cycle_domain_ancestor_walk_terminates(db):
     assert has_grant(db, "ws", "u", "analyst", "manage_pages", cycle_x) is False
     grant(db, "ws", "u", "manage_pages", domain_id=cycle_y)
     assert has_grant(db, "ws", "u", "analyst", "manage_pages", cycle_x) is True
+
+
+def test_member_can_create_page_as_draft(db):
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.pages import create_page
+
+    domain = create_domain(db, "ws", name="Finance", parent_id=None, actor="u")
+    page = create_page(
+        db,
+        "ws",
+        domain_id=domain.id,
+        title="Revenue",
+        description=None,
+        body="content",
+        synonyms=[],
+        actor="member-a",
+    )
+    assert page.status == "draft"
+    assert page.owner_id == "member-a"
+    assert page.created_by == "member-a"
+    assert page.published_at is None
+
+
+def test_create_page_body_too_long(db):
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.pages import PageError, create_page
+
+    domain = create_domain(db, "ws", name="Finance", parent_id=None, actor="u")
+    with pytest.raises(PageError, match="A page body is at most 100000 characters."):
+        create_page(
+            db,
+            "ws",
+            domain_id=domain.id,
+            title="Revenue",
+            description=None,
+            body="x" * 100_001,
+            synonyms=[],
+            actor="u",
+        )
+
+
+def test_create_page_synonym_limits(db):
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.pages import PageError, create_page
+
+    domain = create_domain(db, "ws", name="Finance", parent_id=None, actor="u")
+    with pytest.raises(PageError, match="A page can have 20 synonyms of 80 characters."):
+        create_page(
+            db,
+            "ws",
+            domain_id=domain.id,
+            title="Revenue",
+            description=None,
+            body=None,
+            synonyms=[f"s{i}" for i in range(21)],
+            actor="u",
+        )
+    with pytest.raises(PageError, match="A page can have 20 synonyms of 80 characters."):
+        create_page(
+            db,
+            "ws",
+            domain_id=domain.id,
+            title="Revenue2",
+            description=None,
+            body=None,
+            synonyms=["x" * 81],
+            actor="u",
+        )
+
+
+def test_publish_page_without_grant_raises(db):
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.grants import GrantError
+    from app.ontology.context.pages import create_page, publish_page
+
+    domain = create_domain(db, "ws", name="Finance", parent_id=None, actor="u")
+    page = create_page(
+        db,
+        "ws",
+        domain_id=domain.id,
+        title="Revenue",
+        description=None,
+        body=None,
+        synonyms=[],
+        actor="u",
+    )
+    with pytest.raises(GrantError, match="You cannot change this domain."):
+        publish_page(db, page, user_id="other", role="analyst")
+
+
+def test_publish_page_with_manage_pages_grant(db):
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.grants import grant
+    from app.ontology.context.pages import create_page, publish_page
+
+    domain = create_domain(db, "ws", name="Finance", parent_id=None, actor="u")
+    grant(db, "ws", "editor", "manage_pages", domain_id=domain.id)
+    page = create_page(
+        db,
+        "ws",
+        domain_id=domain.id,
+        title="Revenue",
+        description=None,
+        body=None,
+        synonyms=[],
+        actor="u",
+    )
+    publish_page(db, page, user_id="editor", role="analyst")
+    assert page.status == "published"
+    assert page.published_at is not None
+    assert page.published_at.tzinfo is not None
+
+
+def test_create_page_returns_existing_published_same_title(db):
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.grants import grant
+    from app.ontology.context.pages import create_page, publish_page
+
+    domain = create_domain(db, "ws", name="Finance", parent_id=None, actor="u")
+    grant(db, "ws", "editor", "manage_pages", domain_id=domain.id)
+    original = create_page(
+        db,
+        "ws",
+        domain_id=domain.id,
+        title="Revenue",
+        description=None,
+        body="v1",
+        synonyms=[],
+        actor="u",
+    )
+    publish_page(db, original, user_id="editor", role="analyst")
+    count_before = db.execute(select(func.count()).select_from(OntologyPage)).scalar()
+    returned = create_page(
+        db,
+        "ws",
+        domain_id=domain.id,
+        title="revenue",
+        description=None,
+        body="v2",
+        synonyms=[],
+        actor="other",
+    )
+    count_after = db.execute(select(func.count()).select_from(OntologyPage)).scalar()
+    assert returned.id == original.id
+    assert count_before == count_after
+
+
+def test_visible_page_published_in_published_domain(db):
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.grants import grant
+    from app.ontology.context.pages import create_page, publish_page, visible_page
+
+    domain = create_domain(db, "ws", name="Finance", parent_id=None, actor="u")
+    domain.status = "published"
+    db.flush()
+    grant(db, "ws", "editor", "manage_pages", domain_id=domain.id)
+    page = create_page(
+        db,
+        "ws",
+        domain_id=domain.id,
+        title="Revenue",
+        description=None,
+        body=None,
+        synonyms=[],
+        actor="u",
+    )
+    publish_page(db, page, user_id="editor", role="analyst")
+    seen = visible_page(db, page, user_id="stranger", role="analyst")
+    assert seen.id == page.id
+
+
+def test_visible_page_draft_to_owner(db):
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.pages import create_page, visible_page
+
+    domain = create_domain(db, "ws", name="Finance", parent_id=None, actor="u")
+    page = create_page(
+        db,
+        "ws",
+        domain_id=domain.id,
+        title="Revenue",
+        description=None,
+        body=None,
+        synonyms=[],
+        actor="owner-u",
+    )
+    seen = visible_page(db, page, user_id="owner-u", role="analyst")
+    assert seen.id == page.id
+
+
+def test_visible_page_draft_and_draft_domain_to_grant_holder(db):
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.grants import grant
+    from app.ontology.context.pages import create_page, publish_page, visible_page
+
+    domain = create_domain(db, "ws", name="Finance", parent_id=None, actor="u")
+    grant(db, "ws", "editor", "manage_pages", domain_id=domain.id)
+    draft_page = create_page(
+        db,
+        "ws",
+        domain_id=domain.id,
+        title="DraftOnly",
+        description=None,
+        body=None,
+        synonyms=[],
+        actor="owner-u",
+    )
+    seen_draft = visible_page(db, draft_page, user_id="editor", role="analyst")
+    assert seen_draft.id == draft_page.id
+
+    domain.status = "published"
+    db.flush()
+    published_in_draft_domain = create_page(
+        db,
+        "ws",
+        domain_id=domain.id,
+        title="PubInDraftDom",
+        description=None,
+        body=None,
+        synonyms=[],
+        actor="owner-u",
+    )
+    publish_page(db, published_in_draft_domain, user_id="editor", role="analyst")
+    domain.status = "draft"
+    db.flush()
+    seen_pub = visible_page(db, published_in_draft_domain, user_id="editor", role="analyst")
+    assert seen_pub.id == published_in_draft_domain.id
+
+    grant(db, "ws", "dom-admin", "manage_domain", domain_id=domain.id)
+    seen_manage_domain = visible_page(db, draft_page, user_id="dom-admin", role="analyst")
+    assert seen_manage_domain.id == draft_page.id
+
+
+def test_visible_page_unavailable_to_other_member(db):
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.grants import grant
+    from app.ontology.context.pages import PageError, create_page, publish_page, visible_page
+
+    domain = create_domain(db, "ws", name="Finance", parent_id=None, actor="u")
+    grant(db, "ws", "editor", "manage_pages", domain_id=domain.id)
+    page = create_page(
+        db,
+        "ws",
+        domain_id=domain.id,
+        title="Secret",
+        description=None,
+        body=None,
+        synonyms=[],
+        actor="owner-u",
+    )
+    with pytest.raises(PageError, match="That page is not available."):
+        visible_page(db, page, user_id="stranger", role="analyst")
+
+    domain.status = "published"
+    db.flush()
+    publish_page(db, page, user_id="editor", role="analyst")
+    domain.status = "draft"
+    db.flush()
+    with pytest.raises(PageError, match="That page is not available."):
+        visible_page(db, page, user_id="stranger", role="analyst")
+
+
+def test_create_page_foreign_domain_raises(db):
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.pages import PageError, create_page
+
+    foreign = create_domain(db, "other-ws", name="Finance", parent_id=None, actor="u")
+    with pytest.raises(PageError, match="Choose a domain in this workspace."):
+        create_page(
+            db,
+            "ws",
+            domain_id=foreign.id,
+            title="Revenue",
+            description=None,
+            body=None,
+            synonyms=[],
+            actor="u",
+        )
