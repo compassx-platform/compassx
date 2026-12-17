@@ -906,6 +906,76 @@ def test_rewrite_missing_last_refreshed_uses_source():
     assert result.reason == "source"
 
 
+def test_rewrite_rejects_where_subquery():
+    from app.metrics.validate import MetricError
+
+    with pytest.raises(MetricError, match=DIM_GRAIN_MSG):
+        _rewrite(
+            "SELECT region, MEASURE(revenue) FROM sales.public.revenue "
+            "WHERE region IN (SELECT region FROM sales.public.other) "
+            "GROUP BY region"
+        )
+
+
+def test_rewrite_rejects_with_clause():
+    from app.metrics.validate import MetricError
+
+    with pytest.raises(MetricError, match=DIM_GRAIN_MSG):
+        _rewrite(
+            "WITH other AS (SELECT 1) "
+            "SELECT region, MEASURE(revenue) FROM sales.public.revenue GROUP BY region"
+        )
+
+
+def test_rewrite_rejects_semicolon_in_sql():
+    from app.metrics.validate import MetricError
+
+    with pytest.raises(MetricError, match=DIM_GRAIN_MSG):
+        _rewrite(
+            "SELECT region, MEASURE(revenue) FROM sales.public.revenue GROUP BY region;"
+        )
+
+
+def test_rewrite_rejects_embedded_subquery_in_dimension():
+    from app.metrics.validate import MetricError
+
+    view = _rewrite_view(
+        dimensions=[
+            {"name": "region", "expr": "(SELECT 1)"},
+            {"name": "month", "expr": "date_trunc('month', order_date)"},
+        ],
+        last_refreshed_at=None,
+    )
+    with pytest.raises(MetricError, match=SCALAR_MSG):
+        _rewrite(
+            "SELECT region, MEASURE(buyers) FROM sales.public.revenue GROUP BY region",
+            view=view,
+        )
+
+
+def test_rewrite_rejects_embedded_subquery_in_view_filter():
+    from app.metrics.validate import MetricError
+
+    view = _rewrite_view(filters="region_id IN (SELECT 1)")
+    with pytest.raises(MetricError, match=EXPR_MSG):
+        _rewrite(
+            "SELECT region, MEASURE(buyers) FROM sales.public.revenue GROUP BY region",
+            view=view,
+        )
+
+
+def test_rewrite_view_filter_preserves_string_literals():
+    literal = "NOT region_id IS NULL"
+    view = _rewrite_view(
+        filters=f"label = '{literal}' OR region_id IS NOT NULL",
+    )
+    result = _rewrite(
+        "SELECT region, MEASURE(buyers) FROM sales.public.revenue GROUP BY region",
+        view=view,
+    )
+    assert f"'{literal}'" in result.sql
+
+
 def test_rewrite_source_includes_join_and_filter_mat_does_not():
     view = _rewrite_view(
         filters="region_id IS NOT NULL",
@@ -924,7 +994,7 @@ def test_rewrite_source_includes_join_and_filter_mat_does_not():
     )
     assert source.used_materialization is False
     assert "customers" in source.sql
-    assert "region_id IS NOT NULL" in source.sql
+    assert "NOT region_id IS NULL" in source.sql
 
     mat = _rewrite(
         "SELECT region, MEASURE(revenue) FROM sales.public.revenue GROUP BY region",

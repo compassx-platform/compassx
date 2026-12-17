@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 
 from sqlglot import exp, parse, parse_one
@@ -26,6 +25,7 @@ _FORBIDDEN_EMBED_ROOTS: tuple[type, ...] = (
     exp.Union,
     exp.With,
     exp.Copy,
+    exp.Subquery,
 )
 if hasattr(exp, "Pragma"):
     _FORBIDDEN_EMBED_ROOTS = _FORBIDDEN_EMBED_ROOTS + (getattr(exp, "Pragma"),)
@@ -72,7 +72,29 @@ def _use_materialization(view: OntologyMetricView, parsed: _ParsedQuery) -> bool
     return True
 
 
+def _reject_statement_semicolon(sql: str) -> None:
+    in_single = False
+    in_double = False
+    i = 0
+    while i < len(sql):
+        ch = sql[i]
+        if ch == "'" and not in_double:
+            if in_single and i + 1 < len(sql) and sql[i + 1] == "'":
+                i += 2
+                continue
+            in_single = not in_single
+        elif ch == '"' and not in_single:
+            if in_double and i + 1 < len(sql) and sql[i + 1] == '"':
+                i += 2
+                continue
+            in_double = not in_double
+        elif ch == ";" and not in_single and not in_double:
+            raise MetricError(DIMENSION_GRAIN_MESSAGE)
+        i += 1
+
+
 def _parse_query(sql: str, view: OntologyMetricView) -> _ParsedQuery:
+    _reject_statement_semicolon(sql)
     try:
         statements = parse(sql, read="duckdb")
     except Exception as exc:
@@ -82,6 +104,9 @@ def _parse_query(sql: str, view: OntologyMetricView) -> _ParsedQuery:
     select = statements[0]
     if select.find(exp.Union):
         raise MetricError(DIMENSION_GRAIN_MESSAGE)
+    if select.args.get("with_"):
+        raise MetricError(DIMENSION_GRAIN_MESSAGE)
+    _reject_user_subqueries(select)
 
     from_ = select.args.get("from_")
     if from_ is None:
@@ -143,6 +168,12 @@ def _parse_query(sql: str, view: OntologyMetricView) -> _ParsedQuery:
         having=having_expr.this if having_expr is not None else None,
         all_dimension_names=all_dimension_names,
     )
+
+
+def _reject_user_subqueries(select: exp.Select) -> None:
+    for node in select.walk():
+        if isinstance(node, exp.Subquery):
+            raise MetricError(DIMENSION_GRAIN_MESSAGE)
 
 
 def _table_matches_view(table: exp.Table, view: OntologyMetricView) -> bool:
@@ -254,25 +285,6 @@ def _qualified_table(catalog: str, schema: str, table: str) -> exp.Table:
     )
 
 
-def _restore_view_filter_text(sql: str, filter_text: str | None) -> str:
-    if not filter_text or "IS NOT NULL" not in filter_text.upper():
-        return sql
-
-    def _repl(match: re.Match[str]) -> str:
-        column = match.group(1)
-        original = f"{column} IS NOT NULL"
-        if original.upper() in filter_text.upper():
-            return original
-        return match.group(0)
-
-    return re.sub(
-        r"NOT\s+([\"\w]+)\s+IS\s+NULL",
-        _repl,
-        sql,
-        flags=re.IGNORECASE,
-    )
-
-
 def _embed_expression(expr: str, *, message: str) -> exp.Expression:
     try:
         root = parse_one(expr, read="duckdb")
@@ -280,6 +292,9 @@ def _embed_expression(expr: str, *, message: str) -> exp.Expression:
         raise MetricError(message) from exc
     if isinstance(root, _FORBIDDEN_EMBED_ROOTS):
         raise MetricError(message)
+    for node in root.walk():
+        if isinstance(node, exp.Subquery):
+            raise MetricError(message)
     return root
 
 
@@ -378,7 +393,7 @@ def _build_source_sql(view: OntologyMetricView, parsed: _ParsedQuery) -> str:
                 ]
             ),
         )
-    return _restore_view_filter_text(outer.sql(dialect="duckdb"), view.filters)
+    return outer.sql(dialect="duckdb")
 
 
 def _source_outer_measure(
