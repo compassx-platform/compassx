@@ -43,7 +43,11 @@ NOW = datetime(2026, 6, 15, 12, 0, 0, tzinfo=UTC)
 
 @pytest.fixture
 def db():
-    engine = create_engine("sqlite:///:memory:")
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
     Base.metadata.create_all(engine, tables=CONTEXT_TABLES)
     Session = sessionmaker(bind=engine)
     session = Session()
@@ -2471,3 +2475,177 @@ def test_list_domains_shows_drafts_only_with_grant(db):
     grant(db, "ws", "dom-admin", "manage_domain", domain_id=draft.id)
     granted = {d.name for d in list_domains(db, "ws", "dom-admin", "analyst")}
     assert "Secret" in granted
+
+
+class _RouteWorkspace:
+    def __init__(self, workspace_id: str, principal_id: str, principal_role: str):
+        self.workspace_id = workspace_id
+        self.principal_id = principal_id
+        self.principal_role = principal_role
+
+
+@pytest.fixture
+def context_api(account_db, system_db):
+    from types import SimpleNamespace
+
+    from fastapi import FastAPI, Request
+    from fastapi.testclient import TestClient
+
+    from app.database import get_account_db, get_system_db
+    from app.governance.dependencies import current_workspace_id
+    from app.ontology.context.routes import router
+
+    holder: SimpleNamespace = SimpleNamespace(workspace=None)
+
+    app = FastAPI()
+
+    @app.middleware("http")
+    async def _attach_workspace(request: Request, call_next):
+        if holder.workspace is not None:
+            request.state.workspace = holder.workspace
+        return await call_next(request)
+
+    def _account_db():
+        yield account_db
+
+    def _system_db():
+        yield system_db
+
+    def _workspace_id(request: Request) -> str:
+        ctx = getattr(request.state, "workspace", None)
+        return str(ctx.workspace_id)
+
+    app.dependency_overrides[get_account_db] = _account_db
+    app.dependency_overrides[get_system_db] = _system_db
+    app.dependency_overrides[current_workspace_id] = _workspace_id
+    app.include_router(router)
+
+    client = TestClient(app)
+    return client, holder
+
+
+def _set_caller(holder, workspace_id="ws", principal_id="u", principal_role="analyst"):
+    holder.workspace = _RouteWorkspace(workspace_id, principal_id, principal_role)
+
+
+def test_route_get_domains_creates_general(context_api, account_db):
+    client, holder = context_api
+    _set_caller(holder, principal_id="analyst-u", principal_role="analyst")
+    response = client.get("/api/v1/ontology/domains")
+    assert response.status_code == 200
+    names = {row["name"] for row in response.json()}
+    assert "General" in names
+    general = next(row for row in response.json() if row["name"] == "General")
+    assert general["is_general"] is True
+    assert general["status"] == "published"
+
+
+def test_route_post_domain_analyst_forbidden(context_api):
+    client, holder = context_api
+    _set_caller(holder, principal_id="analyst-u", principal_role="analyst")
+    response = client.post("/api/v1/ontology/domains", json={"name": "Finance"})
+    assert response.status_code == 403
+    assert response.json()["detail"] == "You cannot change this domain."
+
+
+def test_route_post_domain_workspace_admin_draft(context_api):
+    client, holder = context_api
+    _set_caller(holder, principal_id="admin-u", principal_role="workspace_admin")
+    response = client.post("/api/v1/ontology/domains", json={"name": "Finance"})
+    assert response.status_code == 201
+    assert response.json()["status"] == "draft"
+    assert response.json()["name"] == "Finance"
+
+
+def test_route_post_page_analyst_draft(context_api, account_db):
+    from app.ontology.context.domains import create_domain
+
+    client, holder = context_api
+    domain = create_domain(account_db, "ws", name="Finance", parent_id=None, actor="u")
+    account_db.commit()
+    _set_caller(holder, principal_id="analyst-u", principal_role="analyst")
+    response = client.post(
+        "/api/v1/ontology/pages",
+        json={"domain_id": domain.id, "title": "Revenue"},
+    )
+    assert response.status_code == 201
+    assert response.json()["status"] == "draft"
+
+
+def test_route_publish_page_analyst_forbidden(context_api, account_db):
+    from app.ontology.context.domains import create_domain
+
+    client, holder = context_api
+    domain = create_domain(account_db, "ws", name="Finance", parent_id=None, actor="u")
+    account_db.commit()
+    _set_caller(holder, principal_id="analyst-u", principal_role="analyst")
+    created = client.post(
+        "/api/v1/ontology/pages",
+        json={"domain_id": domain.id, "title": "Revenue"},
+    ).json()
+    response = client.post(f"/api/v1/ontology/pages/{created['id']}/publish")
+    assert response.status_code == 403
+    assert response.json()["detail"] == "You cannot change this domain."
+
+
+def test_route_put_certification_without_grant_forbidden(context_api, account_db):
+    from app.ontology.context.domains import create_domain
+
+    client, holder = context_api
+    domain = create_domain(account_db, "ws", name="Finance", parent_id=None, actor="u")
+    account_db.commit()
+    _set_caller(holder, principal_id="analyst-u", principal_role="analyst")
+    response = client.put(
+        "/api/v1/ontology/certifications",
+        json={
+            "kind": "table",
+            "asset_id": "asset-1",
+            "status": "certified",
+            "domain_ids": [domain.id],
+        },
+    )
+    assert response.status_code == 403
+    assert response.json()["detail"] == "You cannot change this domain."
+
+
+def test_route_post_grants_analyst_forbidden(context_api):
+    client, holder = context_api
+    _set_caller(holder, principal_id="analyst-u", principal_role="analyst")
+    response = client.post(
+        "/api/v1/ontology/grants",
+        json={"principal_id": "editor", "permission": "manage_pages", "domain_id": None},
+    )
+    assert response.status_code == 403
+    assert response.json()["detail"] == "You cannot change this domain."
+
+
+def test_route_post_grants_workspace_admin(context_api):
+    client, holder = context_api
+    _set_caller(holder, principal_id="admin-u", principal_role="workspace_admin")
+    response = client.post(
+        "/api/v1/ontology/grants",
+        json={"principal_id": "editor", "permission": "manage_pages", "domain_id": None},
+    )
+    assert response.status_code == 201
+    body = response.json()
+    assert body["principal_id"] == "editor"
+    assert body["permission"] == "manage_pages"
+
+
+def test_route_post_domain_bad_name_domain_error(context_api):
+    client, holder = context_api
+    _set_caller(holder, principal_id="admin-u", principal_role="workspace_admin")
+    response = client.post("/api/v1/ontology/domains", json={"name": "9bad"})
+    assert response.status_code == 400
+    assert response.json()["detail"] == (
+        "Choose a domain name that starts with a letter."
+    )
+
+
+def test_route_get_health_counts(context_api):
+    client, holder = context_api
+    _set_caller(holder, principal_id="analyst-u", principal_role="analyst")
+    response = client.get("/api/v1/ontology/health")
+    assert response.status_code == 200
+    body = response.json()
+    assert set(body.keys()) == {"finished_turns", "retrieved", "cited"}

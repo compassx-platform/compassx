@@ -769,6 +769,8 @@ app.include_router(ingestion_router)
 
 from app.ontology.routes import router as ontology_router  # noqa: E402
 app.include_router(ontology_router)
+from app.ontology.context.routes import router as ontology_context_router  # noqa: E402
+app.include_router(ontology_context_router)
 
 from services.enterprise_gateway.router import router as eg_router  # noqa: E402
 from services.airflow.router import router as airflow_router  # noqa: E402
