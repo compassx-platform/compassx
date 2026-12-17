@@ -12,6 +12,9 @@ _READ_ONLY = frozenset({
     "search_assets",
     "catalog",
     "rag_search",
+    "ontology_search",
+    "ontology_get_asset_info",
+    "ontology_list_domains",
 })
 
 

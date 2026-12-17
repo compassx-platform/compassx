@@ -42,6 +42,51 @@ PLATFORM_TOOL_SPECS = (
         },
         "required": ["question"],
     }),
+    ("ontology_search", "Search workspace ontology Pages and catalog snippets the caller can open. Writes a feedback row for this turn.", {
+        "type": "object",
+        "properties": {
+            "question": {"type": "string", "description": "Business term or phrase to search for."},
+        },
+        "required": ["question"],
+    }),
+    ("ontology_get_asset_info", "Read a Page body, a table's columns and comment, or a notebook name when the caller can see it.", {
+        "type": "object",
+        "properties": {
+            "asset_kind": {"type": "string", "description": "page, table, or notebook"},
+            "asset_id": {"type": "string"},
+        },
+        "required": ["asset_kind", "asset_id"],
+    }),
+    ("ontology_list_domains", "List published ontology domains plus drafts the caller can manage.", {"type": "object", "properties": {}}),
+    ("ontology_create_page", "Save a draft ontology Page in a domain. Reuses a published title match instead of inserting again.", {
+        "type": "object",
+        "properties": {
+            "domain_id": {"type": "string"},
+            "title": {"type": "string"},
+            "description": {"type": "string"},
+            "body": {"type": "string"},
+            "synonyms": {"type": "array", "items": {"type": "string"}},
+        },
+        "required": ["domain_id", "title"],
+    }),
+    ("ontology_submit_feedback", "Record which ontology hits were cited and whether the answer was useful for this turn.", {
+        "type": "object",
+        "properties": {
+            "cited": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "kind": {"type": "string"},
+                        "id": {"type": "string"},
+                    },
+                    "required": ["kind", "id"],
+                },
+            },
+            "useful": {"type": "boolean"},
+        },
+        "required": ["cited"],
+    }),
     ("search_assets", "Search CompassX assets.", {
         "type": "object",
         "properties": {"query": {"type": "string"}},

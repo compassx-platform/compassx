@@ -177,3 +177,32 @@ class TestSandboxNova(unittest.TestCase):
             self.assertEqual(llm.complete.call_count, 0)
             self.assertEqual(transcript.read_all()[-1]["content"], "Stopped.")
             self.assertFalse(Path(root, "stop").exists())
+
+    def test_ontology_tools_follow_mode_gates(self):
+        from sandbox_nova.modes import allowed_tool_names, tool_definitions
+        from sandbox_nova.tools.registry import build_default_registry
+
+        settings = NovaSettings(
+            session_id="ars_test",
+            workspace_root="/tmp",
+            state_dir="/tmp",
+            model="gpt-test",
+            gateway_url="http://gateway",
+            gateway_key="secret",
+            platform_url="http://platform",
+            workspace_id="ws",
+        )
+        tools = build_default_registry(settings).openai_tools()
+        read_names = {
+            "ontology_search",
+            "ontology_get_asset_info",
+            "ontology_list_domains",
+        }
+        write_names = {"ontology_create_page", "ontology_submit_feedback"}
+        for mode in ("ask", "plan", "debug"):
+            names = {item["function"]["name"] for item in tool_definitions(tools, mode)}
+            self.assertTrue(read_names <= names, msg=mode)
+            self.assertFalse(write_names & names, msg=mode)
+        agent_names = {item["function"]["name"] for item in tool_definitions(tools, "agent")}
+        self.assertTrue(read_names | write_names <= agent_names)
+        self.assertIsNone(allowed_tool_names("agent"))

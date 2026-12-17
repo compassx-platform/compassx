@@ -2816,3 +2816,193 @@ def test_route_publish_general_domain_forbidden(context_api):
     response = client.post(f"/api/v1/ontology/domains/{general['id']}/publish")
     assert response.status_code == 400
     assert response.json()["detail"] == "The General domain stays as it is."
+
+
+def _sandbox_request(workspace_id: str = "ws"):
+    from starlette.requests import Request
+
+    return Request(
+        {
+            "type": "http",
+            "headers": [(b"x-workspace-id", workspace_id.encode())],
+            "method": "POST",
+            "path": "/agent-runtime/sandbox/tools",
+        }
+    )
+
+
+def _runtime_session(session_id: str, *, agent_type: str = "nova", actor_id: str = "owner-u"):
+    from types import SimpleNamespace
+
+    return SimpleNamespace(
+        id=session_id,
+        workspace_id="ws",
+        agent_type=agent_type,
+        sandbox_id="sb-1",
+        messages=[SimpleNamespace(role="user", actor_id=actor_id, content="hi")],
+        project_id=None,
+    )
+
+
+def test_sandbox_ontology_create_page_returns_draft_id(account_db, system_db, monkeypatch):
+    import asyncio
+
+    from app.agent_runtime import sandbox_tools
+    from app.agent_runtime.sandbox_tools import execute_platform_tool
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.models import OntologyPage
+
+    domain = create_domain(account_db, "ws", name="Finance", parent_id=None, actor="u")
+    account_db.commit()
+
+    session = _runtime_session("sess-create")
+
+    class _SessionLocal:
+        def __init__(self, db):
+            self._db = db
+
+        def __call__(self):
+            return self._db
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr("app.database.AccountSessionLocal", _SessionLocal(account_db))
+    monkeypatch.setattr("app.database.SystemSessionLocal", _SessionLocal(system_db))
+    monkeypatch.setattr(
+        "app.agent_runtime.sandbox_tools.resolve_sandbox_workspace",
+        lambda _request: "ws",
+    )
+    monkeypatch.setattr(
+        "app.agent_runtime.sandbox_tools.agent_runtime_service.get_session",
+        lambda sid: session if sid == session.id else None,
+    )
+
+    class _Perms:
+        def can(self, *_args, **_kwargs):
+            return True
+
+    monkeypatch.setattr(
+        "app.agent_runtime.sandbox_tools._runtime_guard",
+        lambda *_args: (_Perms(), "owner-u", "analyst"),
+    )
+
+    result = asyncio.run(
+        execute_platform_tool(
+            _sandbox_request(),
+            {
+                "name": "ontology_create_page",
+                "session_id": session.id,
+                "arguments": {
+                    "domain_id": domain.id,
+                    "title": "Revenue rule",
+                    "body": "Define net revenue.",
+                },
+            },
+        )
+    )
+    assert result["status"] == "draft"
+    assert result["id"]
+    saved = account_db.get(OntologyPage, result["id"])
+    assert saved is not None
+    assert saved.title == "Revenue rule"
+
+
+def test_sandbox_ontology_get_asset_info_hides_invisible_page_body(account_db, system_db, monkeypatch):
+    import asyncio
+
+    from app.agent_runtime import sandbox_tools
+    from app.agent_runtime.sandbox_tools import execute_platform_tool
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.pages import create_page
+
+    domain = create_domain(account_db, "ws", name="Secret", parent_id=None, actor="u")
+    page = create_page(
+        account_db,
+        "ws",
+        domain_id=domain.id,
+        title="Hidden",
+        description=None,
+        body="SECRET BODY",
+        synonyms=[],
+        actor="owner-u",
+    )
+    account_db.commit()
+    session = _runtime_session("sess-read", actor_id="stranger-u")
+
+    class _SessionLocal:
+        def __init__(self, db):
+            self._db = db
+
+        def __call__(self):
+            return self._db
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr("app.database.AccountSessionLocal", _SessionLocal(account_db))
+    monkeypatch.setattr("app.database.SystemSessionLocal", _SessionLocal(system_db))
+    monkeypatch.setattr(
+        "app.agent_runtime.sandbox_tools.resolve_sandbox_workspace",
+        lambda _request: "ws",
+    )
+    monkeypatch.setattr(
+        "app.agent_runtime.sandbox_tools.agent_runtime_service.get_session",
+        lambda sid: session if sid == session.id else None,
+    )
+
+    class _Perms:
+        def can(self, *_args, **_kwargs):
+            return True
+
+    monkeypatch.setattr(
+        "app.agent_runtime.sandbox_tools._runtime_guard",
+        lambda *_args: (_Perms(), "stranger-u", "analyst"),
+    )
+
+    result = asyncio.run(
+        execute_platform_tool(
+            _sandbox_request(),
+            {
+                "name": "ontology_get_asset_info",
+                "session_id": session.id,
+                "arguments": {"asset_kind": "page", "asset_id": page.id},
+            },
+        )
+    )
+    assert result["message"] == "That page is not available."
+    assert "body" not in result
+    assert "SECRET" not in str(result)
+
+
+def test_sandbox_infra_cannot_call_ontology_search(system_db, monkeypatch):
+    import asyncio
+
+    from fastapi import HTTPException
+
+    from app.agent_runtime import sandbox_tools
+    from app.agent_runtime.sandbox_tools import execute_platform_tool
+
+    session = _runtime_session("sess-infra", agent_type="infra")
+    monkeypatch.setattr(
+        "app.agent_runtime.sandbox_tools.resolve_sandbox_workspace",
+        lambda _request: "ws",
+    )
+    monkeypatch.setattr(
+        "app.agent_runtime.sandbox_tools.agent_runtime_service.get_session",
+        lambda sid: session if sid == session.id else None,
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(
+            execute_platform_tool(
+                _sandbox_request(),
+                {
+                    "name": "ontology_search",
+                    "session_id": session.id,
+                    "arguments": {"question": "revenue"},
+                },
+            )
+        )
+    assert exc.value.status_code == 403
+    assert "not available to Infra" in str(exc.value.detail)
