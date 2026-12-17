@@ -516,9 +516,21 @@ def test_sync_domain_link_insert_conflict_keeps_one_link(db, monkeypatch):
         "sync_active": False,
         "target_selects": 0,
         "integrity_errors": 0,
+        "handler_snapshot": None,
     }
     original_execute = db.execute
     original_flush = db.flush
+
+    def _linked_domain_ids_snapshot():
+        return set(
+            original_execute(
+                select(OntologyDomainAsset.domain_id).where(
+                    OntologyDomainAsset.workspace_id == "ws",
+                    OntologyDomainAsset.asset_kind == "metric_view",
+                    OntologyDomainAsset.asset_id == view.id,
+                )
+            ).scalars()
+        )
 
     class _MissOnceResult:
         def __init__(self, inner):
@@ -536,6 +548,8 @@ def test_sync_domain_link_insert_conflict_keeps_one_link(db, monkeypatch):
             hook_state["target_selects"] += 1
             if hook_state["target_selects"] == 1:
                 return _MissOnceResult(result)
+            if hook_state["target_selects"] == 2:
+                hook_state["handler_snapshot"] = _linked_domain_ids_snapshot()
         return result
 
     def flush_wrapper(*args, **kwargs):
@@ -554,6 +568,7 @@ def test_sync_domain_link_insert_conflict_keeps_one_link(db, monkeypatch):
     hook_state["sync_active"] = False
 
     assert hook_state["integrity_errors"] == 1, "insert conflict IntegrityError must run"
+    assert hook_state["handler_snapshot"] == {domain_b.id}
 
     assets = (
         db.execute(
