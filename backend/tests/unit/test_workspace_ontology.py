@@ -288,3 +288,70 @@ def test_sibling_unique_index_raises_integrity_error(db):
     )
     with pytest.raises(IntegrityError):
         db.flush()
+
+
+def test_workspace_admin_has_every_grant(db):
+    from app.ontology.context.grants import has_grant
+
+    assert (
+        has_grant(
+            db,
+            workspace_id="ws",
+            user_id="u",
+            role="workspace_admin",
+            permission="manage_pages",
+            domain_id="d",
+        )
+        is True
+    )
+
+
+def test_domain_grant_does_not_cover_another_domain(db):
+    from app.ontology.context.grants import grant, has_grant
+
+    grant(db, "ws", "u", "manage_pages", domain_id="finance")
+    assert has_grant(db, "ws", "u", "analyst", "manage_pages", "finance") is True
+    assert has_grant(db, "ws", "u", "analyst", "manage_pages", "sales") is False
+
+
+def test_workspace_grant_covers_every_domain(db):
+    from app.ontology.context.grants import grant, has_grant
+
+    grant(db, "ws", "u", "certify", domain_id=None)
+    assert has_grant(db, "ws", "u", "analyst", "certify", "finance") is True
+
+
+def test_analyst_without_grant_lacks_manage_domain(db):
+    from app.ontology.context.grants import has_grant
+
+    assert has_grant(db, "ws", "u", "analyst", "manage_domain", "finance") is False
+
+
+def test_null_requested_domain_requires_workspace_wide_grant(db):
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.grants import grant, has_grant
+
+    finance = create_domain(db, "ws", name="Finance", parent_id=None, actor="u")
+    grant(db, "ws", "u", "manage_pages", domain_id=finance.id)
+    assert has_grant(db, "ws", "u", "analyst", "manage_pages", None) is False
+    grant(db, "ws", "u", "certify", domain_id=None)
+    assert has_grant(db, "ws", "u", "analyst", "certify", None) is True
+
+
+def test_require_grant_raises_when_denied(db):
+    from app.ontology.context.grants import GrantError, require_grant
+
+    with pytest.raises(GrantError, match="You cannot change this domain."):
+        require_grant(db, "ws", "u", "analyst", "manage_domain", "finance")
+
+
+def test_parent_domain_grant_covers_child_not_sibling_branch(db):
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.grants import grant, has_grant
+
+    finance = create_domain(db, "ws", name="Finance", parent_id=None, actor="u")
+    tax = create_domain(db, "ws", name="Tax", parent_id=finance.id, actor="u")
+    sales = create_domain(db, "ws", name="Sales", parent_id=None, actor="u")
+    grant(db, "ws", "u", "manage_pages", domain_id=finance.id)
+    assert has_grant(db, "ws", "u", "analyst", "manage_pages", tax.id) is True
+    assert has_grant(db, "ws", "u", "analyst", "manage_pages", sales.id) is False
