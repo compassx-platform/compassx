@@ -22,6 +22,7 @@ logger = logging.getLogger(__name__)
 # Platform service name -> compose service names. Services not listed map 1:1.
 # Empty list = no dedicated container (served by another container).
 COMPOSE_SERVICE_MAP: dict[str, list[str]] = {
+    "backend": ["backend", "metrics"],
     "airflow": [
         "jobs-runner-image",
         "airflow-init",

@@ -108,6 +108,12 @@ spec:
               value: {{ .Values.computePool.enabled | toString | quote }}
             - name: COMPUTE_NODEPOOL_IS_PROVISIONED
               value: {{ .Values.computePool.isProvisioned | default true | quote }}
+            {{- if .Values.metrics.enabled }}
+            - name: METRIC_SERVICE_URL
+              value: {{ printf "http://%s:%v" (include "compassx.metricsFullname" .) (.Values.metrics.service.targetPort | default 8090) | quote }}
+            - name: METRIC_SERVICE_TOKEN
+              value: {{ .Values.metrics.token | default .Values.secrets.internalSecret | quote }}
+            {{- end }}
           {{- with .Values.backend.probes.liveness }}
           livenessProbe:
             {{- toYaml . | nindent 12 }}

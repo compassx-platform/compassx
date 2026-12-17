@@ -193,6 +193,8 @@ services:
       COMPASSX_EXTRA_CA_DIR: /usr/local/share/ca-certificates/extra
       COMPASSX_SANDBOX_NETWORK: compassx_default
       COMPASSX_GATEWAY_INTERNAL_URL: http://backend:8000/api/v1/ai-gateway/v1
+      METRIC_SERVICE_URL: http://metrics:8090
+      METRIC_SERVICE_TOKEN: ${METRIC_SERVICE_TOKEN:-compassx-metric-token}
     ports:
       - "8000:8000"
     volumes:
@@ -205,6 +207,22 @@ services:
       timeout: 10s
       retries: 12
       start_period: 30s
+
+  metrics:
+    image: ghcr.io/compassx-platform/backend:v0.18.2
+    command: ["python", "-m", "app.metrics"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      METRIC_SERVICE_TOKEN: ${METRIC_SERVICE_TOKEN:-compassx-metric-token}
+      WAREHOUSE_INTERNAL_URL: http://backend:8000
+      PG_HOST: postgres
+      PG_PORT: "5432"
+      PG_USER: postgres
+      PG_PASSWORD: postgres
+      SYSTEM_DB_NAME: compassx_account
+      DATA_DB_NAME: compassx_system
 
   frontend:
     build:
