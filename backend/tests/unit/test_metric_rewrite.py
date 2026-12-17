@@ -1694,6 +1694,18 @@ def test_visible_table_name():
     assert visible_table_name("revenue") is True
 
 
+def test_gate_sql_rejects_nul_suffix_on_materialization_name():
+    from app.sql_warehouse.query.metric_gate import MetricGateError, gate_sql
+
+    payloads = [
+        "SELECT * FROM sales.public.revenue__mat\x00extra",
+        "SELECT * FROM sales.public.revenue__mat\x00",
+    ]
+    for sql in payloads:
+        with pytest.raises(MetricGateError, match=MAT_TABLE_MSG):
+            gate_sql(**_gate_kwargs(sql=sql, rewrite_client=lambda **_kwargs: {"sql": sql}))
+
+
 def test_gate_sql_rejects_materialization_table():
     from app.sql_warehouse.query.metric_gate import MetricGateError, gate_sql
 
@@ -1765,10 +1777,77 @@ def test_gate_sql_replaces_sql_from_service():
     )
 
 
+def test_gate_sql_rewrite_rejects_redirect_without_following(monkeypatch):
+    import json
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    from app.sql_warehouse.query.metric_gate import MetricGateError, gate_sql
+
+    target_hits: list[object] = []
+
+    class TargetHandler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            target_hits.append(1)
+            length = int(self.headers.get("Content-Length", 0))
+            posted = self.rfile.read(length).decode("utf-8") if length else ""
+            body = json.dumps({"sql": json.loads(posted)["sql"]})
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(body.encode("utf-8"))
+
+        def log_message(self, *_args):
+            return
+
+    class RedirectHandler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.send_response(302)
+            self.send_header("Location", f"http://127.0.0.1:{target_port}/echo")
+            self.end_headers()
+
+        def log_message(self, *_args):
+            return
+
+    target_server = HTTPServer(("127.0.0.1", 0), TargetHandler)
+    target_port = target_server.server_address[1]
+    redirect_server = HTTPServer(("127.0.0.1", 0), RedirectHandler)
+    redirect_port = redirect_server.server_address[1]
+
+    threads = [
+        threading.Thread(target=target_server.serve_forever, daemon=True),
+        threading.Thread(target=redirect_server.serve_forever, daemon=True),
+    ]
+    for thread in threads:
+        thread.start()
+
+    monkeypatch.setenv("METRIC_SERVICE_URL", f"http://127.0.0.1:{redirect_port}")
+    monkeypatch.setenv("METRIC_SERVICE_TOKEN", METRIC_TOKEN)
+    try:
+        with pytest.raises(MetricGateError, match=METRIC_REWRITE_FAIL_MSG):
+            gate_sql(**_gate_kwargs(rewrite_client=None))
+        assert target_hits == []
+    finally:
+        redirect_server.shutdown()
+        target_server.shutdown()
+
+
+def test_is_metric_refresh_sql_single_statement_only():
+    from app.sql_warehouse.query.metric_gate import is_metric_refresh_sql
+
+    assert is_metric_refresh_sql('CREATE OR REPLACE TABLE "revenue__mat" AS SELECT 1')
+    assert is_metric_refresh_sql(
+        "CREATE OR REPLACE TABLE sales.public.revenue__mat AS SELECT 1;"
+    )
+    assert not is_metric_refresh_sql(
+        'CREATE OR REPLACE TABLE "revenue__mat" AS SELECT 1; DROP TABLE orders'
+    )
+
+
 def test_gate_sql_rewrite_client_timeout(monkeypatch):
     import json
-    import urllib.request
 
+    from app.sql_warehouse.query import metric_gate
     from app.sql_warehouse.query.metric_gate import gate_sql
 
     monkeypatch.setenv("METRIC_SERVICE_URL", "http://metrics.test")
@@ -1800,7 +1879,7 @@ def test_gate_sql_rewrite_client_timeout(monkeypatch):
         }
         return FakeResponse()
 
-    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(metric_gate, "_urlopen_no_redirect", fake_urlopen)
     rewritten = gate_sql(**_gate_kwargs(rewrite_client=None))
     assert rewritten == "SELECT from_service"
     assert timeouts == [3]
@@ -1913,6 +1992,48 @@ def test_internal_metrics_refresh_rejects_bad_sql(monkeypatch):
     assert bad_create.status_code == 400
     assert bad_create.json()["detail"] == METRIC_REFRESH_REJECT_MSG
     assert calls == []
+
+    drop_suffix = client.post(
+        "/internal/metrics/refresh",
+        headers=headers,
+        json={
+            "sql": 'CREATE OR REPLACE TABLE "revenue__mat" AS SELECT 1; DROP TABLE orders',
+        },
+    )
+    assert drop_suffix.status_code == 400
+    assert drop_suffix.json()["detail"] == METRIC_REFRESH_REJECT_MSG
+    assert calls == []
+
+
+def test_internal_metrics_refresh_accepts_quoted_mat(monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.sql_warehouse.internal_metrics import router as internal_metrics_router
+
+    monkeypatch.setenv("METRIC_SERVICE_TOKEN", METRIC_TOKEN)
+    calls: list[str] = []
+
+    async def fake_execute(sql: str) -> None:
+        calls.append(sql)
+
+    app = FastAPI()
+    app.include_router(internal_metrics_router)
+
+    from app.sql_warehouse import internal_metrics as internal_metrics_mod
+
+    app.dependency_overrides[internal_metrics_mod.get_refresh_execute] = (
+        lambda: fake_execute
+    )
+    client = TestClient(app)
+    sql = 'CREATE OR REPLACE TABLE "revenue__mat" AS SELECT 1'
+    response = client.post(
+        "/internal/metrics/refresh",
+        headers=_auth_headers(),
+        json={"sql": sql},
+    )
+    assert response.status_code == 200
+    assert calls == [sql]
 
 
 def test_internal_metrics_refresh_accepts_and_runs(monkeypatch):

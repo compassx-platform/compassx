@@ -22,11 +22,24 @@ METRIC_REFRESH_REJECT_MESSAGE = "That statement is not a metric refresh."
 
 RewriteClient = Callable[..., Mapping[str, Any]]
 
+_REDIRECT_CODES = {301, 302, 303}
+
 
 class MetricGateError(Exception):
     def __init__(self, sentence: str) -> None:
         self.sentence = sentence
         super().__init__(sentence)
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        del req, fp, code, msg, headers, newurl
+        return None
+
+
+def _urlopen_no_redirect(request: urllib.request.Request, *, timeout: float):
+    opener = urllib.request.build_opener(_NoRedirect())
+    return opener.open(request, timeout=timeout)
 
 
 def visible_table_name(name: str) -> bool:
@@ -67,18 +80,64 @@ def _table_reference(
     return catalog, schema, name
 
 
-def _parsed_statements(sql: str) -> list[exp.Expression]:
+def _raise_for_nul_byte(sql: str) -> None:
+    prefix = sql.split("\x00", 1)[0]
     try:
-        return parse(sql, read="duckdb")
+        statements = parse(prefix, read="duckdb")
     except Exception:
-        return []
-
-
-def _references_materialization_table(sql: str) -> bool:
-    for statement in _parsed_statements(sql):
+        statements = []
+    for statement in statements:
         for table in statement.find_all(exp.Table):
             name = _identifier_value(table.this) or ""
             if name.endswith("__mat"):
+                raise MetricGateError(MAT_TABLE_MESSAGE)
+    raise MetricGateError(METRIC_REWRITE_FAIL_MESSAGE)
+
+
+def _parse_statements_strict(sql: str) -> list[exp.Expression]:
+    if "\x00" in sql:
+        _raise_for_nul_byte(sql)
+    try:
+        return parse(sql, read="duckdb")
+    except Exception as exc:
+        raise MetricGateError(METRIC_REWRITE_FAIL_MESSAGE) from exc
+
+
+def _safe_parse_statements(sql: str) -> list[exp.Expression] | None:
+    if "\x00" in sql:
+        return None
+    try:
+        return parse(sql, read="duckdb")
+    except Exception:
+        return None
+
+
+def _references_materialization_in_statements(
+    statements: Collection[exp.Expression],
+) -> bool:
+    for statement in statements:
+        for table in statement.find_all(exp.Table):
+            name = _identifier_value(table.this) or ""
+            if name.endswith("__mat"):
+                return True
+    return False
+
+
+def _mentions_metric_view_in_statements(
+    statements: Collection[exp.Expression],
+    *,
+    metric_views: Collection[tuple[str, str, str]],
+    catalog: str,
+    schema: str,
+) -> bool:
+    view_set = set(metric_views)
+    for statement in statements:
+        for node in statement.walk():
+            if isinstance(node, (exp.Anonymous, exp.Func)):
+                if (node.name or "").upper() == "MEASURE":
+                    return True
+        for table in statement.find_all(exp.Table):
+            if _table_reference(table, catalog=catalog, schema=schema) in view_set:
                 return True
     return False
 
@@ -90,16 +149,12 @@ def mentions_metric_view(
     catalog: str,
     schema: str,
 ) -> bool:
-    view_set = set(metric_views)
-    for statement in _parsed_statements(sql):
-        for node in statement.walk():
-            if isinstance(node, (exp.Anonymous, exp.Func)):
-                if (node.name or "").upper() == "MEASURE":
-                    return True
-        for table in statement.find_all(exp.Table):
-            if _table_reference(table, catalog=catalog, schema=schema) in view_set:
-                return True
-    return False
+    statements = _safe_parse_statements(sql)
+    if statements is None:
+        return False
+    return _mentions_metric_view_in_statements(
+        statements, metric_views=metric_views, catalog=catalog, schema=schema
+    )
 
 
 def requires_metric_gate_before_cache(
@@ -109,25 +164,37 @@ def requires_metric_gate_before_cache(
     catalog: str,
     schema: str,
 ) -> bool:
-    if _references_materialization_table(sql):
+    if "\x00" in sql:
         return True
-    return mentions_metric_view(
-        sql, metric_views=metric_views, catalog=catalog, schema=schema
+    statements = _safe_parse_statements(sql)
+    if statements is None:
+        return True
+    if _references_materialization_in_statements(statements):
+        return True
+    return _mentions_metric_view_in_statements(
+        statements, metric_views=metric_views, catalog=catalog, schema=schema
     )
 
 
 def is_metric_refresh_sql(sql: str) -> bool:
     if not sql.lstrip().upper().startswith("CREATE OR REPLACE TABLE"):
         return False
-    for statement in _parsed_statements(sql):
-        if not isinstance(statement, exp.Create):
-            continue
-        target = statement.this
-        if not isinstance(target, exp.Table):
-            continue
-        name = _identifier_value(target.this) or ""
-        return name.endswith("__mat")
-    return False
+    if "\x00" in sql:
+        return False
+    try:
+        statements = parse(sql, read="duckdb")
+    except Exception:
+        return False
+    if len(statements) != 1:
+        return False
+    statement = statements[0]
+    if not isinstance(statement, exp.Create):
+        return False
+    target = statement.this
+    if not isinstance(target, exp.Table):
+        return False
+    name = _identifier_value(target.this) or ""
+    return name.endswith("__mat")
 
 
 def _default_rewrite_client(
@@ -159,13 +226,17 @@ def _default_rewrite_client(
         method="POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=3) as response:
+        with _urlopen_no_redirect(request, timeout=3) as response:
             status = int(response.status)
             body = json.loads(response.read().decode("utf-8"))
-    except urllib.error.HTTPError:
+    except urllib.error.HTTPError as exc:
+        if exc.code in _REDIRECT_CODES:
+            raise MetricGateError(METRIC_REWRITE_FAIL_MESSAGE) from None
         raise MetricGateError(METRIC_REWRITE_FAIL_MESSAGE) from None
     except (urllib.error.URLError, TimeoutError, ValueError, json.JSONDecodeError):
         raise MetricGateError(METRIC_REWRITE_FAIL_MESSAGE) from None
+    if status in _REDIRECT_CODES:
+        raise MetricGateError(METRIC_REWRITE_FAIL_MESSAGE)
     if status != 200 or not isinstance(body, dict) or not body.get("sql"):
         raise MetricGateError(METRIC_REWRITE_FAIL_MESSAGE)
     return body
@@ -181,11 +252,12 @@ def gate_sql(
     workspace_id: str,
     rewrite_client: RewriteClient | None = None,
 ) -> str:
-    if _references_materialization_table(sql):
+    statements = _parse_statements_strict(sql)
+    if _references_materialization_in_statements(statements):
         raise MetricGateError(MAT_TABLE_MESSAGE)
 
-    if not mentions_metric_view(
-        sql, metric_views=metric_views, catalog=catalog, schema=schema
+    if not _mentions_metric_view_in_statements(
+        statements, metric_views=metric_views, catalog=catalog, schema=schema
     ):
         return sql
 
