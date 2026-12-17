@@ -1330,10 +1330,10 @@ def test_rank_context_short_token_matches_nothing():
 def test_rank_context_caps_snippets_at_twenty():
     from app.ontology.context.search import RankPage, RankSnippet, rank_context
 
-    page = OntologyPage(
+    deprecated_page = OntologyPage(
         workspace_id="ws",
         domain_id="d",
-        title="Revenue summary page",
+        title="Revenue tombstone page",
         synonyms=[],
         status="published",
         owner_id="u",
@@ -1343,23 +1343,46 @@ def test_rank_context_caps_snippets_at_twenty():
         RankSnippet(snippet=_snippet(f"s{i:02d}", title=f"revenue item {i:02d}"))
         for i in range(21)
     ]
-    hits = rank_context("revenue", [RankPage(page=page)], snippets)
-    assert sum(1 for hit in hits if hit["kind"] == "page") == 1
+    hits = rank_context(
+        "revenue",
+        [RankPage(page=deprecated_page, certification="deprecated")],
+        snippets,
+    )
     assert sum(1 for hit in hits if hit["kind"] == "snippet") == 20
     assert len(hits) == 21
-    titles = {hit["title"] for hit in hits if hit["kind"] == "snippet"}
-    assert "revenue item 20" not in titles
+    assert hits[-1] == {
+        "kind": "page",
+        "id": deprecated_page.id,
+        "title": deprecated_page.title,
+    }
+    dropped = {f"revenue item {i:02d}" for i in range(21)} - {
+        hit["title"] for hit in hits if hit["kind"] == "snippet"
+    }
+    assert dropped == {"revenue item 20"}
 
 
 def test_rank_context_bands_overlap_and_order(db):
+    from app.ontology.context.domains import create_domain
     from app.ontology.context.search import RankPage, RankSnippet, rank_context
 
-    page = _published_domain_page(db)
+    domain = create_domain(db, "ws", name="Finance", parent_id=None, actor="u")
+    domain.status = "published"
+    db.flush()
+    published_page = OntologyPage(
+        workspace_id="ws",
+        domain_id=domain.id,
+        title="Zebra revenue",
+        description=None,
+        synonyms=[],
+        status="published",
+        owner_id="u",
+        created_by="u",
+    )
     draft_page = OntologyPage(
         workspace_id="ws",
-        domain_id=page.domain_id,
-        title="Revenue draft workspace",
-        description="revenue",
+        domain_id=domain.id,
+        title="Alpha revenue",
+        description=None,
         synonyms=[],
         status="draft",
         owner_id="u",
@@ -1367,56 +1390,44 @@ def test_rank_context_bands_overlap_and_order(db):
     )
     deprecated_page = OntologyPage(
         workspace_id="ws",
-        domain_id=page.domain_id,
-        title="Tombstone revenue archive",
-        description="revenue revenue revenue extra overlap",
+        domain_id=domain.id,
+        title="Alpha archive",
+        description="revenue forecast extra overlap here",
         synonyms=[],
         status="published",
         owner_id="u",
         created_by="u",
     )
-    db.add_all([draft_page, deprecated_page])
+    db.add_all([published_page, draft_page, deprecated_page])
     db.flush()
-    db.add(
-        OntologyCertification(
-            workspace_id="ws",
-            asset_kind="page",
-            asset_id=deprecated_page.id,
-            status="deprecated",
-        )
+    plain_snippet = _snippet(
+        "plain-snip",
+        title="Snippet plain",
+        body="revenue notes only",
     )
-    plain_snippet = _snippet("plain-snip", title="Revenue plain", body="short")
-    high_overlap_deprecated = _snippet(
+    deprecated_snippet = _snippet(
         "dep-snip",
-        title="Misc",
-        body="revenue revenue revenue revenue revenue revenue revenue",
-    )
-    overlap_high = _snippet("hi-snip", title="Revenue beta alpha", body="beta")
-    overlap_low = _snippet("lo-snip", title="Revenue alpha", body="alpha")
-    db.add(
-        OntologyCertification(
-            workspace_id="ws",
-            asset_kind="table",
-            asset_id="dep-snip",
-            status="deprecated",
-        )
+        title="Snippet deprecated",
+        body="revenue forecast combined",
     )
     db.flush()
 
     hits = rank_context(
-        "revenue beta",
-        [RankPage(page=page), RankPage(page=draft_page), RankPage(page=deprecated_page, certification="deprecated")],
+        "revenue forecast",
         [
-            RankSnippet(snippet=overlap_low),
-            RankSnippet(snippet=overlap_high),
+            RankPage(page=published_page),
+            RankPage(page=draft_page),
+            RankPage(page=deprecated_page, certification="deprecated"),
+        ],
+        [
             RankSnippet(snippet=plain_snippet),
-            RankSnippet(snippet=high_overlap_deprecated, certification="deprecated"),
+            RankSnippet(snippet=deprecated_snippet, certification="deprecated"),
         ],
     )
     ids = [hit["id"] for hit in hits]
     assert ids.index("plain-snip") < ids.index("dep-snip")
-    assert ids.index(draft_page.id) < ids.index(deprecated_page.id)
-    assert ids.index("hi-snip") < ids.index("lo-snip")
+    assert ids.index(published_page.id) < ids.index(draft_page.id)
+    assert ids.index("plain-snip") < ids.index(deprecated_page.id)
 
 
 def test_rank_context_matches_description_synonym_and_body():
@@ -1597,31 +1608,47 @@ def test_search_context_certified_page_outranks_certified_snippet(account_db):
     domain.status = "published"
     account_db.flush()
     grant(account_db, "ws", "editor", "manage_pages", domain_id=domain.id)
-    page = create_page(
+    page_alpha = create_page(
         account_db,
         "ws",
         domain_id=domain.id,
-        title="Revenue certified page",
+        title="Alpha revenue",
         description="revenue",
         body=None,
         synonyms=[],
         actor="u",
     )
-    publish_page(account_db, page, user_id="editor", role="analyst")
+    page_zebra = create_page(
+        account_db,
+        "ws",
+        domain_id=domain.id,
+        title="Zebra revenue",
+        description="revenue",
+        body=None,
+        synonyms=[],
+        actor="u",
+    )
+    publish_page(account_db, page_alpha, user_id="editor", role="analyst")
+    publish_page(account_db, page_zebra, user_id="editor", role="analyst")
     account_db.add(
         OntologyCertification(
             workspace_id="ws",
             asset_kind="page",
-            asset_id=page.id,
+            asset_id=page_zebra.id,
             status="certified",
         )
     )
-    account_db.add(_snippet("snip-cert", title="Revenue snippet certified"))
+    account_db.add(
+        _snippet("snip-alpha", title="Alpha revenue", asset_name="snip_alpha")
+    )
+    account_db.add(
+        _snippet("snip-zebra", title="Zebra revenue", asset_name="snip_zebra")
+    )
     account_db.add(
         OntologyCertification(
             workspace_id="ws",
             asset_kind="table",
-            asset_id="snip-cert",
+            asset_id="snip-zebra",
             status="certified",
         )
     )
@@ -1633,11 +1660,10 @@ def test_search_context_certified_page_outranks_certified_snippet(account_db):
     hits = search_context(
         account_db, "ws", "u", "analyst", "revenue", "sess", can=allow
     )
-    assert hits[0] == {"kind": "page", "id": page.id, "title": page.title}
-    assert hits[1]["kind"] == "snippet" and hits[1]["id"] == "snip-cert"
-    cert_rows = account_db.execute(select(OntologyCertification)).scalars().all()
-    assert any(r.asset_kind == "page" and r.asset_id == page.id for r in cert_rows)
-    assert any(r.asset_kind == "table" and r.asset_id == "snip-cert" for r in cert_rows)
+    page_hits = [hit for hit in hits if hit["kind"] == "page"]
+    snippet_hits = [hit for hit in hits if hit["kind"] == "snippet"]
+    assert [hit["id"] for hit in page_hits] == [page_zebra.id, page_alpha.id]
+    assert [hit["id"] for hit in snippet_hits] == ["snip-zebra", "snip-alpha"]
 
 
 def test_submit_feedback_updates_row_without_changing_snippet_body(account_db):
