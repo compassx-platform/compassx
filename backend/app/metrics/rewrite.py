@@ -285,6 +285,46 @@ def _qualified_table(catalog: str, schema: str, table: str) -> exp.Table:
     )
 
 
+def _dim_identifier(name: str) -> exp.Identifier:
+    return exp.to_identifier(name, quoted=True)
+
+
+def _source_group_by_names(parsed: _ParsedQuery) -> list[str]:
+    if parsed.group_dimensions:
+        return parsed.group_dimensions
+    if parsed.select_measures and parsed.select_dimensions:
+        return list(parsed.select_dimensions)
+    return []
+
+
+def _combine_predicates(*exprs: exp.Expression | None) -> exp.Expression | None:
+    parts = [expr for expr in exprs if expr is not None]
+    if not parts:
+        return None
+    combined = parts[0]
+    for part in parts[1:]:
+        combined = exp.and_(combined, part.copy())
+    return combined
+
+
+def _remap_dimension_columns(
+    expr: exp.Expression, dim_by_name: dict[str, dict]
+) -> exp.Expression:
+    embedded = {
+        name: _embed_dimension(str(meta["expr"]))
+        for name, meta in dim_by_name.items()
+    }
+
+    def _replace(node: exp.Expression) -> exp.Expression:
+        if isinstance(node, exp.Column) and not node.table:
+            name = _identifier_value(node.this)
+            if name in embedded:
+                return embedded[name].copy()
+        return node
+
+    return expr.transform(_replace, copy=True)
+
+
 def _embed_expression(expr: str, *, message: str) -> exp.Expression:
     try:
         root = parse_one(expr, read="duckdb")
@@ -301,34 +341,30 @@ def _embed_expression(expr: str, *, message: str) -> exp.Expression:
 def _build_source_sql(view: OntologyMetricView, parsed: _ParsedQuery) -> str:
     dim_by_name = {d["name"]: d for d in view.dimensions or []}
     measure_by_name = {m["name"]: m for m in view.measures or []}
-    inner_dim_names = [
-        d["name"] for d in view.dimensions or [] if d["name"] in parsed.all_dimension_names
-    ]
 
-    inner_exprs: list[exp.Expression] = []
-    inner_group: list[exp.Expression] = []
-    for dim_name in inner_dim_names:
+    select_exprs: list[exp.Expression] = []
+    for dim_name in parsed.select_dimensions:
         dim_expr = _embed_dimension(str(dim_by_name[dim_name]["expr"]))
-        inner_exprs.append(
-            exp.alias_(dim_expr, exp.to_identifier(dim_name), copy=False)
+        select_exprs.append(
+            exp.alias_(dim_expr, _dim_identifier(dim_name), copy=False)
         )
-        inner_group.append(dim_expr)
-
     for measure_name in parsed.select_measures:
         measure_expr = _embed_allowed(str(measure_by_name[measure_name]["expr"]))
-        inner_exprs.append(
-            exp.alias_(
-                measure_expr, exp.to_identifier(measure_name), copy=False
-            )
+        select_exprs.append(
+            exp.alias_(measure_expr, _dim_identifier(measure_name), copy=False)
         )
 
-    source_table = _qualified_table(
-        view.source_catalog,
-        view.source_schema,
-        view.source_table,
+    query = exp.Select(expressions=select_exprs)
+    query.set(
+        "from_",
+        exp.From(
+            this=_qualified_table(
+                view.source_catalog,
+                view.source_schema,
+                view.source_table,
+            )
+        ),
     )
-    inner = exp.Select(expressions=inner_exprs)
-    inner.set("from_", exp.From(this=source_table))
 
     view_joins: list[exp.Join] = []
     for join in view.joins or []:
@@ -342,7 +378,8 @@ def _build_source_sql(view: OntologyMetricView, parsed: _ParsedQuery) -> str:
         alias = join.get("alias")
         if alias:
             join_table.set(
-                "alias", exp.TableAlias(this=exp.to_identifier(str(alias)))
+                "alias",
+                exp.TableAlias(this=_dim_identifier(str(alias))),
             )
         on_sql = join.get("on_sql")
         view_joins.append(
@@ -352,64 +389,40 @@ def _build_source_sql(view: OntologyMetricView, parsed: _ParsedQuery) -> str:
             )
         )
     if view_joins:
-        inner.set("joins", view_joins)
+        query.set("joins", view_joins)
 
-    if view.filters:
-        inner.set("where", exp.Where(this=_embed_allowed(str(view.filters))))
-
-    if inner_group:
-        inner.set("group", exp.Group(expressions=inner_group))
-
-    subquery = exp.Subquery(
-        this=inner,
-        alias=exp.TableAlias(this=exp.to_identifier("_cx")),
+    where_expr = _combine_predicates(
+        _embed_allowed(str(view.filters)) if view.filters else None,
+        (
+            _remap_dimension_columns(parsed.where.copy(), dim_by_name)
+            if parsed.where is not None
+            else None
+        ),
     )
+    if where_expr is not None:
+        query.set("where", exp.Where(this=where_expr))
 
-    outer_exprs: list[exp.Expression] = []
-    for dim_name in parsed.select_dimensions:
-        outer_exprs.append(
-            exp.column(dim_name, table="_cx", quoted=True)
-        )
-    for measure_name in parsed.select_measures:
-        kind = str(measure_by_name[measure_name].get("kind") or "sum")
-        col = exp.column(measure_name, table="_cx", quoted=True)
-        agg = _source_outer_measure(kind, col, grouped=bool(parsed.group_dimensions))
-        outer_exprs.append(
-            exp.alias_(agg, exp.to_identifier(measure_name), copy=False)
-        )
-
-    outer = exp.Select(expressions=outer_exprs)
-    outer.set("from_", exp.From(this=subquery))
-    if parsed.where is not None:
-        outer.set("where", exp.Where(this=parsed.where.copy()))
     if parsed.having is not None:
-        outer.set("having", exp.Having(this=parsed.having.copy()))
-    if parsed.group_dimensions:
-        outer.set(
+        query.set(
+            "having",
+            exp.Having(
+                this=_remap_dimension_columns(parsed.having.copy(), dim_by_name)
+            ),
+        )
+
+    group_names = _source_group_by_names(parsed)
+    if group_names:
+        query.set(
             "group",
             exp.Group(
                 expressions=[
-                    exp.to_identifier(name) for name in parsed.group_dimensions
+                    _embed_dimension(str(dim_by_name[name]["expr"]))
+                    for name in group_names
                 ]
             ),
         )
-    return outer.sql(dialect="duckdb")
 
-
-def _source_outer_measure(
-    kind: str, col: exp.Expression, *, grouped: bool
-) -> exp.Expression:
-    if kind in ("sum", "count"):
-        return exp.Sum(this=col.copy())
-    if kind == "min":
-        return exp.Min(this=col.copy())
-    if kind == "max":
-        return exp.Max(this=col.copy())
-    if kind == "count_distinct":
-        return exp.Max(this=col.copy()) if grouped else exp.Sum(this=col.copy())
-    if kind == "avg":
-        return exp.Avg(this=col.copy()) if grouped else col.copy()
-    return col.copy()
+    return query.sql(dialect="duckdb")
 
 
 def _build_materialization_sql(view: OntologyMetricView, parsed: _ParsedQuery) -> str:
@@ -427,7 +440,7 @@ def _build_materialization_sql(view: OntologyMetricView, parsed: _ParsedQuery) -
         kind = str(measure_by_name[measure_name].get("kind") or "sum")
         rolled = _mat_measure_expr(kind, measure_name)
         outer_exprs.append(
-            exp.alias_(rolled, exp.to_identifier(measure_name), copy=False)
+            exp.alias_(rolled, _dim_identifier(measure_name), copy=False)
         )
 
     outer = exp.Select(expressions=outer_exprs)
@@ -441,7 +454,7 @@ def _build_materialization_sql(view: OntologyMetricView, parsed: _ParsedQuery) -
             "group",
             exp.Group(
                 expressions=[
-                    exp.to_identifier(name) for name in parsed.group_dimensions
+                    _dim_identifier(name) for name in parsed.group_dimensions
                 ]
             ),
         )

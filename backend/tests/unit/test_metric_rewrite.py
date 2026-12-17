@@ -1034,6 +1034,160 @@ def test_rewrite_wrong_metric_view_name():
         )
 
 
+def _parsed_rewrite(sql, view=None):
+    from sqlglot import parse_one, exp
+
+    from app.metrics.rewrite import rewrite_metric_sql
+
+    if view is None:
+        view = _rewrite_view()
+    text = rewrite_metric_sql(view, sql).sql
+    return parse_one(text, read="duckdb")
+
+
+def test_rewrite_source_single_select_for_filter_and_measures():
+    from sqlglot import exp
+
+    view = _rewrite_view(
+        name="orders",
+        source_table="orders",
+        materialization_name="sales.public.orders__mat",
+        dimensions=[
+            {"name": "region", "expr": "region_id"},
+            {"name": "month", "expr": "month_name"},
+        ],
+        measures=[
+            {"name": "amount", "expr": "AVG(amount)", "kind": "avg"},
+            {
+                "name": "customer_id",
+                "expr": "COUNT(DISTINCT customer_id)",
+                "kind": "count_distinct",
+            },
+        ],
+        materialization_dimensions=["region"],
+    )
+    tree = _parsed_rewrite(
+        "SELECT region, MEASURE(amount), MEASURE(customer_id) "
+        "FROM sales.public.orders "
+        "WHERE month IN ('Jan', 'Feb') GROUP BY region",
+        view=view,
+    )
+    selects = [node for node in tree.walk() if isinstance(node, exp.Select)]
+    assert len(selects) == 1
+    assert tree.find(exp.Avg) is not None
+    assert len(list(tree.find_all(exp.Avg))) == 1
+    assert tree.find(exp.Count) is not None
+    where = tree.args.get("where")
+    assert where is not None
+    assert "month_name" in where.this.sql(dialect="duckdb")
+    group = tree.args.get("group")
+    assert group is not None
+    assert len(group.expressions) == 1
+    assert group.expressions[0].sql(dialect="duckdb") == "region_id"
+
+
+def test_rewrite_selected_dimension_implicit_group_by():
+    view = _rewrite_view(
+        dimensions=[
+            {"name": "region", "expr": "region_id"},
+            {"name": "month", "expr": "month_name"},
+        ],
+        last_refreshed_at=None,
+    )
+    tree = _parsed_rewrite(
+        "SELECT month, MEASURE(revenue) FROM sales.public.revenue",
+        view=view,
+    )
+    group = tree.args.get("group")
+    assert group is not None
+    assert len(group.expressions) == 1
+    assert group.expressions[0].sql(dialect="duckdb") == "month_name"
+
+
+def test_rewrite_reserved_group_dimension_is_quoted():
+    from sqlglot import exp
+
+    view = _rewrite_view(
+        dimensions=[
+            {"name": "group", "expr": "grp_col"},
+            {"name": "month", "expr": "month_name"},
+        ],
+        measures=[{"name": "revenue", "expr": "SUM(amount)", "kind": "sum"}],
+        last_refreshed_at=None,
+    )
+    tree = _parsed_rewrite(
+        'SELECT "group", MEASURE(revenue) FROM sales.public.revenue GROUP BY "group"',
+        view=view,
+    )
+    group = tree.args.get("group")
+    assert group is not None
+    grp_expr = group.expressions[0]
+    assert grp_expr.sql(dialect="duckdb") == "grp_col"
+    revenue_alias = next(
+        proj
+        for proj in tree.expressions
+        if isinstance(proj, exp.Alias) and proj.alias == "revenue"
+    )
+    assert revenue_alias is not None
+    sql = tree.sql(dialect="duckdb")
+    assert "GROUP BY grp_col" in sql
+    assert 'AS "group"' in sql
+    assert 'AS "revenue"' in sql
+
+
+def test_rewrite_dangerous_dimension_name_in_single_statement():
+    dangerous = 'foo"; DROP TABLE t; --'
+    quoted = dangerous.replace('"', '""')
+    view = _rewrite_view(
+        dimensions=[
+            {"name": dangerous, "expr": "region_id"},
+            {"name": "month", "expr": "month_name"},
+        ],
+        last_refreshed_at=None,
+    )
+    tree = _parsed_rewrite(
+        f'SELECT "{quoted}", MEASURE(revenue) FROM sales.public.revenue '
+        f'GROUP BY "{quoted}"',
+        view=view,
+    )
+    from sqlglot import exp
+
+    dim_alias = next(
+        proj
+        for proj in tree.expressions
+        if isinstance(proj, exp.Alias) and proj.alias == dangerous
+    )
+    assert dim_alias is not None
+    group = tree.args.get("group")
+    assert group is not None
+    assert group.expressions[0].sql(dialect="duckdb") == "region_id"
+    assert len(list(tree.find_all(exp.Subquery))) == 0
+
+
+def test_rewrite_materialization_avg_ast_shape():
+    from sqlglot import exp
+
+    view = _rewrite_view(
+        measures=[{"name": "revenue", "expr": "AVG(amount)", "kind": "avg"}],
+    )
+    tree = _parsed_rewrite(
+        "SELECT region, MEASURE(revenue) FROM sales.public.revenue GROUP BY region",
+        view=view,
+    )
+    revenue_proj = None
+    for proj in tree.expressions:
+        if isinstance(proj, exp.Alias) and proj.alias == "revenue":
+            revenue_proj = proj.this
+            break
+    assert revenue_proj is not None
+    assert isinstance(revenue_proj, exp.Div)
+    assert isinstance(revenue_proj.this, exp.Sum)
+    assert revenue_proj.this.this.name == "revenue_sum"
+    assert isinstance(revenue_proj.expression, exp.Nullif)
+    assert isinstance(revenue_proj.expression.this, exp.Sum)
+    assert revenue_proj.expression.this.this.name == "revenue_count"
+
+
 def test_route_refresh_analyst_forbidden(context_api, account_db, monkeypatch):
     from app.ontology.context.grants import grant
 
