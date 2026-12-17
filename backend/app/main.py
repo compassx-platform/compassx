@@ -64,6 +64,7 @@ from app.workspace import data_models as workspace_data_models  # noqa: E402, F4
 from app.catalog import search_models as catalog_search_models  # noqa: E402, F401  (catalog_search_*)
 from app.ingestion import models as ingestion_models  # noqa: E402, F401
 from app.ontology.models import ontology as ontology_models  # noqa: E402, F401
+from app.ontology.context import models as ontology_context_models  # noqa: E402, F401
 from app.models import (
     app as _app_models,
     app_task as _app_task_models,
@@ -546,6 +547,14 @@ async def lifespan(app: FastAPI):
                 ontology_models.OntologyEdge.__table__,
                 ontology_models.OntologySnippet.__table__,
                 ontology_models.OntologyAssetOpen.__table__,
+                ontology_context_models.OntologyDomain.__table__,
+                ontology_context_models.OntologyDomainAsset.__table__,
+                ontology_context_models.OntologyPage.__table__,
+                ontology_context_models.OntologyPageAsset.__table__,
+                ontology_context_models.OntologyGrant.__table__,
+                ontology_context_models.OntologyCertification.__table__,
+                ontology_context_models.OntologyMetricView.__table__,
+                ontology_context_models.OntologyFeedback.__table__,
             ])
             _ont_db = AccountSessionLocal()
             try:
