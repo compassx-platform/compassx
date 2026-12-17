@@ -354,6 +354,49 @@ def test_save_can_select_and_upsert(db):
 IDENT_NAME_MSG = "Choose a metric view name that starts with a letter."
 
 
+def test_refresh_sql_join_with_dangerous_alias():
+    from sqlglot import parse
+
+    from app.ontology.context.metric_views import refresh_sql
+
+    dangerous_alias = 'a" -- */ ; DROP'
+    view = OntologyMetricView(
+        workspace_id="ws",
+        catalog_name="sales",
+        schema_name="public",
+        name="revenue",
+        source_catalog="sales",
+        source_schema="public",
+        source_table="orders",
+        joins=[
+            {
+                "catalog": "sales",
+                "schema": "public",
+                "table": "customers",
+                "alias": dangerous_alias,
+                "on_sql": "orders.customer_id = customers.id",
+            }
+        ],
+        filters=None,
+        dimensions=[{"name": "region", "expr": "region_id"}],
+        measures=[{"name": "revenue", "expr": "SUM(amount)", "kind": "sum"}],
+        materialization_dimensions=["region"],
+        materialization_name="sales.public.revenue__mat",
+        owner="u",
+        created_by="u",
+    )
+    sql = refresh_sql(view)
+    statements = parse(sql, read="duckdb")
+    assert len(statements) == 1
+    escaped_alias = dangerous_alias.replace('"', '""')
+    quoted_alias = f'AS "{escaped_alias}"'
+    assert quoted_alias in sql
+    drop_at = sql.upper().find("DROP")
+    assert drop_at != -1
+    assert drop_at > sql.index(quoted_alias)
+    assert len([part for part in sql.split("CREATE OR REPLACE TABLE") if part]) == 1
+
+
 def test_refresh_sql_quotes_dangerous_identifiers():
     import re
 
@@ -1470,6 +1513,74 @@ def test_due_views_refresh_interval(db):
 
     view.last_refreshed_at = now - timedelta(minutes=5)
     assert view in due_views(db, now)
+
+
+def test_run_due_refreshes_persists_to_database(db):
+    from sqlalchemy.orm import sessionmaker
+
+    from app.metrics.app import due_views, run_due_refreshes
+    from app.ontology.context.grants import grant
+    from app.ontology.context.metric_views import save_metric_view
+
+    grant(db, "ws", "admin", "manage_domain", domain_id=None)
+    view = save_metric_view(
+        db,
+        "ws",
+        "admin",
+        "workspace_admin",
+        _payload(name="persist_ok"),
+        can_select=_can_select_true,
+    )
+    view.last_refreshed_at = None
+    db.commit()
+
+    now = datetime(2025, 1, 1, 12, 0, tzinfo=UTC)
+    SessionLocal = sessionmaker(bind=db.get_bind())
+
+    run_due_refreshes(db, now, lambda _sql: 200)
+
+    other = SessionLocal()
+    try:
+        row = other.get(OntologyMetricView, view.id)
+        assert row is not None
+        assert row.last_refreshed_at is not None
+        assert row not in due_views(other, now)
+    finally:
+        other.close()
+
+    stale = datetime(2020, 6, 1, tzinfo=UTC)
+    view.last_refreshed_at = stale
+    view.last_error = None
+    db.commit()
+
+    run_due_refreshes(db, now, lambda _sql: 500)
+
+    other = SessionLocal()
+    try:
+        row = other.get(OntologyMetricView, view.id)
+        refreshed = row.last_refreshed_at
+        if refreshed.tzinfo is None:
+            refreshed = refreshed.replace(tzinfo=UTC)
+        assert refreshed == stale
+        assert row.last_error == "refresh status 500"
+    finally:
+        other.close()
+
+
+def test_metric_service_validation_does_not_echo_sql(metric_client):
+    secret_sql = "SELECT region, MEASURE(revenue) FROM sales.public.revenue"
+    response = metric_client.post(
+        "/v1/rewrite",
+        headers=_auth_headers(),
+        json={
+            "sql": secret_sql,
+            "catalog": "sales",
+            "schema": "public",
+        },
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"] == "The request body is invalid."
+    assert secret_sql not in response.text
 
 
 def test_run_due_refreshes_logs_status_not_sql(db, caplog):

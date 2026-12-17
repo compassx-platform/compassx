@@ -9,6 +9,8 @@ from datetime import datetime, timedelta, timezone
 from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -26,7 +28,16 @@ from app.ontology.context.models import OntologyMetricView
 
 logger = logging.getLogger(__name__)
 
+INVALID_BODY_MESSAGE = "The request body is invalid."
+
 app = FastAPI(title="Metric Service")
+
+
+@app.exception_handler(RequestValidationError)
+async def request_validation_error_handler(
+    _request: object, _exc: RequestValidationError
+) -> JSONResponse:
+    return JSONResponse(status_code=422, content={"detail": INVALID_BODY_MESSAGE})
 
 
 def get_metric_db() -> Generator[Session, None, None]:
@@ -246,6 +257,7 @@ def run_due_refreshes(
             return code
 
         request_refresh(view, capturing_post)
+        db.commit()
         code = status_holder.get("code", 0)
         logger.info(
             "metric refresh metric_view_id=%s status=%s",

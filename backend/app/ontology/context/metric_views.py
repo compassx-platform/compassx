@@ -362,12 +362,16 @@ def _sync_metric_view_domain_link(
         )
 
 
-def _quoted_table(catalog: str, schema: str, table: str) -> str:
+def _quoted_table_node(catalog: str, schema: str, table: str) -> exp.Table:
     return exp.Table(
         this=exp.to_identifier(table),
         db=exp.to_identifier(schema),
         catalog=exp.to_identifier(catalog),
-    ).sql(dialect="duckdb")
+    )
+
+
+def _quoted_table(catalog: str, schema: str, table: str) -> str:
+    return _quoted_table_node(catalog, schema, table).sql(dialect="duckdb")
 
 
 _FORBIDDEN_EMBED_ROOTS: tuple[type, ...] = (
@@ -493,7 +497,7 @@ def refresh_sql(view: OntologyMetricView) -> str:
     query.set(
         "from_",
         exp.From(
-            this=_quoted_table(
+            this=_quoted_table_node(
                 view.source_catalog,
                 view.source_schema,
                 view.source_table,
@@ -505,7 +509,7 @@ def refresh_sql(view: OntologyMetricView) -> str:
     for join in view.joins or []:
         if not isinstance(join, dict):
             continue
-        join_table = _quoted_table(
+        join_table = _quoted_table_node(
             str(join["catalog"]),
             str(join["schema"]),
             str(join["table"]),
