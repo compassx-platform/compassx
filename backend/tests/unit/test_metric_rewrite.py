@@ -1,0 +1,316 @@
+"""Unit tests for metric view validation, save, and refresh routes."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+import pytest
+
+pytest_plugins = ["tests.unit.test_workspace_ontology"]
+from sqlalchemy import create_engine, func, select
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.database import AccountBase as Base
+from app.ontology.context.models import (
+    OntologyDomain,
+    OntologyDomainAsset,
+    OntologyGrant,
+    OntologyMetricView,
+)
+
+CONTEXT_TABLES = [
+    OntologyDomain.__table__,
+    OntologyDomainAsset.__table__,
+    OntologyGrant.__table__,
+    OntologyMetricView.__table__,
+]
+
+MEASURE_MSG = "A measure must be SUM, COUNT, AVG, MIN, MAX, or COUNT DISTINCT."
+SCALAR_MSG = "A dimension expression must be scalar."
+EXPR_MSG = "That expression is not allowed on a metric view."
+REFRESH_MSG = "Refresh interval is at least 5 minutes."
+SELECT_MSG = "You need SELECT on every source table."
+DIM_GRAIN_MSG = "Filters and grouping on a metric view use its dimensions."
+
+UTC = timezone.utc
+
+
+@pytest.fixture
+def db():
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine, tables=CONTEXT_TABLES)
+    Session = sessionmaker(bind=engine)
+    session = Session()
+    try:
+        yield session
+    finally:
+        session.close()
+
+
+def _payload(**overrides):
+    base = {
+        "catalog_name": "sales",
+        "schema_name": "public",
+        "name": "revenue",
+        "description": "first",
+        "source_catalog": "sales",
+        "source_schema": "public",
+        "source_table": "orders",
+        "joins": [],
+        "filters": "",
+        "dimensions": [{"name": "region", "expr": "region_id"}],
+        "measures": [{"name": "revenue", "expr": "SUM(amount)"}],
+        "materialization_dimensions": ["region"],
+    }
+    base.update(overrides)
+    return base
+
+
+def _can_select_true(*_args, **_kwargs):
+    return True
+
+
+def test_validate_measure_kinds():
+    from app.metrics.validate import validate_measure
+
+    assert validate_measure("SUM(amount)") == {"kind": "sum", "expr": "SUM(amount)"}
+    assert validate_measure("AVG(amount)") == {"kind": "avg", "expr": "AVG(amount)"}
+    assert validate_measure("COUNT(DISTINCT customer_id)") == {
+        "kind": "count_distinct",
+        "expr": "COUNT(DISTINCT customer_id)",
+    }
+    assert validate_measure("MIN(amount)") == {"kind": "min", "expr": "MIN(amount)"}
+    assert validate_measure("MAX(amount)") == {"kind": "max", "expr": "MAX(amount)"}
+    assert validate_measure("COUNT(amount)") == {"kind": "count", "expr": "COUNT(amount)"}
+
+
+def test_validate_measure_rejects_bare_column_and_injection():
+    from app.metrics.validate import MetricError, validate_measure
+
+    with pytest.raises(MetricError, match=MEASURE_MSG):
+        validate_measure("amount")
+    with pytest.raises(MetricError, match=MEASURE_MSG):
+        validate_measure("SUM(amount); DROP TABLE t")
+
+
+def test_validate_dimension_and_expression():
+    from app.metrics.validate import MetricError, validate_dimension, validate_expression
+
+    with pytest.raises(MetricError, match=SCALAR_MSG):
+        validate_dimension("SUM(amount)")
+    with pytest.raises(MetricError, match=EXPR_MSG):
+        validate_expression("region IN (SELECT 1)")
+    validate_expression("")
+
+
+def test_save_refresh_interval_and_materialization(db):
+    from app.metrics.validate import MetricError
+    from app.ontology.context.grants import grant
+    from app.ontology.context.metric_views import save_metric_view
+
+    grant(db, "ws", "admin", "manage_domain", domain_id=None)
+    bad = _payload(refresh_interval_minutes=4)
+    with pytest.raises(MetricError, match=REFRESH_MSG):
+        save_metric_view(
+            db, "ws", "admin", "workspace_admin", bad, can_select=_can_select_true
+        )
+
+    view = save_metric_view(
+        db, "ws", "admin", "workspace_admin", _payload(), can_select=_can_select_true
+    )
+    assert view.refresh_interval_minutes == 60
+    assert view.materialization_name == "sales.public.revenue__mat"
+
+
+def test_save_grants_and_domain_asset(db):
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.grants import GrantError, grant
+    from app.ontology.context.metric_views import save_metric_view
+
+    domain = create_domain(db, "ws", name="Finance", parent_id=None, actor="u")
+    with pytest.raises(GrantError):
+        save_metric_view(
+            db, "ws", "analyst", "analyst", _payload(), can_select=_can_select_true
+        )
+
+    save_metric_view(
+        db, "ws", "admin", "workspace_admin", _payload(), can_select=_can_select_true
+    )
+
+    grant(db, "ws", "dom", "manage_domain", domain_id=domain.id)
+    linked = save_metric_view(
+        db,
+        "ws",
+        "dom",
+        "analyst",
+        _payload(name="dom_view", domain_id=domain.id),
+        can_select=_can_select_true,
+    )
+    asset = db.execute(
+        select(OntologyDomainAsset).where(
+            OntologyDomainAsset.workspace_id == "ws",
+            OntologyDomainAsset.domain_id == domain.id,
+            OntologyDomainAsset.asset_kind == "metric_view",
+            OntologyDomainAsset.asset_id == linked.id,
+        )
+    ).scalar_one()
+    assert asset is not None
+
+    with pytest.raises(GrantError):
+        save_metric_view(
+            db,
+            "ws",
+            "dom",
+            "analyst",
+            _payload(name="no_domain"),
+            can_select=_can_select_true,
+        )
+
+
+def test_save_can_select_and_upsert(db):
+    from app.metrics.validate import MetricError
+    from app.ontology.context.grants import grant
+    from app.ontology.context.metric_views import save_metric_view
+
+    grant(db, "ws", "admin", "manage_domain", domain_id=None)
+
+    def deny_join(catalog, schema, table):
+        if table == "customers":
+            return False
+        return True
+
+    with pytest.raises(MetricError, match=SELECT_MSG):
+        save_metric_view(
+            db,
+            "ws",
+            "admin",
+            "workspace_admin",
+            _payload(
+                joins=[
+                    {
+                        "catalog": "sales",
+                        "schema": "public",
+                        "table": "customers",
+                        "on_sql": "orders.customer_id = customers.id",
+                    }
+                ]
+            ),
+            can_select=deny_join,
+        )
+
+    first = save_metric_view(
+        db,
+        "ws",
+        "admin",
+        "workspace_admin",
+        _payload(description="v1"),
+        can_select=_can_select_true,
+    )
+    save_metric_view(
+        db,
+        "ws",
+        "admin",
+        "workspace_admin",
+        _payload(description="v2"),
+        can_select=_can_select_true,
+    )
+    count = db.execute(select(func.count()).select_from(OntologyMetricView)).scalar()
+    assert count == 1
+    db.refresh(first)
+    assert first.description == "v2"
+    assert first.created_by == "admin"
+
+
+def test_request_refresh_outcomes(db):
+    from app.ontology.context.grants import grant
+    from app.ontology.context.metric_views import request_refresh, save_metric_view
+
+    grant(db, "ws", "admin", "manage_domain", domain_id=None)
+    view = save_metric_view(
+        db, "ws", "admin", "workspace_admin", _payload(), can_select=_can_select_true
+    )
+    stale = datetime(2020, 1, 1, tzinfo=UTC)
+    view.last_refreshed_at = stale
+    db.flush()
+
+    assert request_refresh(view, lambda _sql: 200) is True
+    assert view.last_refreshed_at is not None
+    assert view.last_refreshed_at != stale
+    assert view.last_refreshed_at.tzinfo is not None
+    assert view.last_error is None
+
+    view.last_refreshed_at = stale
+    db.flush()
+    assert request_refresh(view, lambda _sql: 500) is False
+    assert view.last_refreshed_at == stale
+    assert view.last_error == "refresh status 500"
+
+
+from tests.unit.test_workspace_ontology import _set_caller
+
+
+def test_route_post_metric_view_analyst_forbidden(context_api, account_db):
+    client, holder = context_api
+    _set_caller(holder, principal_id="analyst-u", principal_role="analyst")
+    response = client.post("/api/v1/ontology/metric-views", json=_payload())
+    assert response.status_code == 403
+    assert response.json()["detail"] == "You cannot change this domain."
+
+
+def test_route_metric_views_list_and_refresh(context_api, account_db, monkeypatch):
+    from app.ontology.context.grants import grant
+    from app.ontology.context import routes as ontology_routes
+
+    grant(account_db, "ws", "admin", "manage_domain", domain_id=None)
+    account_db.commit()
+
+    client, holder = context_api
+    _set_caller(holder, principal_id="admin", principal_role="workspace_admin")
+    created = client.post("/api/v1/ontology/metric-views", json=_payload())
+    assert created.status_code == 201
+    view_id = created.json()["id"]
+
+    _set_caller(holder, principal_id="analyst-u", principal_role="analyst")
+    listed = client.get("/api/v1/ontology/metric-views")
+    assert listed.status_code == 200
+    assert any(row["id"] == view_id for row in listed.json())
+
+    calls: list[int] = []
+
+    def fake_post(_sql: str) -> int:
+        calls.append(1)
+        return 200
+
+    monkeypatch.setenv("WAREHOUSE_INTERNAL_URL", "http://warehouse.test")
+    monkeypatch.setattr(ontology_routes, "default_refresh_post", fake_post)
+    _set_caller(holder, principal_id="admin", principal_role="workspace_admin")
+    refresh_ok = client.post(f"/api/v1/ontology/metric-views/{view_id}/refresh")
+    assert refresh_ok.status_code == 202
+    assert calls == [1]
+    assert "CREATE OR REPLACE TABLE" not in refresh_ok.text
+
+    row = account_db.get(OntologyMetricView, view_id)
+    assert row.last_refreshed_at is not None
+
+    stale = datetime(2019, 1, 1, tzinfo=UTC)
+    row.last_refreshed_at = stale
+    account_db.commit()
+
+    def fail_post(_sql: str) -> int:
+        return 500
+
+    monkeypatch.setenv("WAREHOUSE_INTERNAL_URL", "http://warehouse.test")
+    monkeypatch.setattr(ontology_routes, "default_refresh_post", fail_post)
+    refresh_bad = client.post(f"/api/v1/ontology/metric-views/{view_id}/refresh")
+    assert refresh_bad.status_code == 502
+    account_db.refresh(row)
+    refreshed = row.last_refreshed_at
+    if refreshed.tzinfo is None:
+        refreshed = refreshed.replace(tzinfo=UTC)
+    assert refreshed == stale
+    assert row.last_error == "refresh status 500"

@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
+import os
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -30,9 +33,19 @@ from app.ontology.context.grants import (
     load_principal_grant_context,
     require_grant,
 )
+from app.metrics.validate import MetricError
+from app.ontology.context.metric_views import (
+    WORKSPACE_VIEW_MESSAGE,
+    default_refresh_post,
+    metric_view_payload,
+    request_refresh,
+    require_refresh_grant,
+    save_metric_view,
+)
 from app.ontology.context.models import (
     OntologyDomain,
     OntologyDomainAsset,
+    OntologyMetricView,
     OntologyPage,
     OntologyPageAsset,
 )
@@ -61,7 +74,7 @@ def _principal_id(request: Request) -> str:
 
 
 def _map_context_error(exc: Exception) -> HTTPException:
-    if isinstance(exc, (DomainError, PageError, CertError)):
+    if isinstance(exc, (DomainError, PageError, CertError, MetricError)):
         return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
     if isinstance(exc, GrantError):
         return HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
@@ -183,6 +196,23 @@ class CertificationBody(BaseModel):
 class GrantBody(BaseModel):
     principal_id: str
     permission: str
+    domain_id: str | None = None
+
+
+class MetricViewBody(BaseModel):
+    catalog_name: str
+    schema_name: str
+    name: str
+    description: str | None = None
+    source_catalog: str
+    source_schema: str
+    source_table: str
+    joins: list[dict[str, Any]] = Field(default_factory=list)
+    filters: str | None = None
+    dimensions: list[dict[str, Any]] = Field(default_factory=list)
+    measures: list[dict[str, Any]] = Field(default_factory=list)
+    materialization_dimensions: list[str] = Field(default_factory=list)
+    refresh_interval_minutes: int | None = None
     domain_id: str | None = None
 
 
@@ -557,6 +587,97 @@ def get_suggestions(
     user_id = _principal_id(request)
     role = _role(request)
     return suggestions_for(account_db, workspace_id, user_id, role)
+
+
+@router.get("/metric-views")
+def get_metric_views(
+    request: Request,
+    workspace_id: str = Depends(current_workspace_id),
+    account_db: Session = Depends(get_account_db),
+):
+    _principal_id(request)
+    rows = account_db.execute(
+        select(OntologyMetricView).where(
+            OntologyMetricView.workspace_id == workspace_id
+        )
+    ).scalars()
+    payload = [metric_view_payload(row) for row in rows]
+    account_db.commit()
+    return payload
+
+
+@router.post("/metric-views")
+def post_metric_view(
+    body: MetricViewBody,
+    request: Request,
+    workspace_id: str = Depends(current_workspace_id),
+    account_db: Session = Depends(get_account_db),
+):
+    user_id = _principal_id(request)
+    role = _role(request)
+    try:
+        catalog_name = body.catalog_name
+        schema_name = body.schema_name
+        name = body.name
+        existed = account_db.execute(
+            select(OntologyMetricView.id).where(
+                OntologyMetricView.workspace_id == workspace_id,
+                OntologyMetricView.catalog_name == catalog_name,
+                OntologyMetricView.schema_name == schema_name,
+                OntologyMetricView.name == name,
+            )
+        ).scalar_one_or_none()
+
+        def _can_select(catalog: str, schema: str, table: str) -> bool:
+            return True
+
+        payload_dict = body.model_dump(exclude_none=True)
+        view = save_metric_view(
+            account_db,
+            workspace_id,
+            user_id,
+            role,
+            payload_dict,
+            can_select=_can_select,
+        )
+        payload = metric_view_payload(view)
+        account_db.commit()
+        if existed is not None:
+            return JSONResponse(payload, status_code=status.HTTP_200_OK)
+        return JSONResponse(payload, status_code=status.HTTP_201_CREATED)
+    except Exception as exc:
+        raise _map_context_error(exc) from exc
+
+
+@router.post("/metric-views/{view_id}/refresh")
+def post_metric_view_refresh(
+    view_id: str,
+    request: Request,
+    workspace_id: str = Depends(current_workspace_id),
+    account_db: Session = Depends(get_account_db),
+):
+    user_id = _principal_id(request)
+    role = _role(request)
+    try:
+        view = account_db.get(OntologyMetricView, view_id)
+        if view is None or view.workspace_id != workspace_id:
+            raise MetricError(WORKSPACE_VIEW_MESSAGE)
+        require_refresh_grant(account_db, view, user_id, role)
+        warehouse_url = (os.environ.get("WAREHOUSE_INTERNAL_URL") or "").strip()
+        if not warehouse_url:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="The metric service could not rewrite this query.",
+            )
+        accepted = request_refresh(view, default_refresh_post)
+        account_db.commit()
+        if accepted:
+            return Response(status_code=status.HTTP_202_ACCEPTED)
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise _map_context_error(exc) from exc
 
 
 @router.post("/grants", status_code=status.HTTP_201_CREATED)
