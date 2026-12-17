@@ -10,11 +10,13 @@ from sqlalchemy import (
     Column,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     JSON,
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import relationship
 
@@ -32,7 +34,22 @@ def _uuid() -> str:
 class OntologyDomain(Base):
     __tablename__ = "ontology_domains"
     __table_args__ = (
-        UniqueConstraint("workspace_id", "parent_id", "name", name="uq_ontology_domain_sibling"),
+        Index(
+            "uq_ontology_domain_sibling_child",
+            "workspace_id",
+            "parent_id",
+            "name",
+            unique=True,
+            postgresql_where=text("parent_id IS NOT NULL"),
+        ),
+        Index(
+            "uq_ontology_domain_sibling_root",
+            "workspace_id",
+            "name",
+            unique=True,
+            postgresql_where=text("parent_id IS NULL"),
+        ),
+        Index("ix_ontology_domains_parent_id", "parent_id"),
     )
 
     id = Column(String(36), primary_key=True, default=_uuid)
@@ -65,6 +82,7 @@ class OntologyDomainAsset(Base):
     __tablename__ = "ontology_domain_assets"
     __table_args__ = (
         UniqueConstraint("domain_id", "asset_kind", "asset_id", name="uq_ontology_domain_asset"),
+        Index("ix_ontology_domain_assets_domain_id", "domain_id"),
     )
 
     id = Column(String(36), primary_key=True, default=_uuid)
@@ -78,6 +96,10 @@ class OntologyDomainAsset(Base):
 
 class OntologyPage(Base):
     __tablename__ = "ontology_pages"
+    __table_args__ = (
+        Index("ix_ontology_pages_domain_id", "domain_id"),
+        Index("ix_ontology_pages_workspace_id", "workspace_id"),
+    )
 
     id = Column(String(36), primary_key=True, default=_uuid)
     workspace_id = Column(String(36), nullable=False)
@@ -99,6 +121,18 @@ class OntologyPage(Base):
 
 class OntologyPageAsset(Base):
     __tablename__ = "ontology_page_assets"
+    __table_args__ = (
+        Index(
+            "uq_ontology_page_asset",
+            "page_id",
+            "role",
+            "asset_kind",
+            "asset_id",
+            unique=True,
+            postgresql_where=text("asset_id IS NOT NULL"),
+        ),
+        Index("ix_ontology_page_assets_page_id", "page_id"),
+    )
 
     id = Column(String(36), primary_key=True, default=_uuid)
     workspace_id = Column(String(36), nullable=False)
@@ -114,8 +148,22 @@ class OntologyPageAsset(Base):
 class OntologyGrant(Base):
     __tablename__ = "ontology_grants"
     __table_args__ = (
-        UniqueConstraint(
-            "workspace_id", "principal_id", "permission", "domain_id", name="uq_ontology_grant"
+        Index(
+            "uq_ontology_grant_domain",
+            "workspace_id",
+            "principal_id",
+            "permission",
+            "domain_id",
+            unique=True,
+            postgresql_where=text("domain_id IS NOT NULL"),
+        ),
+        Index(
+            "uq_ontology_grant_workspace",
+            "workspace_id",
+            "principal_id",
+            "permission",
+            unique=True,
+            postgresql_where=text("domain_id IS NULL"),
         ),
     )
 
@@ -173,6 +221,7 @@ class OntologyMetricView(Base):
 
 class OntologyFeedback(Base):
     __tablename__ = "ontology_feedback"
+    __table_args__ = (Index("ix_ontology_feedback_workspace_id", "workspace_id"),)
 
     id = Column(String(36), primary_key=True, default=_uuid)
     workspace_id = Column(String(36), nullable=False)
