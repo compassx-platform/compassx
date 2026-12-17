@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, load_only
 
 from app.ask.search import tokens
-from app.ontology.context.grants import load_principal_grants, principal_has_grant
+from app.ontology.context.grants import load_principal_grant_context, principal_has_grant
 from app.ontology.context.models import (
     OntologyDomain,
     OntologyDomainAsset,
@@ -96,8 +96,9 @@ def suggestions_for(
         select(OntologyDomain).where(OntologyDomain.workspace_id == workspace_id)
     ).scalars().all()
     domain_list = list(domains)
-    domains_by_id = {domain.id: domain for domain in domain_list}
-    principal_grants = load_principal_grants(account_db, workspace_id, user_id)
+    principal_grants, domains_by_id = load_principal_grant_context(
+        account_db, workspace_id, user_id, domain_list
+    )
     children_by_parent = direct_child_ids_by_parent(domain_list)
 
     domain_assets = account_db.execute(

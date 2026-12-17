@@ -1495,6 +1495,67 @@ def test_rank_context_no_hits_for_stopwords_or_missing_overlap():
     assert rank_context("what is the data", pages, snippets) == []
 
 
+def test_search_context_hides_draft_when_grant_domain_is_in_other_workspace(
+    account_db,
+):
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.grants import grant
+    from app.ontology.context.search import search_context
+
+    foreign = create_domain(account_db, "other-ws", name="Finance", parent_id=None, actor="u")
+    foreign.status = "published"
+    account_db.flush()
+    grant(account_db, "ws", "analyst-u", "manage_pages", domain_id=foreign.id)
+    draft_page = OntologyPage(
+        workspace_id="ws",
+        domain_id=foreign.id,
+        title="Hidden revenue draft",
+        description="revenue",
+        synonyms=[],
+        status="draft",
+        owner_id="owner-u",
+        created_by="u",
+    )
+    account_db.add(draft_page)
+    account_db.flush()
+
+    def allow(*_args, **_kwargs):
+        return True
+
+    hits = search_context(
+        account_db, "ws", "analyst-u", "analyst", "revenue", "sess", can=allow
+    )
+    assert not any(hit.get("id") == draft_page.id for hit in hits)
+
+
+def test_search_context_shows_draft_when_grant_domain_row_is_missing(account_db):
+    from app.ontology.context.grants import grant
+    from app.ontology.context.search import search_context
+
+    missing_domain_id = "missing-domain-grant-target"
+    grant(account_db, "ws", "analyst-u", "manage_pages", domain_id=missing_domain_id)
+    draft_page = OntologyPage(
+        workspace_id="ws",
+        domain_id=missing_domain_id,
+        title="Visible revenue draft",
+        description="revenue",
+        synonyms=[],
+        status="draft",
+        owner_id="owner-u",
+        created_by="u",
+    )
+    account_db.add(draft_page)
+    account_db.flush()
+
+    def allow(*_args, **_kwargs):
+        return True
+
+    hits = search_context(
+        account_db, "ws", "analyst-u", "analyst", "revenue", "sess", can=allow
+    )
+    assert any(hit.get("id") == draft_page.id for hit in hits)
+
+
 def test_search_context_writes_feedback_and_respects_visibility(account_db):
     from app.ontology.context.grants import grant
     from app.ontology.context.pages import create_page

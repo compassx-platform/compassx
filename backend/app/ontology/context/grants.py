@@ -145,6 +145,27 @@ def load_principal_grants(
     )
 
 
+def load_principal_grant_context(
+    db: Session,
+    workspace_id: str,
+    user_id: str,
+    workspace_domains: list[OntologyDomain],
+) -> tuple[list[OntologyGrant], dict[str, OntologyDomain]]:
+    grants = load_principal_grants(db, workspace_id, user_id)
+    domains_by_id = {domain.id: domain for domain in workspace_domains}
+    extra_ids = {
+        grant.domain_id
+        for grant in grants
+        if grant.domain_id is not None and grant.domain_id not in domains_by_id
+    }
+    if extra_ids:
+        for domain in db.execute(
+            select(OntologyDomain).where(OntologyDomain.id.in_(extra_ids))
+        ).scalars():
+            domains_by_id[domain.id] = domain
+    return grants, domains_by_id
+
+
 def _ancestor_ids_in_memory(
     workspace_id: str,
     domain_id: str,

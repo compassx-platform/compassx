@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session, defer, load_only
 from app.ask.search import overlap, tokens
 from app.ontology.context.grants import (
     build_grant_checker,
-    load_principal_grants,
+    load_principal_grant_context,
     principal_has_grant,
 )
 from app.ontology.context.models import (
@@ -170,8 +170,9 @@ def search_context(
             select(OntologyDomain).where(OntologyDomain.workspace_id == workspace_id)
         ).scalars()
     )
-    domains_by_id = {domain.id: domain for domain in domains}
-    principal_grants = load_principal_grants(account_db, workspace_id, user_id)
+    principal_grants, domains_by_id = load_principal_grant_context(
+        account_db, workspace_id, user_id, domains
+    )
     grant_checker = build_grant_checker(
         principal_grants, role, workspace_id, domains_by_id
     )
@@ -284,8 +285,9 @@ def list_domains(
             .order_by(OntologyDomain.name)
         ).scalars()
     )
-    domains_by_id = {domain.id: domain for domain in domains}
-    principal_grants = load_principal_grants(account_db, workspace_id, user_id)
+    principal_grants, domains_by_id = load_principal_grant_context(
+        account_db, workspace_id, user_id, domains
+    )
     visible: list[OntologyDomain] = []
     for domain in domains:
         if domain.status == "published":
