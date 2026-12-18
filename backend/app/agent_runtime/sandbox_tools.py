@@ -250,9 +250,9 @@ async def ontology_get_asset_info_tool(session, arguments: dict[str, Any]) -> di
     account_db = AccountSessionLocal()
     system_db = SystemSessionLocal()
     try:
+        workspace_id = str(session.workspace_id)
         guard, _, role = _runtime_guard(account_db, system_db, session)
         role = role or ""
-        workspace_id = str(session.workspace_id)
         if asset_kind == "page":
             page = account_db.get(OntologyPage, asset_id)
             if page is None or page.workspace_id != workspace_id:
@@ -275,10 +275,13 @@ async def ontology_get_asset_info_tool(session, arguments: dict[str, Any]) -> di
             if table is None or table.schema is None or table.schema.catalog is None:
                 return {"message": "That asset is not available."}
             catalog = table.schema.catalog
+            visible_catalogs = _workspace_visible_catalog_names(account_db, workspace_id)
             if not guard.can(
                 Privilege.BROWSE,
                 Securable.table(catalog.name, table.schema.name, table.name),
             ):
+                return {"message": "That asset is not available."}
+            if catalog.name not in visible_catalogs:
                 return {"message": "That asset is not available."}
             columns = sorted(table.columns or [], key=lambda column: column.ordinal)
             return {
@@ -291,10 +294,13 @@ async def ontology_get_asset_info_tool(session, arguments: dict[str, Any]) -> di
             notebook = account_db.get(UnifiedCatalogNotebook, asset_id)
             if notebook is None:
                 return {"message": "That asset is not available."}
+            visible_catalogs = _workspace_visible_catalog_names(account_db, workspace_id)
             if not guard.can(
                 Privilege.BROWSE,
                 Securable.notebook(notebook.catalog_name, notebook.schema_name, notebook.name),
             ):
+                return {"message": "That asset is not available."}
+            if notebook.catalog_name not in visible_catalogs:
                 return {"message": "That asset is not available."}
             return {"asset_kind": "notebook", "id": notebook.id, "name": notebook.name}
         return {"message": "That asset is not available."}

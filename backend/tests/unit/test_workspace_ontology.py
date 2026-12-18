@@ -3057,6 +3057,252 @@ def test_sandbox_ontology_get_asset_info_hides_invisible_page_body(account_db, s
     assert "SECRET" not in str(result)
 
 
+def _ensure_catalog_tables(account_db):
+    from app.catalog.models import (
+        CatalogWorkspaceBinding,
+        UnifiedCatalog,
+        UnifiedCatalogColumn,
+        UnifiedCatalogNotebook,
+        UnifiedCatalogSchema,
+        UnifiedCatalogTable,
+    )
+    from app.database import AccountBase as CatalogBase
+
+    CatalogBase.metadata.create_all(
+        account_db.get_bind(),
+        tables=[
+            UnifiedCatalog.__table__,
+            CatalogWorkspaceBinding.__table__,
+            UnifiedCatalogSchema.__table__,
+            UnifiedCatalogTable.__table__,
+            UnifiedCatalogColumn.__table__,
+            UnifiedCatalogNotebook.__table__,
+        ],
+    )
+
+
+def _seed_bound_catalog_table(
+    account_db, *, catalog_name: str = "visible", bind_workspace: bool = True
+):
+    from app.catalog.models import (
+        CatalogTableType,
+        CatalogWorkspaceBinding,
+        UnifiedCatalog,
+        UnifiedCatalogColumn,
+        UnifiedCatalogSchema,
+        UnifiedCatalogTable,
+    )
+
+    _ensure_catalog_tables(account_db)
+    catalog = UnifiedCatalog(name=catalog_name, created_by="u", all_workspaces=False)
+    account_db.add(catalog)
+    account_db.flush()
+    if bind_workspace:
+        account_db.add(
+            CatalogWorkspaceBinding(
+                catalog_id=catalog.id,
+                workspace_id="ws",
+                privilege="READ_ONLY",
+                bound_by="u",
+            )
+        )
+    schema = UnifiedCatalogSchema(catalog_id=catalog.id, name="sch", created_by="u")
+    account_db.add(schema)
+    account_db.flush()
+    table = UnifiedCatalogTable(
+        schema_id=schema.id,
+        name="rev",
+        table_type=CatalogTableType.ICEBERG,
+        owner="u",
+        created_by="u",
+        description="secret comment",
+    )
+    account_db.add(table)
+    account_db.flush()
+    account_db.add(
+        UnifiedCatalogColumn(
+            table_id=table.id,
+            name="amount",
+            data_type="double",
+            ordinal=1,
+        )
+    )
+    account_db.flush()
+    return table
+
+
+def _seed_bound_catalog_notebook(
+    account_db, *, catalog_name: str = "visible", bind_workspace: bool = True
+):
+    from app.catalog.models import (
+        CatalogWorkspaceBinding,
+        UnifiedCatalog,
+        UnifiedCatalogNotebook,
+        UnifiedCatalogSchema,
+    )
+
+    _ensure_catalog_tables(account_db)
+    catalog = UnifiedCatalog(name=catalog_name, created_by="u", all_workspaces=False)
+    account_db.add(catalog)
+    account_db.flush()
+    if bind_workspace:
+        account_db.add(
+            CatalogWorkspaceBinding(
+                catalog_id=catalog.id,
+                workspace_id="ws",
+                privilege="READ_ONLY",
+                bound_by="u",
+            )
+        )
+    schema = UnifiedCatalogSchema(catalog_id=catalog.id, name="sch", created_by="u")
+    account_db.add(schema)
+    account_db.flush()
+    notebook = UnifiedCatalogNotebook(
+        schema_id=schema.id,
+        catalog_name=catalog_name,
+        schema_name="sch",
+        name="nb-secret",
+        blob_path="nb/path",
+        owner="u",
+        created_by="u",
+        updated_by="u",
+    )
+    account_db.add(notebook)
+    account_db.flush()
+    return notebook
+
+
+def _patch_ontology_get_asset_info_sessions(
+    monkeypatch, account_db, system_db, session, *, browse_allowed: bool
+):
+    class _SessionLocal:
+        def __init__(self, db):
+            self._db = db
+
+        def __call__(self):
+            return self._db
+
+        def close(self):
+            pass
+
+    class _Perms:
+        def can(self, *_args, **_kwargs):
+            return browse_allowed
+
+    monkeypatch.setattr("app.database.AccountSessionLocal", _SessionLocal(account_db))
+    monkeypatch.setattr("app.database.SystemSessionLocal", _SessionLocal(system_db))
+    monkeypatch.setattr(
+        "app.agent_runtime.sandbox_tools._runtime_guard",
+        lambda *_args: (_Perms(), session.messages[0].actor_id, "analyst"),
+    )
+
+
+def test_ontology_get_asset_info_hides_table_in_unbound_catalog_when_browse_allowed(
+    account_db, system_db, monkeypatch
+):
+    import asyncio
+
+    from app.agent_runtime.sandbox_tools import ontology_get_asset_info_tool
+
+    table = _seed_bound_catalog_table(
+        account_db, catalog_name="other", bind_workspace=False
+    )
+    account_db.commit()
+    session = _runtime_session("sess-tbl-other")
+    _patch_ontology_get_asset_info_sessions(
+        monkeypatch, account_db, system_db, session, browse_allowed=True
+    )
+
+    result = asyncio.run(
+        ontology_get_asset_info_tool(
+            session,
+            {"asset_kind": "table", "asset_id": table.id},
+        )
+    )
+
+    assert result["message"] == "That asset is not available."
+    assert "columns" not in result
+    assert "comment" not in result
+
+
+def test_ontology_get_asset_info_hides_notebook_in_unbound_catalog_when_browse_allowed(
+    account_db, system_db, monkeypatch
+):
+    import asyncio
+
+    from app.agent_runtime.sandbox_tools import ontology_get_asset_info_tool
+
+    notebook = _seed_bound_catalog_notebook(
+        account_db, catalog_name="other", bind_workspace=False
+    )
+    account_db.commit()
+    session = _runtime_session("sess-nb-other")
+    _patch_ontology_get_asset_info_sessions(
+        monkeypatch, account_db, system_db, session, browse_allowed=True
+    )
+
+    result = asyncio.run(
+        ontology_get_asset_info_tool(
+            session,
+            {"asset_kind": "notebook", "asset_id": notebook.id},
+        )
+    )
+
+    assert result["message"] == "That asset is not available."
+    assert "name" not in result
+
+
+def test_ontology_get_asset_info_hides_table_when_browse_denied(
+    account_db, system_db, monkeypatch
+):
+    import asyncio
+
+    from app.agent_runtime.sandbox_tools import ontology_get_asset_info_tool
+
+    table = _seed_bound_catalog_table(account_db, catalog_name="visible")
+    account_db.commit()
+    session = _runtime_session("sess-tbl-deny")
+    _patch_ontology_get_asset_info_sessions(
+        monkeypatch, account_db, system_db, session, browse_allowed=False
+    )
+
+    result = asyncio.run(
+        ontology_get_asset_info_tool(
+            session,
+            {"asset_kind": "table", "asset_id": table.id},
+        )
+    )
+
+    assert result["message"] == "That asset is not available."
+    assert "columns" not in result
+    assert "comment" not in result
+
+
+def test_ontology_get_asset_info_hides_notebook_when_browse_denied(
+    account_db, system_db, monkeypatch
+):
+    import asyncio
+
+    from app.agent_runtime.sandbox_tools import ontology_get_asset_info_tool
+
+    notebook = _seed_bound_catalog_notebook(account_db, catalog_name="visible")
+    account_db.commit()
+    session = _runtime_session("sess-nb-deny")
+    _patch_ontology_get_asset_info_sessions(
+        monkeypatch, account_db, system_db, session, browse_allowed=False
+    )
+
+    result = asyncio.run(
+        ontology_get_asset_info_tool(
+            session,
+            {"asset_kind": "notebook", "asset_id": notebook.id},
+        )
+    )
+
+    assert result["message"] == "That asset is not available."
+    assert "name" not in result
+
+
 def test_sandbox_infra_cannot_call_ontology_search(system_db, monkeypatch):
     import asyncio
 
