@@ -75,6 +75,7 @@ export interface OntologyMetricView {
   refresh_interval_minutes: number | null;
   last_refreshed_at: string | null;
   last_error: string | null;
+  domain_id?: string | null;
 }
 
 export interface CreateMetricViewBody {

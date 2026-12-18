@@ -1,8 +1,10 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useContext, useMemo, useState } from 'react';
+import { Navigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookMarked, Network, Plus, RefreshCw } from 'lucide-react';
-import { useScopedNavigate, useScopedPath } from '@/lib/appNavigation';
-import { useWorkspaceContext } from '@/lib/workspaceContext';
+import { DEFAULT_APP_ID, useScopedNavigate, useScopedPath } from '@/lib/appNavigation';
+import { WorkspaceContext, useWorkspaceContext } from '@/lib/workspaceContext';
+import { fetchMyWorkspaces } from '@/lib/userManagerApi';
 import { extractApiError } from '@/lib/toast';
 import * as ontologyApi from './api';
 import type {
@@ -89,6 +91,30 @@ function InlineError({ message }: { message: string | null }) {
 }
 
 export default function OntologyManagerPage() {
+  const workspace = useContext(WorkspaceContext);
+  if (!workspace) return <UnscopedManagerRedirect />;
+  return <OntologyManagerBody />;
+}
+
+function UnscopedManagerRedirect() {
+  const workspaces = useQuery({
+    queryKey: ['um-my-workspaces'],
+    queryFn: fetchMyWorkspaces,
+    retry: false,
+  });
+  if (workspaces.isLoading) {
+    return <div style={{ padding: 24 }}>Opening Ontology Manager…</div>;
+  }
+  const slug =
+    workspaces.data?.find((workspace) => workspace.is_default && workspace.workspace_slug)?.workspace_slug
+    ?? workspaces.data?.find((workspace) => workspace.workspace_slug)?.workspace_slug;
+  if (slug) {
+    return <Navigate to={`/w/${slug}/${DEFAULT_APP_ID}/ontology/manager`} replace />;
+  }
+  return <Navigate to="/workspace-picker" replace />;
+}
+
+function OntologyManagerBody() {
   const qc = useQueryClient();
   const workspace = useWorkspaceContext();
   const isWorkspaceAdmin = workspace.current_user_role === 'workspace_admin';
@@ -263,6 +289,11 @@ export default function OntologyManagerPage() {
     setPageDescription(page.description ?? '');
     setPageBody(page.body ?? '');
     setPageSynonymsRaw((page.synonyms ?? []).join('\n'));
+    setPageRelatedKind('');
+    setPageRelatedId('');
+    setPageSourceKind('');
+    setPageSourceId('');
+    setPageSourceUrl('');
     setPageCert('none');
     setPageEditorOpen(true);
     setActionError(null);
@@ -392,8 +423,9 @@ export default function OntologyManagerPage() {
         measures,
         materialization_dimensions,
         refresh_interval_minutes,
-        domain_id: selectedDomainId,
       };
+      const domainId = metricEditing ? metricEditing.domain_id : selectedDomainId;
+      if (domainId) body.domain_id = domainId;
       runMutation(
         () => ontologyApi.createMetricView(body),
         () => {
@@ -838,7 +870,7 @@ export default function OntologyManagerPage() {
             </>
           ) : null}
 
-          {metricFormOpen && selectedDomainId === null && (
+          {metricFormOpen && (
             <section
               style={{
                 marginTop: 24,

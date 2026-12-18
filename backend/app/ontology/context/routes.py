@@ -603,7 +603,18 @@ def get_metric_views(
             OntologyMetricView.workspace_id == workspace_id
         )
     ).scalars()
-    payload = [metric_view_payload(row) for row in rows]
+    links = account_db.execute(
+        select(OntologyDomainAsset.asset_id, OntologyDomainAsset.domain_id).where(
+            OntologyDomainAsset.workspace_id == workspace_id,
+            OntologyDomainAsset.asset_kind == "metric_view",
+        )
+    ).all()
+    domain_by_view = {asset_id: domain_id for asset_id, domain_id in links}
+    payload = []
+    for row in rows:
+        item = metric_view_payload(row)
+        item["domain_id"] = domain_by_view.get(row.id)
+        payload.append(item)
     account_db.commit()
     return payload
 
