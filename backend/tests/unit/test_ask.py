@@ -2,6 +2,10 @@
 
 import asyncio
 
+import pytest
+
+pytest_plugins = ["tests.unit.test_workspace_ontology"]
+
 from app.ask.decide import Choice, decide
 from app.ask.search import AssetHit, SearchBundle, SnippetHit, prefer_versions
 from app.ask.sql_guard import accept_statements, statement_error
@@ -301,3 +305,55 @@ def test_zero_rows_stay_a_query():
     assert result.kind == "query"
     assert result.content.startswith("The window had no rows.")
     assert result.trace["chart"] == ""
+
+
+def test_snippet_hits_rank_published_page_before_matching_snippet(account_db):
+    from app.ask.service import _snippet_hits
+    from app.database import AccountBase
+    from app.governance.privileges import Privilege
+    from app.governance.resolver import Principal
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.grants import grant
+    from app.ontology.context.pages import create_page, publish_page
+    from app.ontology.models.ontology import OntologyNode
+    from tests.unit.test_workspace_ontology import _snippet
+
+    AccountBase.metadata.create_all(account_db.get_bind(), tables=[OntologyNode.__table__])
+
+    domain = create_domain(account_db, "ws", name="Finance", parent_id=None, actor="u")
+    domain.status = "published"
+    account_db.flush()
+    grant(account_db, "ws", "editor", "manage_pages", domain_id=domain.id)
+    page = create_page(
+        account_db,
+        "ws",
+        domain_id=domain.id,
+        title="Net revenue",
+        description="Ontology page definition of revenue.",
+        body=None,
+        synonyms=[],
+        actor="u",
+    )
+    publish_page(account_db, page, user_id="editor", role="analyst")
+    account_db.add(
+        _snippet(
+            "snip-net-revenue",
+            title="Net revenue",
+            body="Catalog snippet definition of revenue.",
+        )
+    )
+    account_db.flush()
+
+    class _Guard:
+        workspace_id = "ws"
+        principal = Principal(id="member-u", workspace_roles={"ws": "analyst"})
+
+        def can(self, privilege, securable):
+            return privilege in (Privilege.SELECT, Privilege.BROWSE)
+
+    hits = _snippet_hits(account_db, _Guard(), "explain net revenue")
+    narrator_snippets = [hit.line for hit in hits[:8]]
+    joined = "\n".join(narrator_snippets)
+    page_pos = joined.index("Net revenue")
+    snippet_pos = joined.index("Catalog snippet definition of revenue.")
+    assert page_pos < snippet_pos
