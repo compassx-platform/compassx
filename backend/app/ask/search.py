@@ -148,12 +148,16 @@ def rank_ask_snippets(
     """Order snippet-bundle lines: visible Pages first, then snippets, via rank_context."""
     from app.ontology.context.search import rank_context
 
-    fallback = rank_snippets(question, list(hits_by_snippet_id.values()))
-    if not pages and not ranked_snippets:
-        return fallback
-    ranked = rank_context(question, pages, ranked_snippets)
+    if not tokens(question):
+        return []
+
+    try:
+        ranked = rank_context(question, pages, ranked_snippets)
+    except Exception:
+        return rank_snippets(question, list(hits_by_snippet_id.values()))
+
     if not ranked:
-        return fallback
+        return []
 
     ordered: list[SnippetHit] = []
     for hit in ranked:
@@ -175,7 +179,7 @@ def rank_ask_snippets(
             snippet_hit = hits_by_snippet_id.get(str(hit["id"]))
             if snippet_hit is not None:
                 ordered.append(snippet_hit)
-    return ordered or fallback
+    return ordered
 
 
 def _version_key(name: str) -> tuple[int, ...]:

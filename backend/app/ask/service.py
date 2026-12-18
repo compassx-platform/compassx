@@ -192,6 +192,15 @@ def _visible_ask_pages(account_db: Session, guard: Guard) -> tuple[list[RankPage
     return visible_pages, pages_by_id
 
 
+def _row_asset_key(row: dict) -> tuple[str, str, str, str] | None:
+    kind = row.get("asset_kind")
+    full_name = row.get("full_name") or ""
+    parts = full_name.split(".")
+    if not kind or len(parts) != 3:
+        return None
+    return (str(kind), parts[0], parts[1], parts[2])
+
+
 def _snippet_hits(account_db: Session, guard: Guard, question: str) -> list[SnippetHit]:
     def can(privilege, catalog, schema, name, kind):
         try:
@@ -205,19 +214,28 @@ def _snippet_hits(account_db: Session, guard: Guard, question: str) -> list[Snip
         logger.exception("Ask could not read ontology snippets")
         return []
 
-    rows_by_full_name = {row.get("full_name"): row for row in rows if row.get("full_name")}
+    rows_by_key: dict[tuple[str, str, str, str], dict] = {}
+    for row in rows:
+        key = _row_asset_key(row)
+        if key is not None:
+            rows_by_key[key] = row
+    wanted_keys = frozenset(rows_by_key)
     snippet_models = (
-        account_db.query(OntologySnippet)
-        .filter(OntologySnippet.full_name.in_(rows_by_full_name.keys()))
-        .all()
-        if rows_by_full_name
+        [
+            snippet
+            for snippet in account_db.query(OntologySnippet).all()
+            if (snippet.asset_kind, snippet.catalog_name, snippet.schema_name, snippet.asset_name) in wanted_keys
+        ]
+        if wanted_keys
         else []
     )
     certs = _certification_map(account_db, guard.workspace_id)
     hits_by_snippet_id: dict[str, SnippetHit] = {}
     ranked_snippets: list[RankSnippet] = []
     for snippet in snippet_models:
-        row = rows_by_full_name.get(snippet.full_name)
+        row = rows_by_key.get(
+            (snippet.asset_kind, snippet.catalog_name, snippet.schema_name, snippet.asset_name)
+        )
         if row is None:
             continue
         hit = SnippetHit(
