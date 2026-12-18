@@ -4,8 +4,6 @@ import asyncio
 
 import pytest
 
-pytest_plugins = ["tests.unit.test_workspace_ontology"]
-
 from app.ask.decide import Choice, decide
 from app.ask.search import AssetHit, SearchBundle, SnippetHit, prefer_versions
 from app.ask.sql_guard import accept_statements, statement_error
