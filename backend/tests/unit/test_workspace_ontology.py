@@ -2802,10 +2802,12 @@ def test_route_get_pages_respects_visibility(context_api, account_db):
     _set_caller(holder, principal_id="stranger", principal_role="analyst")
     response = client.get("/api/v1/ontology/pages")
     assert response.status_code == 200
-    ids = {row["id"] for row in response.json()}
+    rows = response.json()
+    ids = {row["id"] for row in rows}
     assert draft_page.id not in ids
     assert pub_in_draft.id not in ids
-    assert pub_in_published.id in ids
+    visible = next(row for row in rows if row["id"] == pub_in_published.id)
+    assert visible["certification"] == "none"
 
 
 def test_route_publish_general_domain_forbidden(context_api):

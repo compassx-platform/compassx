@@ -45,6 +45,7 @@ from app.ontology.context.metric_views import (
     save_metric_view,
 )
 from app.ontology.context.models import (
+    OntologyCertification,
     OntologyDomain,
     OntologyDomainAsset,
     OntologyMetricView,
@@ -388,6 +389,13 @@ def get_pages(
             .options(defer(OntologyPage.body))
             .where(OntologyPage.workspace_id == workspace_id)
         ).scalars()
+        cert_rows = account_db.execute(
+            select(OntologyCertification.asset_id, OntologyCertification.status).where(
+                OntologyCertification.workspace_id == workspace_id,
+                OntologyCertification.asset_kind == "page",
+            )
+        ).all()
+        cert_by_page = {asset_id: status for asset_id, status in cert_rows}
         visible: list[dict[str, Any]] = []
         for page in pages:
             try:
@@ -400,7 +408,9 @@ def get_pages(
                 )
             except PageError:
                 continue
-            visible.append(_page_payload(seen))
+            item = _page_payload(seen)
+            item["certification"] = cert_by_page.get(seen.id, "none")
+            visible.append(item)
         return visible
     except Exception as exc:
         raise _map_context_error(exc) from exc

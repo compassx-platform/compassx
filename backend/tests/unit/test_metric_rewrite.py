@@ -699,23 +699,29 @@ def test_route_post_metric_view_bad_measure(context_api, account_db):
 
 
 def test_route_metric_views_list_and_refresh(context_api, account_db, monkeypatch):
+    from app.ontology.context.domains import create_domain
     from app.ontology.context.grants import grant
     from app.ontology.context import routes as ontology_routes
 
     grant(account_db, "ws", "admin", "manage_domain", domain_id=None)
+    domain = create_domain(account_db, "ws", name="Sales", parent_id=None, actor="admin")
     account_db.commit()
 
     client, holder = context_api
     _set_caller(holder, principal_id="admin", principal_role="workspace_admin")
     _set_guard_allow_select(holder)
-    created = client.post("/api/v1/ontology/metric-views", json=_payload())
+    created = client.post(
+        "/api/v1/ontology/metric-views",
+        json=_payload(domain_id=domain.id),
+    )
     assert created.status_code == 201
     view_id = created.json()["id"]
 
     _set_caller(holder, principal_id="analyst-u", principal_role="analyst")
     listed = client.get("/api/v1/ontology/metric-views")
     assert listed.status_code == 200
-    assert any(row["id"] == view_id for row in listed.json())
+    match = next(row for row in listed.json() if row["id"] == view_id)
+    assert match["domain_id"] == domain.id
 
     calls: list[int] = []
 

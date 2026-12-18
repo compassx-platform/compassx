@@ -1,4 +1,4 @@
-import { useCallback, useContext, useMemo, useState } from 'react';
+import { useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookMarked, Network, Plus, RefreshCw } from 'lucide-react';
@@ -105,9 +105,25 @@ function UnscopedManagerRedirect() {
   if (workspaces.isLoading) {
     return <div style={{ padding: 24 }}>Opening Ontology Manager…</div>;
   }
-  const slug =
-    workspaces.data?.find((workspace) => workspace.is_default && workspace.workspace_slug)?.workspace_slug
-    ?? workspaces.data?.find((workspace) => workspace.workspace_slug)?.workspace_slug;
+  if (workspaces.isError) {
+    return (
+      <div style={{ padding: 24 }}>
+        <InlineError message={extractApiError(workspaces.error)} />
+      </div>
+    );
+  }
+  const rows = workspaces.data ?? [];
+  let lastId: string | null = null;
+  try {
+    lastId = localStorage.getItem('compassx_last_workspace');
+  } catch {
+    lastId = null;
+  }
+  const matched = rows.find(
+    (workspace) => workspace.workspace_id === lastId || workspace.workspace_slug === lastId,
+  );
+  const chosen = matched ?? rows.find((workspace) => workspace.is_default) ?? rows[0];
+  const slug = chosen ? chosen.workspace_slug || chosen.workspace_id : null;
   if (slug) {
     return <Navigate to={`/w/${slug}/${DEFAULT_APP_ID}/ontology/manager`} replace />;
   }
@@ -126,6 +142,12 @@ function OntologyManagerBody() {
 
   const [showCreateDomain, setShowCreateDomain] = useState(false);
   const [newDomainName, setNewDomainName] = useState('');
+  const [createParentId, setCreateParentId] = useState<string | null>(null);
+  const [createParentLabel, setCreateParentLabel] = useState('Workspace root');
+  const [pageBusy, setPageBusy] = useState(false);
+  const pageBusyRef = useRef(false);
+  const [createdDraft, setCreatedDraft] = useState<OntologyPage | null>(null);
+  const [pageCertBaseline, setPageCertBaseline] = useState<CertificationStatus>('none');
 
   const [pageEditorOpen, setPageEditorOpen] = useState(false);
   const [pageEditorReadOnly, setPageEditorReadOnly] = useState(false);
@@ -263,9 +285,23 @@ function OntologyManagerBody() {
     onError: (err) => setActionError(extractApiError(err)),
   });
 
+  const openCreateDomain = (parent: OntologyDomain | null) => {
+    setShowCreateDomain(true);
+    setNewDomainName('');
+    setActionError(null);
+    if (parent && !parent.is_general) {
+      setCreateParentId(parent.id);
+      setCreateParentLabel(domainLabel(parent));
+      return;
+    }
+    setCreateParentId(null);
+    setCreateParentLabel('Workspace root');
+  };
+
   const openNewPageEditor = (domainId?: string) => {
     setPageEditorReadOnly(false);
     setEditingPage(null);
+    setCreatedDraft(null);
     setPageDomainId(domainId ?? selectedDomainId ?? domains.find((d) => !d.is_general)?.id ?? '');
     setPageTitle('');
     setPageDescription('');
@@ -277,6 +313,7 @@ function OntologyManagerBody() {
     setPageSourceId('');
     setPageSourceUrl('');
     setPageCert('none');
+    setPageCertBaseline('none');
     setPageEditorOpen(true);
     setActionError(null);
   };
@@ -294,7 +331,11 @@ function OntologyManagerBody() {
     setPageSourceKind('');
     setPageSourceId('');
     setPageSourceUrl('');
-    setPageCert('none');
+    const cert: CertificationStatus =
+      page.certification === 'certified' || page.certification === 'deprecated' ? page.certification : 'none';
+    setPageCert(cert);
+    setPageCertBaseline(cert);
+    setCreatedDraft(null);
     setPageEditorOpen(true);
     setActionError(null);
   };
@@ -333,70 +374,96 @@ function OntologyManagerBody() {
   };
 
   const saveNewPage = () => {
+    if (pageBusyRef.current) return;
     const synonyms = pageSynonymsRaw
       .split(/\n|,/)
       .map((s) => s.trim())
       .filter(Boolean);
-    runMutation(
-      async () => {
-        const page = await ontologyApi.createPage({
+    pageBusyRef.current = true;
+    setPageBusy(true);
+    setActionError(null);
+    (async () => {
+      let page = createdDraft;
+      if (!page) {
+        const created = await ontologyApi.createPage({
           domain_id: pageDomainId,
           title: pageTitle,
           description: pageDescription || null,
           body: pageBody || null,
           synonyms: synonyms.length ? synonyms : null,
         });
-        if (pageRelatedKind && pageRelatedId) {
-          await ontologyApi.addPageAsset(page.id, {
-            role: 'related',
-            asset_kind: pageRelatedKind,
-            asset_id: pageRelatedId,
-          });
+        if (pages.some((existing) => existing.id === created.id)) {
+          throw new Error('A page with this title is already published in this domain.');
         }
-        if (pageSourceKind && (pageSourceId || pageSourceUrl)) {
-          await ontologyApi.addPageAsset(page.id, {
-            role: 'source',
-            asset_kind: pageSourceKind,
-            asset_id: pageSourceId || null,
-            external_url: pageSourceUrl || null,
-          });
-        }
-        return page;
-      },
-      (page) => {
-        setEditingPage(page);
-        setPageEditorReadOnly(true);
-      },
-    );
-  };
-
-  const savePageAssetsAndCert = () => {
-    if (!editingPage) return;
-    const domainId = editingPage.domain_id;
-    runMutation(async () => {
-      if (!pageEditorReadOnly) return;
+        page = created;
+        setCreatedDraft(created);
+      }
       if (pageRelatedKind && pageRelatedId) {
-        await ontologyApi.addPageAsset(editingPage.id, {
+        await ontologyApi.addPageAsset(page.id, {
           role: 'related',
           asset_kind: pageRelatedKind,
           asset_id: pageRelatedId,
         });
       }
       if (pageSourceKind && (pageSourceId || pageSourceUrl)) {
-        await ontologyApi.addPageAsset(editingPage.id, {
+        await ontologyApi.addPageAsset(page.id, {
           role: 'source',
           asset_kind: pageSourceKind,
           asset_id: pageSourceId || null,
           external_url: pageSourceUrl || null,
         });
       }
-      await ontologyApi.setCertification({
-        kind: 'page',
-        asset_id: editingPage.id,
-        status: pageCert,
-        domain_ids: [domainId],
+      setEditingPage(page);
+      setPageEditorReadOnly(true);
+      setCreatedDraft(null);
+      invalidateOntology();
+    })()
+      .catch((err) => setActionError(extractApiError(err)))
+      .finally(() => {
+        pageBusyRef.current = false;
+        setPageBusy(false);
       });
-    });
+  };
+
+  const savePageAssetsAndCert = () => {
+    if (pageBusyRef.current || !editingPage || !pageEditorReadOnly) return;
+    const pageId = editingPage.id;
+    const domainId = editingPage.domain_id;
+    pageBusyRef.current = true;
+    setPageBusy(true);
+    setActionError(null);
+    (async () => {
+      if (pageRelatedKind && pageRelatedId) {
+        await ontologyApi.addPageAsset(pageId, {
+          role: 'related',
+          asset_kind: pageRelatedKind,
+          asset_id: pageRelatedId,
+        });
+      }
+      if (pageSourceKind && (pageSourceId || pageSourceUrl)) {
+        await ontologyApi.addPageAsset(pageId, {
+          role: 'source',
+          asset_kind: pageSourceKind,
+          asset_id: pageSourceId || null,
+          external_url: pageSourceUrl || null,
+        });
+      }
+      if (pageCert !== pageCertBaseline) {
+        await ontologyApi.setCertification({
+          kind: 'page',
+          asset_id: pageId,
+          status: pageCert,
+          domain_ids: [domainId],
+        });
+        setPageCertBaseline(pageCert);
+      }
+      invalidateOntology();
+    })()
+      .catch((err) => setActionError(extractApiError(err)))
+      .finally(() => {
+        pageBusyRef.current = false;
+        setPageBusy(false);
+      });
   };
 
   const submitMetricView = () => {
@@ -619,11 +686,7 @@ function OntologyManagerBody() {
                 type="button"
                 className="btn btn-secondary"
                 style={{ width: '100%' }}
-                onClick={() => {
-                  setShowCreateDomain(true);
-                  setNewDomainName('');
-                  setActionError(null);
-                }}
+                onClick={() => openCreateDomain(selectedDomain)}
               >
                 <Plus size={14} /> Create domain
               </button>
@@ -644,6 +707,9 @@ function OntologyManagerBody() {
               }}
             >
               <h2 style={{ margin: '0 0 12px', fontSize: '1rem' }}>Create domain</h2>
+              <div style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)', marginBottom: 10 }}>
+                Parent: {createParentLabel}
+              </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end' }}>
                 <label style={{ flex: '1 1 200px' }}>
                   <div style={{ fontSize: '0.75rem', marginBottom: 4 }}>Name</div>
@@ -661,7 +727,7 @@ function OntologyManagerBody() {
                   onClick={() =>
                     createDomainMut.mutate({
                       name: newDomainName.trim(),
-                      parent_id: selectedDomain && !selectedDomain.is_general ? selectedDomain.id : null,
+                      parent_id: createParentId,
                     })
                   }
                 >
@@ -802,10 +868,7 @@ function OntologyManagerBody() {
                       <button
                         type="button"
                         className="btn btn-secondary"
-                        onClick={() => {
-                          setShowCreateDomain(true);
-                          setSelectedDomainId(selectedDomain.id);
-                        }}
+                        onClick={() => openCreateDomain(selectedDomain)}
                       >
                         <Plus size={14} /> Create subdomain
                       </button>
@@ -920,6 +983,7 @@ function OntologyManagerBody() {
                     : undefined
                 }
                 lastError={metricEditing?.last_error ?? null}
+                identityLocked={Boolean(metricEditing)}
               />
             </section>
           )}
@@ -963,6 +1027,7 @@ function OntologyManagerBody() {
                 onClose={() => setPageEditorOpen(false)}
                 onCreate={saveNewPage}
                 onSaveAssets={savePageAssetsAndCert}
+                busy={pageBusy}
                 onPublish={
                   editingPage
                     ? () => runMutation(() => ontologyApi.publishPage(editingPage.id))
@@ -1007,6 +1072,7 @@ function PageEditorForm(props: {
   onCreate: () => void;
   onSaveAssets: () => void;
   onPublish?: () => void;
+  busy: boolean;
 }) {
   const {
     readOnly,
@@ -1038,6 +1104,7 @@ function PageEditorForm(props: {
     onCreate,
     onSaveAssets,
     onPublish,
+    busy,
   } = props;
 
   return (
@@ -1151,12 +1218,12 @@ function PageEditorForm(props: {
       )}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         {!readOnly ? (
-          <button type="button" className="btn btn-primary" onClick={onCreate}>
+          <button type="button" className="btn btn-primary" onClick={onCreate} disabled={busy}>
             Create Page
           </button>
         ) : (
           <>
-            <button type="button" className="btn btn-secondary" onClick={onSaveAssets}>
+            <button type="button" className="btn btn-secondary" onClick={onSaveAssets} disabled={busy}>
               Save assets & certification
             </button>
             {editingPage?.status === 'draft' && onPublish && (
@@ -1205,6 +1272,7 @@ function MetricViewForm(props: {
   onSave: () => void;
   onRefresh?: () => void;
   lastError: string | null;
+  identityLocked: boolean;
 }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -1214,15 +1282,15 @@ function MetricViewForm(props: {
       <div className="metric-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(160px,1fr))', gap: 10 }}>
         <label>
           <div>Catalog</div>
-          <input className="form-input" value={props.mvCatalog} onChange={(e) => props.setMvCatalog(e.target.value)} />
+          <input className="form-input" value={props.mvCatalog} disabled={props.identityLocked} onChange={(e) => props.setMvCatalog(e.target.value)} />
         </label>
         <label>
           <div>Schema</div>
-          <input className="form-input" value={props.mvSchema} onChange={(e) => props.setMvSchema(e.target.value)} />
+          <input className="form-input" value={props.mvSchema} disabled={props.identityLocked} onChange={(e) => props.setMvSchema(e.target.value)} />
         </label>
         <label>
           <div>Name</div>
-          <input className="form-input" value={props.mvName} onChange={(e) => props.setMvName(e.target.value)} />
+          <input className="form-input" value={props.mvName} disabled={props.identityLocked} onChange={(e) => props.setMvName(e.target.value)} />
         </label>
       </div>
       <label>

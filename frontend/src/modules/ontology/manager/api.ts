@@ -27,6 +27,7 @@ export interface OntologyPage {
   synonyms: string[] | null;
   status: string;
   owner_id: string;
+  certification?: CertificationStatus | null;
 }
 
 export interface OntologyHealth {
