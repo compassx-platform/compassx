@@ -536,6 +536,9 @@ def test_snippet_hits_stopword_question_returns_no_lines(account_db):
     hits = _snippet_hits(account_db, _snippet_hits_guard(), "what is the data")
     assert _narrator_lines(hits) == []
 
+    hits = _snippet_hits(account_db, _snippet_hits_guard(), "widget inventory")
+    assert _narrator_lines(hits) == []
+
 
 def test_snippet_hits_page_line_uses_title_and_description_not_body(account_db):
     from app.ask.service import _snippet_hits
