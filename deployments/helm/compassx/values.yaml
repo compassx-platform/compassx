@@ -166,7 +166,7 @@ enterpriseGateway:
   image:
     repository: ghcr.io/compassx-platform/enterprise-gateway
     pullPolicy: IfNotPresent
-    tag: "v0.18.2"
+    tag: "v0.18.1"
 
   service:
     type: ClusterIP

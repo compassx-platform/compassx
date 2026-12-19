@@ -16,7 +16,7 @@ from compute.k8s_client import get_k8s_client
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_SANDBOX_IMAGE = "ghcr.io/compassx-platform/compassx-sandbox-host:latest"
+DEFAULT_SANDBOX_IMAGE = "ghcr.io/compassx-platform/compassx-sandbox-host:v0.17.0"
 
 
 def _sanitize_k8s_name(name: str) -> str:
