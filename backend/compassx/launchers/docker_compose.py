@@ -54,10 +54,25 @@ def images_for_services(services: list[str]) -> list[tuple[str, str, float]]:
     ]
 
 
-def _to_compose_services(services: list[str]) -> list[str]:
+def _compose_names_for_platform_service(
+    service: str,
+    deployment_mode: DeploymentMode | None = None,
+) -> list[str]:
+    if service == "backend":
+        names = ["backend"]
+        if deployment_mode is None or deployment_mode.name != "app":
+            names.append("metrics")
+        return names
+    return COMPOSE_SERVICE_MAP.get(service, [service])
+
+
+def _to_compose_services(
+    services: list[str],
+    deployment_mode: DeploymentMode | None = None,
+) -> list[str]:
     result: list[str] = []
     for service in services:
-        mapped = COMPOSE_SERVICE_MAP.get(service, [service])
+        mapped = _compose_names_for_platform_service(service, deployment_mode)
         result.extend(m for m in mapped if m not in result)
     return result
 
@@ -75,6 +90,7 @@ class DockerComposeLauncher(Launcher):
         self._repo_root = repo_root
         self._backend_dir = repo_root / "backend"
         files = list(profile.compose_files or ([profile.compose_file] if profile.compose_file else []))
+        self._deployment_mode = deployment_mode
         if deployment_mode is not None:
             files.extend(deployment_mode.compose_files)
         self._compose_files = [repo_root / f for f in files]
@@ -202,21 +218,21 @@ class DockerComposeLauncher(Launcher):
     async def start(self, services: list[str]) -> None:
         if self._profile.docker_ensure_images:
             await self.ensure_images(services)
-        targets = _to_compose_services(services)
+        targets = _to_compose_services(services, self._deployment_mode)
         if not targets:
             return
         await self._run(["up", "-d", "--wait", *targets])
         logger.info("compose: services up: %s", ", ".join(targets))
 
     async def stop(self, services: list[str]) -> None:
-        targets = _to_compose_services(services)
+        targets = _to_compose_services(services, self._deployment_mode)
         if not targets:
             return
         await self._run(["stop", *targets])
         logger.info("compose: services stopped: %s", ", ".join(targets))
 
     async def restart(self, services: list[str]) -> None:
-        targets = _to_compose_services(services)
+        targets = _to_compose_services(services, self._deployment_mode)
         if targets:
             await self._run(["restart", *targets])
 
@@ -235,7 +251,9 @@ class DockerComposeLauncher(Launcher):
 
         statuses = []
         for service in services:
-            compose_names = COMPOSE_SERVICE_MAP.get(service, [service])
+            compose_names = _compose_names_for_platform_service(
+                service, self._deployment_mode
+            )
             if not compose_names:
                 continue  # no dedicated container
             item = state_by_service.get(compose_names[0])
@@ -261,7 +279,7 @@ class DockerComposeLauncher(Launcher):
         return LauncherStatus(launcher=self.name, services=statuses)
 
     async def logs(self, service: str, tail: int = 200) -> str:
-        targets = COMPOSE_SERVICE_MAP.get(service, [service])
+        targets = _compose_names_for_platform_service(service, self._deployment_mode)
         if not targets:
             return ""
         result = await self._run(

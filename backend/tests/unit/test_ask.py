@@ -2,6 +2,8 @@
 
 import asyncio
 
+import pytest
+
 from app.ask.decide import Choice, decide
 from app.ask.search import AssetHit, SearchBundle, SnippetHit, prefer_versions
 from app.ask.sql_guard import accept_statements, statement_error
@@ -301,3 +303,268 @@ def test_zero_rows_stay_a_query():
     assert result.kind == "query"
     assert result.content.startswith("The window had no rows.")
     assert result.trace["chart"] == ""
+
+
+def _ensure_ontology_nodes(account_db):
+    from app.database import AccountBase
+    from app.ontology.models.ontology import OntologyNode
+
+    AccountBase.metadata.create_all(account_db.get_bind(), tables=[OntologyNode.__table__])
+
+
+def _snippet_hits_guard(*, workspace_id="ws", user_id="member-u", can_fn=None):
+    from app.governance.privileges import Privilege
+    from app.governance.resolver import Principal
+
+    if can_fn is None:
+
+        def can_fn(privilege, securable):
+            return privilege in (Privilege.SELECT, Privilege.BROWSE)
+
+    ws_id = workspace_id
+    uid = user_id
+    checker = can_fn
+
+    class _Guard:
+        workspace_id = ws_id
+        principal = Principal(id=uid, workspace_roles={ws_id: "analyst"})
+
+        def can(self, privilege, securable):
+            return checker(privilege, securable)
+
+    return _Guard()
+
+
+def _narrator_lines(hits):
+    return [hit.line for hit in hits[:8]]
+
+
+def test_snippet_hits_rank_published_page_before_matching_snippet(account_db):
+    from app.ask.service import _snippet_hits
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.grants import grant
+    from app.ontology.context.pages import create_page, publish_page
+    from tests.unit.test_workspace_ontology import _snippet
+
+    _ensure_ontology_nodes(account_db)
+
+    domain = create_domain(account_db, "ws", name="Finance", parent_id=None, actor="u")
+    domain.status = "published"
+    account_db.flush()
+    grant(account_db, "ws", "editor", "manage_pages", domain_id=domain.id)
+    page = create_page(
+        account_db,
+        "ws",
+        domain_id=domain.id,
+        title="Net revenue",
+        description="Ontology page definition of revenue.",
+        body=None,
+        synonyms=[],
+        actor="u",
+    )
+    publish_page(account_db, page, user_id="editor", role="analyst")
+    account_db.add(
+        _snippet(
+            "snip-net-revenue",
+            title="Net revenue",
+            body="Catalog snippet definition of revenue.",
+        )
+    )
+    account_db.flush()
+
+    hits = _snippet_hits(account_db, _snippet_hits_guard(), "explain net revenue")
+    joined = "\n".join(_narrator_lines(hits))
+    page_pos = joined.index("Net revenue")
+    snippet_pos = joined.index("Catalog snippet definition of revenue.")
+    assert page_pos < snippet_pos
+
+
+def test_snippet_hits_omits_hidden_draft_page(account_db):
+    from app.ask.service import _snippet_hits
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.pages import create_page
+
+    _ensure_ontology_nodes(account_db)
+    domain = create_domain(account_db, "ws", name="Finance", parent_id=None, actor="u")
+    domain.status = "published"
+    account_db.flush()
+    create_page(
+        account_db,
+        "ws",
+        domain_id=domain.id,
+        title="Secret draft margin guide",
+        description="margin rules for insiders",
+        body=None,
+        synonyms=[],
+        actor="owner-u",
+    )
+    account_db.flush()
+
+    hits = _snippet_hits(account_db, _snippet_hits_guard(user_id="stranger"), "explain margin rules")
+    assert _narrator_lines(hits) == []
+
+
+def test_snippet_hits_omits_published_page_in_draft_domain_for_owner(account_db):
+    from app.ask.service import _snippet_hits
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.grants import grant
+    from app.ontology.context.pages import create_page, publish_page
+
+    _ensure_ontology_nodes(account_db)
+    domain = create_domain(account_db, "ws", name="Finance", parent_id=None, actor="u")
+    grant(account_db, "ws", "editor", "manage_pages", domain_id=domain.id)
+    page = create_page(
+        account_db,
+        "ws",
+        domain_id=domain.id,
+        title="Owner margin playbook",
+        description="margin guidance",
+        body=None,
+        synonyms=[],
+        actor="owner-u",
+    )
+    domain.status = "published"
+    account_db.flush()
+    publish_page(account_db, page, user_id="editor", role="analyst")
+    domain.status = "draft"
+    account_db.flush()
+
+    hits = _snippet_hits(account_db, _snippet_hits_guard(user_id="owner-u"), "explain margin guidance")
+    assert _narrator_lines(hits) == []
+
+
+def test_snippet_hits_omits_foreign_workspace_page(account_db):
+    from app.ask.service import _snippet_hits
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.grants import grant
+    from app.ontology.context.pages import create_page, publish_page
+
+    _ensure_ontology_nodes(account_db)
+    foreign_domain = create_domain(account_db, "other-ws", name="Finance", parent_id=None, actor="u")
+    foreign_domain.status = "published"
+    account_db.flush()
+    grant(account_db, "other-ws", "editor", "manage_pages", domain_id=foreign_domain.id)
+    foreign_page = create_page(
+        account_db,
+        "other-ws",
+        domain_id=foreign_domain.id,
+        title="Foreign margin playbook",
+        description="foreign margin guidance",
+        body=None,
+        synonyms=[],
+        actor="u",
+    )
+    publish_page(account_db, foreign_page, user_id="editor", role="analyst")
+    account_db.flush()
+
+    hits = _snippet_hits(
+        account_db,
+        _snippet_hits_guard(user_id="member-u"),
+        "explain foreign margin guidance",
+    )
+    assert _narrator_lines(hits) == []
+
+
+def test_snippet_hits_denied_dashboard_body_not_leaked_through_table_key(account_db):
+    from app.ask.service import _snippet_hits
+    from app.governance.privileges import Privilege
+    from app.governance.securable import SecurableType
+    from app.ontology.models.ontology import OntologySnippet
+
+    _ensure_ontology_nodes(account_db)
+    shared = ("main", "sales", "revenue")
+    account_db.add(
+        OntologySnippet(
+            id="snip-table-revenue",
+            asset_kind="table",
+            catalog_name=shared[0],
+            schema_name=shared[1],
+            asset_name=shared[2],
+            full_name="main.sales.revenue",
+            title="Revenue table",
+            body="Allowed table revenue corpus.",
+            origin="auto",
+        )
+    )
+    account_db.add(
+        OntologySnippet(
+            id="snip-dash-revenue",
+            asset_kind="dashboard",
+            catalog_name=shared[0],
+            schema_name=shared[1],
+            asset_name=shared[2],
+            full_name="main.sales.revenue",
+            title="Revenue dashboard",
+            body="Denied dashboard corpus DASHBOARD_ONLY_TOKEN.",
+            origin="auto",
+        )
+    )
+    account_db.flush()
+
+    def can(privilege, securable):
+        if privilege not in (Privilege.SELECT, Privilege.BROWSE):
+            return False
+        if securable.type == SecurableType.DASHBOARD:
+            return False
+        return True
+
+    hits = _snippet_hits(
+        account_db,
+        _snippet_hits_guard(can_fn=can),
+        "explain dashboard only token",
+    )
+    assert _narrator_lines(hits) == []
+
+    allowed_hits = _snippet_hits(
+        account_db,
+        _snippet_hits_guard(can_fn=can),
+        "explain allowed table revenue corpus",
+    )
+    assert _narrator_lines(allowed_hits) == ["Allowed table revenue corpus."]
+
+
+def test_snippet_hits_stopword_question_returns_no_lines(account_db):
+    from app.ask.service import _snippet_hits
+    from tests.unit.test_workspace_ontology import _snippet
+
+    _ensure_ontology_nodes(account_db)
+    account_db.add(_snippet("snip-stop", title="Revenue table", body="revenue facts"))
+    account_db.flush()
+
+    hits = _snippet_hits(account_db, _snippet_hits_guard(), "what is the data")
+    assert _narrator_lines(hits) == []
+
+    hits = _snippet_hits(account_db, _snippet_hits_guard(), "widget inventory")
+    assert _narrator_lines(hits) == []
+
+
+def test_snippet_hits_page_line_uses_title_and_description_not_body(account_db):
+    from app.ask.service import _snippet_hits
+    from app.ontology.context.domains import create_domain
+    from app.ontology.context.grants import grant
+    from app.ontology.context.pages import create_page, publish_page
+
+    _ensure_ontology_nodes(account_db)
+    domain = create_domain(account_db, "ws", name="Finance", parent_id=None, actor="u")
+    domain.status = "published"
+    account_db.flush()
+    grant(account_db, "ws", "editor", "manage_pages", domain_id=domain.id)
+    body_marker = "BODY_MARKER_SHOULD_NOT_APPEAR_IN_NARRATOR"
+    page = create_page(
+        account_db,
+        "ws",
+        domain_id=domain.id,
+        title="Margin playbook",
+        description="Published margin description for ask.",
+        body=body_marker,
+        synonyms=[],
+        actor="u",
+    )
+    publish_page(account_db, page, user_id="editor", role="analyst")
+    account_db.flush()
+
+    hits = _snippet_hits(account_db, _snippet_hits_guard(), "explain margin description")
+    lines = _narrator_lines(hits)
+    assert len(lines) == 1
+    assert lines[0] == "Margin playbook: Published margin description for ask."
+    assert body_marker not in lines[0]

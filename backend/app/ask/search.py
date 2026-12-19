@@ -130,6 +130,58 @@ def rank_snippets(question: str, snippets: list[SnippetHit]) -> list[SnippetHit]
     return ordered[:SNIPPET_CAP]
 
 
+def page_context_line(title: str, description: str | None = None) -> str:
+    clean_title = (title or "").strip()
+    clean_description = (description or "").strip()
+    if clean_description:
+        return f"{clean_title}: {clean_description}"[:240]
+    return clean_title[:240]
+
+
+def rank_ask_snippets(
+    question: str,
+    pages: list,
+    ranked_snippets: list,
+    hits_by_snippet_id: dict[str, SnippetHit],
+    pages_by_id: dict[str, object],
+) -> list[SnippetHit]:
+    """Order snippet-bundle lines: visible Pages first, then snippets, via rank_context."""
+    from app.ontology.context.search import rank_context
+
+    if not tokens(question):
+        return []
+
+    try:
+        ranked = rank_context(question, pages, ranked_snippets)
+    except Exception:
+        return rank_snippets(question, list(hits_by_snippet_id.values()))
+
+    if not ranked:
+        return []
+
+    ordered: list[SnippetHit] = []
+    for hit in ranked:
+        if hit["kind"] == "page":
+            page = pages_by_id.get(hit["id"])
+            if page is None:
+                continue
+            ordered.append(
+                SnippetHit(
+                    id=f"page:{hit['id']}",
+                    title=hit.get("title") or getattr(page, "title", "") or "",
+                    line=page_context_line(
+                        getattr(page, "title", "") or "",
+                        getattr(page, "description", None),
+                    ),
+                )
+            )
+        elif hit["kind"] == "snippet":
+            snippet_hit = hits_by_snippet_id.get(str(hit["id"]))
+            if snippet_hit is not None:
+                ordered.append(snippet_hit)
+    return ordered
+
+
 def _version_key(name: str) -> tuple[int, ...]:
     found = _VERSION.findall(name or "")
     if not found:

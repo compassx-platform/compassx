@@ -1,10 +1,16 @@
 import hashlib
 import logging
 import uuid
-import time
 from datetime import datetime, timezone
 
+from fastapi import HTTPException
+
 from app.sql_warehouse.engine.router import get_adapter
+from app.sql_warehouse.query.metric_gate import (
+    MetricGateError,
+    gate_sql,
+    requires_metric_gate_before_cache,
+)
 from app.sql_warehouse.catalog.duckdb_resolver import build_duckdb_catalog_plan
 from app.sql_warehouse.query.json_values import to_json_value
 from app.sql_warehouse.query.query_record import QueryRecordStore
@@ -14,12 +20,68 @@ from app.sql_warehouse.warehouse.resource_policy import enforce_policy
 logger = logging.getLogger(__name__)
 
 
+def _sql_cache_hash(
+    sql: str,
+    *,
+    max_rows: int,
+    catalog: str | None,
+    schema_name: str | None,
+) -> str:
+    cache_key_content = f"{sql}__limit={max_rows}__cat={catalog}__sch={schema_name}"
+    return hashlib.sha256(cache_key_content.encode("utf-8")).hexdigest()
+
+
 class QueryExecutor:
     def __init__(self, db, data_db=None):
         self.db = db
         self.data_db = data_db or db
         self.records = QueryRecordStore(self.data_db)
         self.cache = result_cache
+
+    async def _return_cache_hit(
+        self,
+        *,
+        query_id: str,
+        warehouse,
+        user_id: str,
+        session_id: str | None,
+        sql_text: str,
+        sql_hash: str,
+        source: str,
+        dashboard_id: str | None,
+        dataset_id: str | None,
+        run_by_user_id: str | None,
+        run_by_user_name: str | None,
+        cached: dict,
+    ) -> dict:
+        logger.info(
+            "query_cache_hit",
+            extra={"sql_hash": sql_hash, "warehouse_id": warehouse.id},
+        )
+        self.records.create(
+            id=query_id,
+            warehouse_id=warehouse.id,
+            user_id=user_id,
+            session_id=session_id,
+            sql_text=sql_text,
+            sql_hash=sql_hash,
+            status="succeeded",
+            engine=warehouse.engine,
+            source=source,
+            dashboard_id=dashboard_id,
+            dataset_id=dataset_id,
+            run_by_user_id=run_by_user_id,
+            run_by_user_name=run_by_user_name,
+            cache_hit=True,
+            rows_returned=cached.get("rows_returned", 0),
+            duration_ms=0,
+        )
+        return {
+            **cached,
+            "query_id": query_id,
+            "warehouse_id": str(warehouse.id),
+            "cache_hit": True,
+        }
 
     async def run(
         self,
@@ -35,37 +97,44 @@ class QueryExecutor:
         dataset_id: str | None = None,
         run_by_user_id: str | None = None,
         run_by_user_name: str | None = None,
+        workspace_id: str | None = None,
+        metric_views: set[tuple[str, str, str]] | None = None,
     ) -> dict:
-        start = time.monotonic()
-        cache_key_content = f"{sql}__limit={max_rows}__cat={catalog}__sch={schema_name}"
-        sql_hash = hashlib.sha256(cache_key_content.encode("utf-8")).hexdigest()
+        original_sql = sql
+        views = metric_views or set()
+        catalog_value = catalog or ""
+        schema_value = schema_name or ""
+        original_sql_hash = _sql_cache_hash(
+            original_sql,
+            max_rows=max_rows,
+            catalog=catalog,
+            schema_name=schema_name,
+        )
+        needs_gate_before_cache = requires_metric_gate_before_cache(
+            original_sql,
+            metric_views=views,
+            catalog=catalog_value,
+            schema=schema_value,
+        )
         enforce_policy(warehouse, self.records)
 
-        # Check cache
-        if not session_id:
-            cached = await self.cache.get(sql_hash, str(warehouse.id))
+        if not session_id and not needs_gate_before_cache:
+            cached = await self.cache.get(original_sql_hash, str(warehouse.id))
             if cached:
-                logger.info("query_cache_hit", extra={"sql_hash": sql_hash, "warehouse_id": warehouse.id})
-                query_id = str(uuid.uuid4())
-                self.records.create(
-                    id=query_id,
-                    warehouse_id=warehouse.id,
+                return await self._return_cache_hit(
+                    query_id=str(uuid.uuid4()),
+                    warehouse=warehouse,
                     user_id=user_id,
                     session_id=session_id,
-                    sql_text=sql,
-                    sql_hash=sql_hash,
-                    status="succeeded",
-                    engine=warehouse.engine,
+                    sql_text=original_sql,
+                    sql_hash=original_sql_hash,
                     source=source,
                     dashboard_id=dashboard_id,
                     dataset_id=dataset_id,
                     run_by_user_id=run_by_user_id,
                     run_by_user_name=run_by_user_name,
-                    cache_hit=True,
-                    rows_returned=cached.get("rows_returned", 0),
-                    duration_ms=0,
+                    cached=cached,
                 )
-                return {**cached, "query_id": query_id, "warehouse_id": str(warehouse.id), "cache_hit": True}
 
         query_id = str(uuid.uuid4())
         self.records.create(
@@ -73,8 +142,8 @@ class QueryExecutor:
             warehouse_id=warehouse.id,
             user_id=user_id,
             session_id=session_id,
-            sql_text=sql,
-            sql_hash=sql_hash,
+            sql_text=original_sql,
+            sql_hash=original_sql_hash,
             status="queued",
             engine=warehouse.engine,
             source=source,
@@ -85,6 +154,58 @@ class QueryExecutor:
             cache_hit=False,
         )
         self.records.register_active(query_id, warehouse.id, query_id)
+        try:
+            sql = gate_sql(
+                engine=warehouse.engine,
+                sql=original_sql,
+                metric_views=views,
+                catalog=catalog_value,
+                schema=schema_value,
+                workspace_id=workspace_id or "",
+            )
+        except MetricGateError as exc:
+            self.records.set_status(
+                query_id,
+                "failed",
+                error_message=exc.sentence,
+                completed_at=datetime.now(timezone.utc),
+            )
+            self.records.deregister_active(query_id)
+            raise HTTPException(status_code=400, detail=exc.sentence) from exc
+
+        executed_sql_hash = _sql_cache_hash(
+            sql,
+            max_rows=max_rows,
+            catalog=catalog,
+            schema_name=schema_name,
+        )
+        if not session_id:
+            cached = await self.cache.get(executed_sql_hash, str(warehouse.id))
+            if cached:
+                self.records.set_status(
+                    query_id,
+                    "succeeded",
+                    rows_returned=cached.get("rows_returned", 0),
+                    duration_ms=0,
+                    completed_at=datetime.now(timezone.utc),
+                    result_payload=cached,
+                    cache_hit=True,
+                )
+                self.records.deregister_active(query_id)
+                logger.info(
+                    "query_cache_hit",
+                    extra={
+                        "sql_hash": executed_sql_hash,
+                        "warehouse_id": warehouse.id,
+                    },
+                )
+                return {
+                    **cached,
+                    "query_id": query_id,
+                    "warehouse_id": str(warehouse.id),
+                    "cache_hit": True,
+                }
+
         policy = warehouse.resource_policy or {}
         adapter = get_adapter(warehouse)
         self.records.set_status(query_id, "running", started_at=datetime.now(timezone.utc))
@@ -128,7 +249,7 @@ class QueryExecutor:
             "query_analysis": result.query_analysis,
         }
         if rows and len(rows) <= 10000:
-            await self.cache.set(sql_hash, str(warehouse.id), payload)
+            await self.cache.set(executed_sql_hash, str(warehouse.id), payload)
         self.records.set_status(
             query_id,
             "succeeded",

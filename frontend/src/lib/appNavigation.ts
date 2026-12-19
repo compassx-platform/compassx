@@ -1,6 +1,6 @@
 import { useCallback, type ElementType } from 'react';
 import { useLocation, useNavigate, useParams, type NavigateOptions, type To } from 'react-router-dom';
-import { Activity, BookOpen, BrainCircuit, Briefcase, Cable, Compass, Database, History, Home, LayoutDashboard, LayoutGrid, Network, NotebookPen, TerminalSquare, Warehouse, Zap } from 'lucide-react';
+import { Activity, BookOpen, BookMarked, BrainCircuit, Briefcase, Cable, Compass, Database, History, Home, LayoutDashboard, LayoutGrid, Network, NotebookPen, TerminalSquare, Warehouse, Zap } from 'lucide-react';
 
 export const APP_IDS = ['platform', 'apps', 'portal'] as const;
 export type AppId = (typeof APP_IDS)[number];
@@ -57,7 +57,8 @@ const PLATFORM_NAV_GROUPS: NavGroup[] = [
     items: [
       { to: '/ai-gateway', icon: BrainCircuit, label: 'AI Gateway', end: false },
       { to: '/agent-runtime', icon: TerminalSquare, label: 'Agent Runtime', end: false },
-      { to: '/ontology', icon: Network, label: 'Ontology', end: false },
+      { to: '/ontology', icon: Network, label: 'Ontology', end: true },
+      { to: '/ontology/manager', icon: BookMarked, label: 'Ontology Manager', end: true },
       { to: '/connections', icon: Cable, label: 'Connections', end: false },
     ],
   },
@@ -102,6 +103,7 @@ export const APP_DEFINITIONS: Record<AppId, AppDefinition> = {
       '/voice-traces',
       '/ai-gateway',
       '/ontology',
+      '/ontology/manager',
       '/topology',
       '/data-catalog',
       '/sql-warehouse',

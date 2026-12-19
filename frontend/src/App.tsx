@@ -36,6 +36,7 @@ import SkillBuilderPage from '@/modules/agents/pages/SkillBuilderPage';
 import AgentChatPage from '@/modules/agents/pages/AgentChatPage';
 import AgentRuntimePage from '@/modules/agents/pages/AgentRuntimePage';
 import OntologyPage from '@/modules/ontology/pages/OntologyPage';
+import OntologyManagerPage from '@/modules/ontology/manager/OntologyManagerPage';
 import ConnectionsPage from '@/modules/agents/pages/ConnectionsPage';
 import CreateConnectionPage from '@/modules/agents/pages/CreateConnectionPage';
 import DBConnectionsPage from '@/modules/agents/pages/DBConnectionsPage';
@@ -299,6 +300,7 @@ export default function App() {
               <Route path="/account-settings"    element={<Navigate to="/account?tab=settings" replace />} />
               <Route path="/account/workspaces/:workspaceId/members" element={<UMSuspense><WorkspaceMembersPage /></UMSuspense>} />
               <Route path="/design-system"        element={<DesignSystemShowcasePage />} />
+              <Route path="/ontology/manager"     element={<OntologyManagerPage />} />
               <Route path="/ontology"             element={<OntologyPage />} />
               <Route path="/topology"             element={<OntologyPage />} />
               {/* Root: try new entry-point resolution, fall back to legacy workspace routing */}
@@ -350,6 +352,7 @@ export default function App() {
                   <Route path="agents/:agentId/chat/:sessionId" element={<AgentChatPage />} />
                   <Route path="ai-gateway/skills/:skillId" element={<SkillBuilderPage />} />
                   <Route path="ai-gateway" element={<AIGatewayPage />} />
+                  <Route path="ontology/manager" element={<OntologyManagerPage />} />
                   <Route path="ontology" element={<OntologyPage />} />
                   <Route path="topology" element={<OntologyPage />} />
                   <Route path="connections" element={<ConnectionsPage />} />

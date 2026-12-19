@@ -35,4 +35,5 @@ site/
 !.env.example
 aks_hotpatch/
 scratch/
+.worktrees/
 

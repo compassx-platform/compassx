@@ -23,6 +23,9 @@ enterpriseGateway:
 computePool:
   enabled: false
 
+metrics:
+  enabled: false
+
 externalStorage:
   backend: local
 

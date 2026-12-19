@@ -64,6 +64,7 @@ from app.workspace import data_models as workspace_data_models  # noqa: E402, F4
 from app.catalog import search_models as catalog_search_models  # noqa: E402, F401  (catalog_search_*)
 from app.ingestion import models as ingestion_models  # noqa: E402, F401
 from app.ontology.models import ontology as ontology_models  # noqa: E402, F401
+from app.ontology.context import models as ontology_context_models  # noqa: E402, F401
 from app.models import (
     app as _app_models,
     app_task as _app_task_models,
@@ -102,6 +103,7 @@ from app.dashboards.routes import dashboard_routes  # noqa: E402
 from app.notebooks.routes import notebook_routes  # noqa: E402
 from app.notebooks.routes import jupyter_proxy  # noqa: E402
 from app.sql_warehouse import routes as sql_warehouse_routes  # noqa: E402
+from app.sql_warehouse.internal_metrics import router as internal_metrics_router  # noqa: E402
 from app.workspace import auth_routes as workspace_auth_routes  # noqa: E402
 from app.workspace import account_routes as workspace_account_routes  # noqa: E402
 from app.workspace import workspace_routes as workspace_ws_routes  # noqa: E402
@@ -546,6 +548,14 @@ async def lifespan(app: FastAPI):
                 ontology_models.OntologyEdge.__table__,
                 ontology_models.OntologySnippet.__table__,
                 ontology_models.OntologyAssetOpen.__table__,
+                ontology_context_models.OntologyDomain.__table__,
+                ontology_context_models.OntologyDomainAsset.__table__,
+                ontology_context_models.OntologyPage.__table__,
+                ontology_context_models.OntologyPageAsset.__table__,
+                ontology_context_models.OntologyGrant.__table__,
+                ontology_context_models.OntologyCertification.__table__,
+                ontology_context_models.OntologyMetricView.__table__,
+                ontology_context_models.OntologyFeedback.__table__,
             ])
             _ont_db = AccountSessionLocal()
             try:
@@ -717,6 +727,7 @@ app.include_router(jupyter_proxy.router)
 app.include_router(dashboard_routes.router)
 app.include_router(monitoring_routes.router)
 app.include_router(sql_warehouse_routes.router)
+app.include_router(internal_metrics_router)
 app.include_router(app_routes.router)
 app.include_router(app_task_routes.router)
 app.include_router(portal_routes.router)
@@ -760,6 +771,8 @@ app.include_router(ingestion_router)
 
 from app.ontology.routes import router as ontology_router  # noqa: E402
 app.include_router(ontology_router)
+from app.ontology.context.routes import router as ontology_context_router  # noqa: E402
+app.include_router(ontology_context_router)
 
 from services.enterprise_gateway.router import router as eg_router  # noqa: E402
 from services.airflow.router import router as airflow_router  # noqa: E402

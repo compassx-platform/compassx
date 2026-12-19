@@ -1,0 +1,61 @@
+{{- if .Values.metrics.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "compassx.metricsFullname" . }}
+  labels:
+    {{- include "compassx.labels" . | nindent 4 }}
+    app.kubernetes.io/component: metrics
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "compassx.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: metrics
+  template:
+    metadata:
+      labels:
+        {{- include "compassx.labels" . | nindent 8 }}
+        app.kubernetes.io/component: metrics
+    spec:
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: metrics
+          image: "{{ .Values.global.imageRegistry | default "" }}{{ if .Values.global.imageRegistry }}/{{ end }}{{ .Values.backend.image.repository }}:{{ .Values.backend.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.backend.image.pullPolicy }}
+          command:
+            - python
+            - -m
+            - app.metrics
+          ports:
+            - name: http
+              containerPort: {{ .Values.metrics.service.targetPort | default 8090 }}
+              protocol: TCP
+          env:
+            - name: METRIC_SERVICE_TOKEN
+              value: {{ .Values.metrics.token | default .Values.secrets.internalSecret | quote }}
+            - name: WAREHOUSE_INTERNAL_URL
+              value: {{ printf "http://%s:8000" (include "compassx.backendFullname" .) | quote }}
+            - name: PG_HOST
+              value: {{ include "compassx.postgresHost" . | quote }}
+            - name: PG_PORT
+              value: {{ include "compassx.postgresPort" . | quote }}
+            - name: PG_USER
+              value: {{ include "compassx.postgresUser" . | quote }}
+            - name: PG_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "compassx.postgresSecretName" . }}
+                  key: {{ include "compassx.postgresSecretKey" . }}
+            - name: SYSTEM_DB_NAME
+              value: {{ .Values.backend.env.SYSTEM_DB_NAME | quote }}
+            - name: DATA_DB_NAME
+              value: {{ .Values.backend.env.DATA_DB_NAME | quote }}
+          resources:
+            {{- toYaml .Values.metrics.resources | nindent 12 }}
+      nodeSelector:
+        {{- toYaml (.Values.metrics.nodeSelector | default (dict "kubernetes.azure.com/agentpool" "systempoolv2")) | nindent 8 }}
+{{- end }}

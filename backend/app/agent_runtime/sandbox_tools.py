@@ -98,6 +98,298 @@ def _session_actor(session) -> str | None:
     return None
 
 
+def _runtime_guard(account_db, system_db, session):
+    """Principal, workspace role, and guard for sandbox-hosted platform tools."""
+    from app.governance.dependencies import Guard, _group_ids
+    from app.governance.resolver import Principal, load_permission_set
+
+    user_id = _session_actor(session)
+    workspace_id = str(session.workspace_id)
+    role = _workspace_role(account_db, system_db, workspace_id, user_id) if user_id else None
+    principal = Principal(
+        id=user_id or "",
+        type="user",
+        group_ids=_group_ids(account_db, user_id) if user_id else (),
+        workspace_roles={workspace_id: role} if role else {},
+    )
+    guard = Guard(
+        load_permission_set(system_db, principal, workspace_id),
+        system_db,
+        principal,
+        workspace_id,
+    )
+    return guard, user_id, role
+
+
+def _workspace_visible_catalog_names(account_db, workspace_id: str) -> set[str]:
+    """Catalog names a workspace may list, matching CatalogMetadataAPI.list_catalogs."""
+    from sqlalchemy import select
+
+    from app.catalog.models import CatalogWorkspaceBinding, UnifiedCatalog
+
+    stmt = (
+        select(UnifiedCatalog.name)
+        .order_by(UnifiedCatalog.name)
+        .outerjoin(CatalogWorkspaceBinding)
+        .where(
+            (UnifiedCatalog.all_workspaces.is_(True))
+            | (CatalogWorkspaceBinding.workspace_id == workspace_id)
+        )
+    )
+    return set(account_db.scalars(stmt).all())
+
+
+def _ontology_search_can(guard):
+    from app.governance.privileges import Privilege
+    from app.governance.securable import Securable
+    from app.ontology.snippets.store import privilege_for, securable_for
+
+    def can(action: str, catalog: str, schema: str, name: str, kind: str) -> bool:
+        if action != "USE_CATALOG":
+            return False
+        if not guard.can(Privilege.USE, Securable.catalog_(catalog)):
+            return False
+        if not guard.can(Privilege.USE, Securable.schema_(catalog, schema)):
+            return False
+        return guard.can(privilege_for(kind), securable_for(kind, catalog, schema, name))
+
+    return can
+
+
+def _domain_row(domain) -> dict[str, Any]:
+    return {
+        "id": domain.id,
+        "workspace_id": domain.workspace_id,
+        "parent_id": domain.parent_id,
+        "name": domain.name,
+        "display_name": domain.display_name,
+        "subtitle": domain.subtitle,
+        "description": domain.description,
+        "status": domain.status,
+        "is_general": domain.is_general,
+        "depth": domain.depth,
+    }
+
+
+async def ontology_search_tool(session, arguments: dict[str, Any]) -> dict[str, Any]:
+    question = str((arguments or {}).get("question") or "").strip()
+    if not question:
+        raise HTTPException(status_code=400, detail="A question is required.")
+    user_id = _session_actor(session)
+    if not user_id or not session.workspace_id:
+        return {"hits": [], "message": "Nova cannot search ontology until the person sends a message from Agent Runtime."}
+    from app.database import AccountSessionLocal, SystemSessionLocal
+    from app.ontology.context.search import search_context
+
+    if AccountSessionLocal is None or SystemSessionLocal is None:
+        raise HTTPException(status_code=503, detail="Database is unavailable.")
+    account_db = AccountSessionLocal()
+    system_db = SystemSessionLocal()
+    try:
+        workspace_id = str(session.workspace_id)
+        guard, _, role = _runtime_guard(account_db, system_db, session)
+        role = role or ""
+        hits = search_context(
+            account_db,
+            workspace_id,
+            user_id,
+            role,
+            question,
+            str(session.id),
+            can=_ontology_search_can(guard),
+            visible_catalogs=_workspace_visible_catalog_names(account_db, workspace_id),
+        )
+        account_db.commit()
+        return {"hits": hits}
+    finally:
+        account_db.close()
+        system_db.close()
+
+
+async def ontology_list_domains_tool(session, arguments: dict[str, Any]) -> dict[str, Any]:
+    _ = arguments
+    user_id = _session_actor(session)
+    if not user_id or not session.workspace_id:
+        return {"domains": []}
+    from app.database import AccountSessionLocal, SystemSessionLocal
+    from app.ontology.context.search import list_domains
+
+    if AccountSessionLocal is None or SystemSessionLocal is None:
+        raise HTTPException(status_code=503, detail="Database is unavailable.")
+    account_db = AccountSessionLocal()
+    system_db = SystemSessionLocal()
+    try:
+        _, _, role = _runtime_guard(account_db, system_db, session)
+        rows = list_domains(account_db, str(session.workspace_id), user_id, role or "")
+        return {"domains": [_domain_row(domain) for domain in rows]}
+    finally:
+        account_db.close()
+        system_db.close()
+
+
+async def ontology_get_asset_info_tool(session, arguments: dict[str, Any]) -> dict[str, Any]:
+    from sqlalchemy.orm import joinedload
+
+    from app.catalog.models import UnifiedCatalogNotebook, UnifiedCatalogSchema, UnifiedCatalogTable
+    from app.governance.privileges import Privilege
+    from app.governance.securable import Securable
+    from app.ontology.context.models import OntologyPage
+    from app.ontology.context.pages import PageError, UNAVAILABLE_MESSAGE, visible_page
+
+    asset_kind = str((arguments or {}).get("asset_kind") or "").strip().lower()
+    asset_id = str((arguments or {}).get("asset_id") or "").strip()
+    if not asset_kind or not asset_id:
+        raise HTTPException(status_code=400, detail="asset_kind and asset_id are required.")
+    user_id = _session_actor(session)
+    if not user_id or not session.workspace_id:
+        return {"message": "That asset is not available."}
+    from app.database import AccountSessionLocal, SystemSessionLocal
+
+    if AccountSessionLocal is None or SystemSessionLocal is None:
+        raise HTTPException(status_code=503, detail="Database is unavailable.")
+    account_db = AccountSessionLocal()
+    system_db = SystemSessionLocal()
+    try:
+        workspace_id = str(session.workspace_id)
+        guard, _, role = _runtime_guard(account_db, system_db, session)
+        role = role or ""
+        if asset_kind == "page":
+            page = account_db.get(OntologyPage, asset_id)
+            if page is None or page.workspace_id != workspace_id:
+                return {"message": "That asset is not available."}
+            try:
+                visible_page(account_db, page, user_id=user_id, role=role)
+            except PageError:
+                return {"message": UNAVAILABLE_MESSAGE}
+            return {"asset_kind": "page", "id": page.id, "title": page.title, "body": page.body}
+        if asset_kind == "table":
+            table = (
+                account_db.query(UnifiedCatalogTable)
+                .options(
+                    joinedload(UnifiedCatalogTable.schema).joinedload(UnifiedCatalogSchema.catalog),
+                    joinedload(UnifiedCatalogTable.columns),
+                )
+                .filter(UnifiedCatalogTable.id == asset_id)
+                .first()
+            )
+            if table is None or table.schema is None or table.schema.catalog is None:
+                return {"message": "That asset is not available."}
+            catalog = table.schema.catalog
+            visible_catalogs = _workspace_visible_catalog_names(account_db, workspace_id)
+            if not guard.can(
+                Privilege.BROWSE,
+                Securable.table(catalog.name, table.schema.name, table.name),
+            ):
+                return {"message": "That asset is not available."}
+            if catalog.name not in visible_catalogs:
+                return {"message": "That asset is not available."}
+            columns = sorted(table.columns or [], key=lambda column: column.ordinal)
+            return {
+                "asset_kind": "table",
+                "id": table.id,
+                "columns": [{"name": column.name, "data_type": column.data_type} for column in columns],
+                "comment": table.description or "",
+            }
+        if asset_kind == "notebook":
+            notebook = account_db.get(UnifiedCatalogNotebook, asset_id)
+            if notebook is None:
+                return {"message": "That asset is not available."}
+            visible_catalogs = _workspace_visible_catalog_names(account_db, workspace_id)
+            if not guard.can(
+                Privilege.BROWSE,
+                Securable.notebook(notebook.catalog_name, notebook.schema_name, notebook.name),
+            ):
+                return {"message": "That asset is not available."}
+            if notebook.catalog_name not in visible_catalogs:
+                return {"message": "That asset is not available."}
+            return {"asset_kind": "notebook", "id": notebook.id, "name": notebook.name}
+        return {"message": "That asset is not available."}
+    finally:
+        account_db.close()
+        system_db.close()
+
+
+async def ontology_create_page_tool(session, arguments: dict[str, Any]) -> dict[str, Any]:
+    from app.ontology.context.grants import GrantError
+    from app.ontology.context.pages import PageError, create_page
+
+    domain_id = str((arguments or {}).get("domain_id") or "").strip()
+    title = str((arguments or {}).get("title") or "").strip()
+    if not domain_id or not title:
+        raise HTTPException(status_code=400, detail="domain_id and title are required.")
+    user_id = _session_actor(session)
+    if not user_id or not session.workspace_id:
+        raise HTTPException(status_code=400, detail="A runtime user is required.")
+    description = (arguments or {}).get("description")
+    body = (arguments or {}).get("body")
+    synonyms = (arguments or {}).get("synonyms")
+    if synonyms is not None and not isinstance(synonyms, list):
+        synonyms = None
+    from app.database import AccountSessionLocal, SystemSessionLocal
+
+    if AccountSessionLocal is None or SystemSessionLocal is None:
+        raise HTTPException(status_code=503, detail="Database is unavailable.")
+    account_db = AccountSessionLocal()
+    system_db = SystemSessionLocal()
+    try:
+        _, _, role = _runtime_guard(account_db, system_db, session)
+        try:
+            page = create_page(
+                account_db,
+                str(session.workspace_id),
+                domain_id=domain_id,
+                title=title,
+                description=str(description) if description is not None else None,
+                body=str(body) if body is not None else None,
+                synonyms=synonyms,
+                actor=user_id,
+            )
+        except (PageError, GrantError) as exc:
+            return {"message": str(exc)}
+        account_db.commit()
+        return {"id": page.id, "status": page.status}
+    finally:
+        account_db.close()
+        system_db.close()
+
+
+async def ontology_submit_feedback_tool(session, arguments: dict[str, Any]) -> dict[str, Any]:
+    from app.ontology.context.search import submit_feedback
+
+    cited = (arguments or {}).get("cited")
+    if not isinstance(cited, list):
+        raise HTTPException(status_code=400, detail="cited is required.")
+    useful = (arguments or {}).get("useful")
+    if useful is not None and not isinstance(useful, bool):
+        useful = None
+    user_id = _session_actor(session)
+    if not user_id or not session.workspace_id:
+        return {"message": "No feedback row exists for this turn."}
+    from app.database import AccountSessionLocal, SystemSessionLocal
+
+    if AccountSessionLocal is None or SystemSessionLocal is None:
+        raise HTTPException(status_code=503, detail="Database is unavailable.")
+    account_db = AccountSessionLocal()
+    system_db = SystemSessionLocal()
+    try:
+        try:
+            submit_feedback(
+                account_db,
+                str(session.workspace_id),
+                user_id,
+                str(session.id),
+                cited,
+                useful,
+            )
+        except ValueError as exc:
+            return {"message": str(exc)}
+        account_db.commit()
+        return {"ok": True}
+    finally:
+        account_db.close()
+        system_db.close()
+
+
 def answer_payload(conversation: dict) -> dict:
     """The part of an Ask turn Nova shows in the runtime chat."""
     assistant = None
@@ -263,6 +555,16 @@ async def execute_platform_tool(request: Request, body: dict[str, Any]) -> dict[
         return file_task_from_session(session, arguments)
     if name == "answer_from_data":
         return await answer_from_data(session, arguments)
+    if name == "ontology_search":
+        return await ontology_search_tool(session, arguments)
+    if name == "ontology_list_domains":
+        return await ontology_list_domains_tool(session, arguments)
+    if name == "ontology_get_asset_info":
+        return await ontology_get_asset_info_tool(session, arguments)
+    if name == "ontology_create_page":
+        return await ontology_create_page_tool(session, arguments)
+    if name == "ontology_submit_feedback":
+        return await ontology_submit_feedback_tool(session, arguments)
     db = SystemSessionLocal()
     try:
         agent = ensure_nova_agent(db, session.workspace_id)

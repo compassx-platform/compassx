@@ -106,6 +106,21 @@ async def test_platform_manager_rejects_service_outside_mode():
     assert docker.started == []
 
 
+def test_backend_compose_mapping_full_mode_includes_metrics():
+    mode = load_deployment_mode("full")
+    assert _to_compose_services(["backend"], mode) == ["backend", "metrics"]
+
+
+def test_backend_compose_mapping_app_mode_excludes_metrics():
+    mode = load_deployment_mode("app")
+    assert _to_compose_services(["backend"], mode) == ["backend"]
+    assert "metrics" not in _to_compose_services(["postgres", "backend", "frontend"], mode)
+
+
+def test_backend_compose_mapping_without_mode_includes_metrics():
+    assert _to_compose_services(["backend"]) == ["backend", "metrics"]
+
+
 def test_compose_mapping_includes_airflow_and_mlflow_helpers():
     assert _to_compose_services(["airflow"]) == [
         "jobs-runner-image",

@@ -7,7 +7,8 @@ import logging
 from datetime import datetime, timezone
 
 from fastapi import HTTPException
-from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import Session, defer, load_only
 
 from app.agents.routes._authz import visible_agents
 from app.agents.services.agent.orchestrator import orchestrate_stream
@@ -23,8 +24,8 @@ from app.ask.search import (
     TableContext,
     dashboard_matches,
     first_line,
+    rank_ask_snippets,
     rank_hits,
-    rank_snippets,
 )
 from app.ask.sql_guard import statement_error
 from app.ask.turn import (
@@ -52,6 +53,11 @@ from app.governance.privileges import Privilege
 from app.governance.securable import Securable
 from app.models.agents import Agent, ChatSession
 from app.models.dashboard import Dashboard
+from app.ontology.context.grants import build_grant_checker, load_principal_grant_context
+from app.ontology.context.models import OntologyCertification, OntologyDomain, OntologyPage
+from app.ontology.context.pages import PageError, visible_page
+from app.ontology.context.search import RankPage, RankSnippet
+from app.ontology.models.ontology import OntologySnippet
 from app.ontology.snippets.store import list_snippets, privilege_for, securable_for
 from app.sql_warehouse.models import SqlWarehouse
 from app.sql_warehouse.query.executor import QueryExecutor
@@ -128,6 +134,73 @@ def get_conversation(db: Session, guard: Guard, user_id: str, conversation_id: i
     return conversation_payload(row, messages)
 
 
+def _certification_map(account_db: Session, workspace_id: str) -> dict[tuple[str, str], str]:
+    rows = account_db.execute(
+        select(OntologyCertification).where(OntologyCertification.workspace_id == workspace_id)
+    ).scalars()
+    return {(row.asset_kind, row.asset_id): row.status for row in rows}
+
+
+def _visible_ask_pages(account_db: Session, guard: Guard) -> tuple[list[RankPage], dict[str, OntologyPage]]:
+    user_id = guard.principal.id
+    role = guard.principal.workspace_role(guard.workspace_id) or "analyst"
+    domains = list(
+        account_db.execute(
+            select(OntologyDomain).where(OntologyDomain.workspace_id == guard.workspace_id)
+        ).scalars()
+    )
+    principal_grants, domains_by_id = load_principal_grant_context(
+        account_db, guard.workspace_id, user_id, domains
+    )
+    grant_checker = build_grant_checker(
+        principal_grants, role, guard.workspace_id, domains_by_id
+    )
+    certs = _certification_map(account_db, guard.workspace_id)
+    visible_pages: list[RankPage] = []
+    pages_by_id: dict[str, OntologyPage] = {}
+    page_rows = account_db.execute(
+        select(OntologyPage)
+        .where(OntologyPage.workspace_id == guard.workspace_id)
+        .options(
+            load_only(
+                OntologyPage.id,
+                OntologyPage.workspace_id,
+                OntologyPage.domain_id,
+                OntologyPage.status,
+                OntologyPage.owner_id,
+                OntologyPage.title,
+                OntologyPage.description,
+                OntologyPage.synonyms,
+            ),
+            defer(OntologyPage.body),
+        )
+    ).scalars()
+    for page in page_rows:
+        try:
+            visible_page(
+                account_db,
+                page,
+                user_id=user_id,
+                role=role,
+                grant_checker=grant_checker,
+            )
+        except PageError:
+            continue
+        certification = certs.get(("page", page.id))
+        visible_pages.append(RankPage(page=page, certification=certification))
+        pages_by_id[page.id] = page
+    return visible_pages, pages_by_id
+
+
+def _row_asset_key(row: dict) -> tuple[str, str, str, str] | None:
+    kind = row.get("asset_kind")
+    full_name = row.get("full_name") or ""
+    parts = full_name.split(".")
+    if not kind or len(parts) != 3:
+        return None
+    return (str(kind), parts[0], parts[1], parts[2])
+
+
 def _snippet_hits(account_db: Session, guard: Guard, question: str) -> list[SnippetHit]:
     def can(privilege, catalog, schema, name, kind):
         try:
@@ -140,11 +213,53 @@ def _snippet_hits(account_db: Session, guard: Guard, question: str) -> list[Snip
     except Exception:
         logger.exception("Ask could not read ontology snippets")
         return []
-    hits = [
-        SnippetHit(id=str(row.get("full_name") or row.get("title") or index), title=row.get("title") or "", line=first_line(row.get("body") or ""))
-        for index, row in enumerate(rows)
-    ]
-    return rank_snippets(question, hits)
+
+    rows_by_key: dict[tuple[str, str, str, str], dict] = {}
+    for row in rows:
+        key = _row_asset_key(row)
+        if key is not None:
+            rows_by_key[key] = row
+    wanted_keys = frozenset(rows_by_key)
+    snippet_models = (
+        [
+            snippet
+            for snippet in account_db.query(OntologySnippet).all()
+            if (snippet.asset_kind, snippet.catalog_name, snippet.schema_name, snippet.asset_name) in wanted_keys
+        ]
+        if wanted_keys
+        else []
+    )
+    certs = _certification_map(account_db, guard.workspace_id)
+    hits_by_snippet_id: dict[str, SnippetHit] = {}
+    ranked_snippets: list[RankSnippet] = []
+    for snippet in snippet_models:
+        row = rows_by_key.get(
+            (snippet.asset_kind, snippet.catalog_name, snippet.schema_name, snippet.asset_name)
+        )
+        if row is None:
+            continue
+        hit = SnippetHit(
+            id=str(row.get("full_name") or row.get("title") or snippet.id),
+            title=row.get("title") or "",
+            line=first_line(row.get("body") or ""),
+        )
+        hits_by_snippet_id[snippet.id] = hit
+        certification = certs.get((snippet.asset_kind, snippet.id))
+        ranked_snippets.append(RankSnippet(snippet=snippet, certification=certification))
+
+    try:
+        visible_pages, pages_by_id = _visible_ask_pages(account_db, guard)
+    except Exception:
+        logger.exception("Ask could not read ontology pages")
+        visible_pages, pages_by_id = [], {}
+
+    return rank_ask_snippets(
+        question,
+        visible_pages,
+        ranked_snippets,
+        hits_by_snippet_id,
+        pages_by_id,
+    )
 
 
 def _dashboards(account_db: Session, guard: Guard) -> list[AssetHit]:
