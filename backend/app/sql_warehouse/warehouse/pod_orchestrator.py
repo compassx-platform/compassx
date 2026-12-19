@@ -62,9 +62,9 @@ class WarehousePodOrchestrator:
             "WAREHOUSE_ID": str(warehouse.id),
             "WAREHOUSE_NAME": str(warehouse.name),
             "WORKSPACE_ID": str(warehouse.workspace_id or ""),
-            "AWS_ENDPOINT_URL": f"http://{compute_settings.MINIO_ENDPOINT}",
-            "AWS_ACCESS_KEY_ID": compute_settings.MINIO_ACCESS_KEY,
-            "AWS_SECRET_ACCESS_KEY": compute_settings.MINIO_SECRET_KEY,
+            "AWS_ENDPOINT_URL": f"http://{compute_settings.RUSTFS_ENDPOINT}",
+            "AWS_ACCESS_KEY_ID": compute_settings.RUSTFS_ACCESS_KEY,
+            "AWS_SECRET_ACCESS_KEY": compute_settings.RUSTFS_SECRET_KEY,
             "AWS_DEFAULT_REGION": "us-east-1",
         }
 

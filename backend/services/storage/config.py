@@ -10,8 +10,8 @@ class StorageSettings(BaseSettings):
         extra="ignore",
     )
 
-    STORAGE_BACKEND: str = "minio"
-    STORAGE_DAGS_BACKEND: str = "minio"
+    STORAGE_BACKEND: str = "rustfs"
+    STORAGE_DAGS_BACKEND: str = "rustfs"
     STORAGE_DAGS_BUCKET: str = "compassx-dags"
     STORAGE_DAGS_PREFIX: str = "dags/"
     STORAGE_OUTPUTS_BUCKET: str = "compassx-outputs"
@@ -19,11 +19,11 @@ class StorageSettings(BaseSettings):
     STORAGE_NOTEBOOKS_BUCKET: str = "compassx-notebooks"
     STORAGE_NOTEBOOKS_PREFIX: str = "notebooks/"
 
-    MINIO_INTERNAL_ENDPOINT: str = "http://seaweedfs:9000"
-    MINIO_EXTERNAL_ENDPOINT: str = "http://127.0.0.1:9000"
-    MINIO_ACCESS_KEY: str = "minioadmin"
-    MINIO_SECRET_KEY: str = "minioadmin"
-    MINIO_REGION: str = "us-east-1"
+    RUSTFS_INTERNAL_ENDPOINT: str = "http://rustfs:9000"
+    RUSTFS_EXTERNAL_ENDPOINT: str = "http://127.0.0.1:9000"
+    RUSTFS_ACCESS_KEY: str = "rustfsadmin"
+    RUSTFS_SECRET_KEY: str = "rustfsadmin"
+    RUSTFS_REGION: str = "us-east-1"
 
     AZURE_STORAGE_ACCOUNT_URL: str = ""
     AZURE_STORAGE_ACCOUNT_NAME: str = ""
@@ -42,7 +42,7 @@ class StorageSettings(BaseSettings):
         prefix = self.STORAGE_NOTEBOOKS_PREFIX.strip("/")
         return f"{prefix}/{filename}" if prefix else filename
 
-    def minio_endpoint_for_app(self) -> str:
+    def rustfs_endpoint_for_app(self) -> str:
         runtime_endpoint = os.environ.get("AWS_ENDPOINT_URL", "").strip()
         if runtime_endpoint:
             return runtime_endpoint
@@ -51,11 +51,11 @@ class StorageSettings(BaseSettings):
         from compassx.lookup import try_resolve_url
 
         fallback = (
-            self.MINIO_EXTERNAL_ENDPOINT
+            self.RUSTFS_EXTERNAL_ENDPOINT
             if os.environ.get("COMPASSX_ENV", "local") == "local"
-            else self.MINIO_INTERNAL_ENDPOINT
+            else self.RUSTFS_INTERNAL_ENDPOINT
         )
-        return try_resolve_url("minio", fallback)
+        return try_resolve_url("rustfs", fallback)
 
 
 storage_settings = StorageSettings()

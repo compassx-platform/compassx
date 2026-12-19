@@ -61,16 +61,16 @@ spec:
             - name: REDIS_URL
               value: {{ include "compassx.redisUrl" . | quote }}
             - name: STORAGE_BACKEND
-              value: {{ if .Values.minio.enabled }}"minio"{{ else }}{{ .Values.externalStorage.backend | quote }}{{ end }}
+              value: {{ if .Values.rustfs.enabled }}"rustfs"{{ else }}{{ .Values.externalStorage.backend | quote }}{{ end }}
             - name: STORAGE_ENDPOINT
               value: {{ include "compassx.storageEndpoint" . | quote }}
-            - name: MINIO_ENDPOINT
-              value: {{ if .Values.minio.enabled }}{{ printf "%s:9000" (include "compassx.minioFullname" .) | quote }}{{ else }}{{ .Values.externalStorage.endpoint | quote }}{{ end }}
+            - name: RUSTFS_ENDPOINT
+              value: {{ if .Values.rustfs.enabled }}{{ printf "%s:9000" (include "compassx.rustfsFullname" .) | quote }}{{ else }}{{ .Values.externalStorage.endpoint | quote }}{{ end }}
             - name: STORAGE_BUCKET
-              value: {{ if .Values.minio.enabled }}"compassx"{{ else }}{{ .Values.externalStorage.bucket | quote }}{{ end }}
+              value: {{ if .Values.rustfs.enabled }}"compassx"{{ else }}{{ .Values.externalStorage.bucket | quote }}{{ end }}
             - name: STORAGE_ACCESS_KEY
-              value: {{ if .Values.minio.enabled }}{{ .Values.minio.auth.rootUser | quote }}{{ else }}{{ .Values.externalStorage.accessKey | quote }}{{ end }}
-            {{- if or .Values.minio.enabled (ne (default "" .Values.externalStorage.backend) "local") }}
+              value: {{ if .Values.rustfs.enabled }}{{ .Values.rustfs.auth.rootUser | quote }}{{ else }}{{ .Values.externalStorage.accessKey | quote }}{{ end }}
+            {{- if or .Values.rustfs.enabled (ne (default "" .Values.externalStorage.backend) "local") }}
             - name: STORAGE_SECRET_KEY
               valueFrom:
                 secretKeyRef:
@@ -78,7 +78,7 @@ spec:
                   key: {{ include "compassx.storageSecretKey" . }}
             {{- end }}
             - name: STORAGE_REGION
-              value: {{ if .Values.minio.enabled }}"us-east-1"{{ else }}{{ .Values.externalStorage.region | quote }}{{ end }}
+              value: {{ if .Values.rustfs.enabled }}"us-east-1"{{ else }}{{ .Values.externalStorage.region | quote }}{{ end }}
             - name: JWT_SECRET
               valueFrom:
                 secretKeyRef:

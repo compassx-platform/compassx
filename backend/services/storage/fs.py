@@ -10,21 +10,21 @@ def get_fs(backend: str | None = None):
     backend = (backend or storage_settings.STORAGE_BACKEND).lower()
     if backend == "azure":
         return AzureBlobFS()
-    return MinioFS()
+    return RustFSClient()
 
 
-class MinioFS:
-    backend = "minio"
+class RustFSClient:
+    backend = "rustfs"
 
     def _client(self):
         import boto3
 
         return boto3.client(
             "s3",
-            endpoint_url=storage_settings.minio_endpoint_for_app(),
-            aws_access_key_id=storage_settings.MINIO_ACCESS_KEY,
-            aws_secret_access_key=storage_settings.MINIO_SECRET_KEY,
-            region_name=storage_settings.MINIO_REGION,
+            endpoint_url=storage_settings.rustfs_endpoint_for_app(),
+            aws_access_key_id=storage_settings.RUSTFS_ACCESS_KEY,
+            aws_secret_access_key=storage_settings.RUSTFS_SECRET_KEY,
+            region_name=storage_settings.RUSTFS_REGION,
         )
 
     def ensure_bucket(self, bucket: str) -> None:

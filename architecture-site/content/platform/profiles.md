@@ -10,9 +10,9 @@ Opening the profile logs `platform: active profile '%s'` on `compassx.container`
 
 ## The four profiles
 
-`local-dev` runs the backend and the frontend as local windowed processes (`{venv_python} app.py` in `backend`, `npm run dev` in `frontend`). Postgres, Redis, MinIO, Airflow, Enterprise Gateway, Prometheus, the Omnigent server, and MLflow run in Docker. The compute driver is `docker`. Compose uses `deployments/docker-compose/docker-compose.yml` plus `docker-compose.local-dev.yml`, project name `compassx`, and `ensure_images: true`. Required healthy services are postgres, redis, minio, airflow, enterprise-gateway, backend, frontend, and prometheus.
+`local-dev` runs the backend and the frontend as local windowed processes (`{venv_python} app.py` in `backend`, `npm run dev` in `frontend`). Postgres, Redis, RustFS, Airflow, Enterprise Gateway, Prometheus, the Omnigent server, and MLflow run in Docker. The compute driver is `docker`. Compose uses `deployments/docker-compose/docker-compose.yml` plus `docker-compose.local-dev.yml`, project name `compassx`, and `ensure_images: true`. Required healthy services are postgres, redis, rustfs, airflow, enterprise-gateway, backend, frontend, and prometheus.
 
-`docker` runs every listed service in Compose, including backend and frontend. The compute driver is `docker`. Required healthy services are postgres and minio.
+`docker` runs every listed service in Compose, including backend and frontend. The compute driver is `docker`. Required healthy services are postgres and rustfs.
 
 `kubernetes-local` runs the services in Kubernetes, namespace `compassx`. Images are ensured, RBAC is ensured, and port-forwards are on. The exposed service is `frontend`. The profile comment says the developer reaches the UI at `http://localhost:18080`. Required healthy services are `frontend`. External services start empty. A name listed under `kubernetes.external_services` is not applied from a manifest. The operator supplies it, and the registry still resolves the name.
 
@@ -30,4 +30,4 @@ An environment variable `COMPASSX_SERVICE_<NAME>_<MODE>_HOST` or `_PORT` overrid
 
 Unknown service text is `Unknown service '{name}'. Known services: {list}`. A service with no row for its mode is `Service '{name}' has no endpoint defined for mode '{mode}'`.
 
-The services in the file are backend, frontend, postgres, redis, minio, minio-console, airflow, enterprise-gateway, jupyter-server, prometheus, mlflow, and omnigent-server. Local ports include backend `8000`, frontend `5173`, postgres `5433`, minio `9000`, airflow `8080`, enterprise-gateway `8888`, jupyter-server `8889`, prometheus `9090`, mlflow `5555`, and omnigent-server `6767`.
+The services in the file are backend, frontend, postgres, redis, rustfs, rustfs-console, airflow, enterprise-gateway, jupyter-server, prometheus, mlflow, and omnigent-server. Local ports include backend `8000`, frontend `5173`, postgres `5433`, rustfs `9000`, airflow `8080`, enterprise-gateway `8888`, jupyter-server `8889`, prometheus `9090`, mlflow `5555`, and omnigent-server `6767`.

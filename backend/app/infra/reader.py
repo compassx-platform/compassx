@@ -22,10 +22,10 @@ _COMPONENT_SERVICE = {
     "postgresql": "postgres",
     "airflow-scheduler": "airflow",
     "airflow-webserver": "airflow",
-    "seaweedfs": "minio",
+    "rustfs": "rustfs",
 }
 _COMPOSE_SERVICE = {
-    "seaweedfs": "minio",
+    "rustfs": "rustfs",
 }
 
 

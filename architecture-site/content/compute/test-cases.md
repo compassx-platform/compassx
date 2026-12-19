@@ -28,9 +28,9 @@ You should get a kernel, the cell should run, and returning to **Compute** shoul
 
 ## Shared services
 
-Open the **Services** tab. You should see MinIO, Enterprise Gateway, and Airflow, or a timed-out row if a status check does not return within 3 seconds. The empty text, when the list is empty, is `No compute services found.`
+Open the **Services** tab. You should see RustFS, Enterprise Gateway, and Airflow, or a timed-out row if a status check does not return within 3 seconds. The empty text, when the list is empty, is `No compute services found.`
 
-As a workspace admin, restart MinIO. The row should show the new phase. As a member who is not an admin, the same restart should be refused.
+As a workspace admin, restart RustFS. The row should show the new phase. As a member who is not an admin, the same restart should be refused.
 
 ## Health warning
 

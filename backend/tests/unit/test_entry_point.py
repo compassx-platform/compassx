@@ -129,7 +129,7 @@ def test_resolve_entry_point_account_admin_with_workspace(test_dbs):
         account_id=acc_id,
         name="Engineering",
         slug="engineering",
-        storage_backend="minio",
+        storage_backend="rustfs",
         storage_config={},
         status="active",
         created_by=user_id,
@@ -169,8 +169,8 @@ def test_resolve_entry_point_multiple_workspaces_no_default(test_dbs):
     user = UmUser(id=user_id, account_id=acc_id, email="user@test.com", password_hash="hash")
     account_db.add(user)
 
-    ws1 = Workspace(id=ws1_id, account_id=acc_id, name="WS 1", slug="ws-1", status="active", storage_backend="minio", storage_config={}, created_by=user_id)
-    ws2 = Workspace(id=ws2_id, account_id=acc_id, name="WS 2", slug="ws-2", status="active", storage_backend="minio", storage_config={}, created_by=user_id)
+    ws1 = Workspace(id=ws1_id, account_id=acc_id, name="WS 1", slug="ws-1", status="active", storage_backend="rustfs", storage_config={}, created_by=user_id)
+    ws2 = Workspace(id=ws2_id, account_id=acc_id, name="WS 2", slug="ws-2", status="active", storage_backend="rustfs", storage_config={}, created_by=user_id)
     account_db.add_all([ws1, ws2])
     account_db.commit()
 
@@ -218,8 +218,8 @@ def test_resolve_entry_point_multiple_workspaces_with_default(test_dbs):
     user = UmUser(id=user_id, account_id=acc_id, email="user2@test.com", password_hash="hash")
     account_db.add(user)
 
-    ws1 = Workspace(id=ws1_id, account_id=acc_id, name="WS 1", slug="ws-1", status="active", storage_backend="minio", storage_config={}, created_by=user_id)
-    ws2 = Workspace(id=ws2_id, account_id=acc_id, name="Marketing", slug="marketing", status="active", storage_backend="minio", storage_config={}, created_by=user_id)
+    ws1 = Workspace(id=ws1_id, account_id=acc_id, name="WS 1", slug="ws-1", status="active", storage_backend="rustfs", storage_config={}, created_by=user_id)
+    ws2 = Workspace(id=ws2_id, account_id=acc_id, name="Marketing", slug="marketing", status="active", storage_backend="rustfs", storage_config={}, created_by=user_id)
     account_db.add_all([ws1, ws2])
     account_db.commit()
 
@@ -267,8 +267,8 @@ def test_resolve_entry_point_deep_link(test_dbs):
     user = UmUser(id=user_id, account_id=acc_id, email="dl@test.com", password_hash="hash")
     account_db.add(user)
 
-    ws1 = Workspace(id=ws1_id, account_id=acc_id, name="WS 1", slug="ws-1", status="active", storage_backend="minio", storage_config={}, created_by=user_id)
-    ws2 = Workspace(id=ws2_id, account_id=acc_id, name="WS 2", slug="ws-2", status="active", storage_backend="minio", storage_config={}, created_by=user_id)
+    ws1 = Workspace(id=ws1_id, account_id=acc_id, name="WS 1", slug="ws-1", status="active", storage_backend="rustfs", storage_config={}, created_by=user_id)
+    ws2 = Workspace(id=ws2_id, account_id=acc_id, name="WS 2", slug="ws-2", status="active", storage_backend="rustfs", storage_config={}, created_by=user_id)
     account_db.add_all([ws1, ws2])
     account_db.commit()
 
@@ -323,8 +323,8 @@ def test_set_default_workspace_flow(test_dbs):
     user = UmUser(id=user_id, account_id=acc_id, email="defuser@test.com", password_hash="hash")
     account_db.add(user)
 
-    ws1 = Workspace(id=ws1_id, account_id=acc_id, name="WS 1", slug="ws-1", status="active", storage_backend="minio", storage_config={}, created_by=user_id)
-    ws2 = Workspace(id=ws2_id, account_id=acc_id, name="Analytics", slug="analytics", status="active", storage_backend="minio", storage_config={}, created_by=user_id)
+    ws1 = Workspace(id=ws1_id, account_id=acc_id, name="WS 1", slug="ws-1", status="active", storage_backend="rustfs", storage_config={}, created_by=user_id)
+    ws2 = Workspace(id=ws2_id, account_id=acc_id, name="Analytics", slug="analytics", status="active", storage_backend="rustfs", storage_config={}, created_by=user_id)
     account_db.add_all([ws1, ws2])
     account_db.commit()
 

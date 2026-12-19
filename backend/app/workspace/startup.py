@@ -32,7 +32,7 @@ def run_workspace_startup() -> None:
 
     # Automatic Alembic migrations on startup are disabled to prevent server boot hanging.
     # Run alembic migrations manually via CLI when necessary.
-    # Auto-ensure default storage bucket exists (MinIO / S3)
+    # Auto-ensure default storage bucket exists (RustFS / S3)
     try:
         from app.workspace.storage_resolver import ensure_default_storage_bucket
         ensure_default_storage_bucket()

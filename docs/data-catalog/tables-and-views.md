@@ -26,7 +26,7 @@ graph TD
 ```
 
 ### What is a Table?
-A **Table** is a collection of structured data organized into rows and columns, backed by physical file storage on disk or in cloud object storage (such as AWS S3 or MinIO). Tables are materialized &mdash; meaning their data is permanently written, compressed, and indexed. When an analyst runs a query against a table, the compute engine reads the physical data directly from storage.
+A **Table** is a collection of structured data organized into rows and columns, backed by physical file storage on disk or in cloud object storage (such as AWS S3 or RustFS). Tables are materialized &mdash; meaning their data is permanently written, compressed, and indexed. When an analyst runs a query against a table, the compute engine reads the physical data directly from storage.
 
 ### What is a View?
 A **View** is a virtual table defined by a saved SQL query. Views do not store physical data on disk. Instead, whenever a user, dashboard, or AI agent queries a view, CompassX executes the underlying SQL query dynamically against the source tables. Views are ideal for:
@@ -55,7 +55,7 @@ flowchart TD
 
 | Table Architecture | Physical Storage Engine | Optimization & Performance | Lifecycle & Ownership Rules | Recommended Use Cases |
 | :--- | :--- | :--- | :--- | :--- |
-| **Managed Iceberg / Parquet (`iceberg`)** | Cloud Object Storage (MinIO, S3, Azure Blob) | Columnar storage with high compression (Snappy/ZSTD), column pruning, and vectorized DuckDB execution. | **Full Lifecycle Managed**: Dropping the table unregisters the metadata AND permanently deletes the underlying Parquet files from cloud storage. | Core data lakehouse pipelines, Bronze/Silver/Gold medallion tiers, large-scale analytical tables. |
+| **Managed Iceberg / Parquet (`iceberg`)** | Cloud Object Storage (RustFS, S3, Azure Blob) | Columnar storage with high compression (Snappy/ZSTD), column pruning, and vectorized DuckDB execution. | **Full Lifecycle Managed**: Dropping the table unregisters the metadata AND permanently deletes the underlying Parquet files from cloud storage. | Core data lakehouse pipelines, Bronze/Silver/Gold medallion tiers, large-scale analytical tables. |
 | **PostgreSQL Native (`postgres_native`)** | PostgreSQL Relational Database Engine | Row-based transactional storage with ACID compliance, primary/foreign key indexes, and `pgvector` embeddings. | **Full Lifecycle Managed**: Managed inside the internal relational cluster. | Transactional lookups, application state, reference lookup tables, vector embeddings for AI semantic search. |
 | **External Table (`external`)** | Pre-Existing Cloud Storage Paths | Reads existing remote files directly without data duplication or ingestion overhead. | **Metadata Only Managed**: Dropping the table removes the catalog registration, but leaves the physical cloud storage files completely untouched. | Querying pre-existing enterprise data lakes, third-party data shares, or cross-cloud federated repositories. |
 

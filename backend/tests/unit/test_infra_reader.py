@@ -135,16 +135,16 @@ def test_local_dev_reports_host_processes_and_compose_containers():
     assert report["project"] == "compassx"
 
 
-def test_seaweedfs_container_is_the_object_store_service():
+def test_rustfs_container_is_the_object_store_service():
     profile = load_profile("docker")
     report = platform_status("full", profile, client=ListClient([
-        _container("seaweedfs"),
-        _container("seaweedfs-init", status="exited"),
+        _container("rustfs"),
+        _container("rustfs-init", status="exited"),
     ]))
     rows = {row["name"]: row for row in report["services"]}
-    assert rows["minio"]["unit"] == "compassx-seaweedfs-1"
-    assert "seaweedfs-init" not in rows
-    logs = platform_logs("minio", mode_name="full", profile=profile, client=ListClient([_container("seaweedfs", logs=b"volume started\n")]))
+    assert rows["rustfs"]["unit"] == "compassx-rustfs-1"
+    assert "rustfs-init" not in rows
+    logs = platform_logs("rustfs", mode_name="full", profile=profile, client=ListClient([_container("rustfs", logs=b"volume started\n")]))
     assert "volume started" in logs["text"]
 
 

@@ -41,7 +41,7 @@ Data Engineers build, automate, and govern the data pipelines that power enterpr
 - **[Compute & SQL Warehouses](../compute/index.md)**: Running high-throughput DuckDB transformations.
 
 ### Practical Workflow Scenario:
-1. **Ingest**: Raw daily transaction CSVs arrive in a MinIO/S3 storage volume.
+1. **Ingest**: Raw daily transaction CSVs arrive in a RustFS/S3 storage volume.
 2. **Transform with Nova**: The engineer asks Nova: *"Create a pipeline to clean these daily files, deduplicate by transaction ID, and calculate rolling 30-day customer spend."* Nova drafts the multi-step plan, proposes the SQL diff, and the engineer approves.
 3. **Automate**: The workflow is scheduled as a recurring CompassX Job that populates the `production.finance.daily_spend` catalog table.
 

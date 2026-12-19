@@ -52,8 +52,8 @@ async def test_up_starts_in_order_grouped_by_launcher():
     docker = FakeLauncher()
     local = FakeLauncher()
     profile = make_profile(
-        {"postgres": "docker", "minio": "docker", "backend": "local"},
-        order=["postgres", "minio", "backend"],
+        {"postgres": "docker", "rustfs": "docker", "backend": "local"},
+        order=["postgres", "rustfs", "backend"],
         required=["postgres"],
     )
     pm = PlatformManager(
@@ -62,7 +62,7 @@ async def test_up_starts_in_order_grouped_by_launcher():
         AlwaysHealthy(),
     )
     status = await pm.up()
-    assert docker.started == ["postgres", "minio"]
+    assert docker.started == ["postgres", "rustfs"]
     assert local.started == ["backend"]
     assert status.ready
 
@@ -88,13 +88,13 @@ async def test_down_reverses_order():
 async def test_subset_of_services():
     docker = FakeLauncher()
     profile = make_profile(
-        {"postgres": "docker", "minio": "docker"},
-        order=["postgres", "minio"],
+        {"postgres": "docker", "rustfs": "docker"},
+        order=["postgres", "rustfs"],
         required=[],
     )
     pm = PlatformManager(profile, {ServiceMode.DOCKER: docker}, AlwaysHealthy())
-    await pm.up(["minio"], wait_healthy=False)
-    assert docker.started == ["minio"]
+    await pm.up(["rustfs"], wait_healthy=False)
+    assert docker.started == ["rustfs"]
 
 
 async def test_health_failure_raises_with_root_cause():
@@ -113,11 +113,11 @@ async def test_health_failure_raises_with_root_cause():
 
 async def test_health_diagnoses_dns_failure():
     registry = YamlServiceRegistry(
-        {"minio": {"docker": {"host": "minio-nonexistent-host-xyz", "port": 9000}}},
-        {"minio": ServiceMode.DOCKER},
+        {"rustfs": {"docker": {"host": "rustfs-nonexistent-host-xyz", "port": 9000}}},
+        {"rustfs": ServiceMode.DOCKER},
     )
     checker = HealthChecker(registry, connect_timeout=1.0, retries=0)
-    result = await checker.check_service("minio")
+    result = await checker.check_service("rustfs")
     assert not result.healthy
     assert result.cause in ("dns", "timeout", "unknown")
     assert result.message  # actionable text present

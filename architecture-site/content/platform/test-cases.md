@@ -38,9 +38,9 @@ Status should print `Platform status — profile local-dev — mode full`. Healt
 
 ## Logs and stop
 
-Run `compassx logs minio --tail 20`, then `compassx down --profile local-dev`.
+Run `compassx logs rustfs --tail 20`, then `compassx down --profile local-dev`.
 
-Logs should print the MinIO output, or `<no logs>` when the launcher returns nothing. Down should print `Platform stopped.`
+Logs should print the RustFS output, or `<no logs>` when the launcher returns nothing. Down should print `Platform stopped.`
 
 ## Backend startup
 

@@ -94,9 +94,9 @@ externalRedis:
   existingSecret: ""
 
 # ------------------------------------------------------------------------------
-# Storage: Disabled in-cluster MinIO; connected to Google Cloud Storage (GCS)
+# Storage: Disabled in-cluster RustFS; connected to Google Cloud Storage (GCS)
 # ------------------------------------------------------------------------------
-minio:
+rustfs:
   enabled: false
 
 externalStorage:

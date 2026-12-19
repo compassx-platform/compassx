@@ -138,7 +138,7 @@ def apply_mode_environment(mode: DeploymentMode | None = None, *, repo_root: Pat
     """Publish the active mode on the process environment.
 
     Mode env values win over values already set, so app mode uses local
-    storage even when a shell or dotenv file still points at MinIO.
+    storage even when a shell or dotenv file still points at RustFS.
     """
     resolved = mode or load_deployment_mode(repo_root=repo_root)
     os.environ[MODE_ENV_VAR] = resolved.name

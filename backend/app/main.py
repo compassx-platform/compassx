@@ -41,7 +41,7 @@ logging.basicConfig(
 logger = logging.getLogger("app.main")
 
 # Apply the deployment mode before settings are loaded so app mode uses local
-# storage instead of dialing MinIO. The compassx CLI also exports these vars
+# storage instead of dialing RustFS. The compassx CLI also exports these vars
 # for child processes; this covers shells that do not inherit them.
 from compassx.registry.deployment_mode import apply_mode_environment  # noqa: E402
 
@@ -132,7 +132,7 @@ from app.ai_gateway.routes import (  # noqa: E402
 async def lifespan(app: FastAPI):
     """App lifespan context.
 
-    Platform infrastructure (postgres, minio, airflow, EG, ...) is managed
+    Platform infrastructure (postgres, rustfs, airflow, EG, ...) is managed
     by the `compassx` CLI (Platform Manager) — NOT here. The backend only:
     1. wires the platform DI container (registry, runtime manager)
     2. waits for required platform services to be healthy

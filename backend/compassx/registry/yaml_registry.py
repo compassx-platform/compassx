@@ -29,7 +29,7 @@ class YamlServiceRegistry(ServiceRegistry):
     """ServiceRegistry backed by services.yaml + a deployment profile.
 
     Each service resolves independently based on its per-service mode,
-    so hybrid deployments (backend local, airflow k8s, minio docker)
+    so hybrid deployments (backend local, airflow k8s, rustfs docker)
     work without special cases.
     """
 

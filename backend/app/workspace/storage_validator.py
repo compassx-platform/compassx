@@ -24,8 +24,8 @@ def _fernet() -> Fernet:
 def validate_storage_config(backend: str, config: dict) -> None:
     """Attempt a test write to verify credentials. Raises ValueError on failure."""
     try:
-        if backend in {"minio", "seaweedfs"}:
-            _test_minio(config)
+        if backend in {"rustfs", "minio", "seaweedfs"}:
+            _test_rustfs(config)
         elif backend == "s3":
             _test_s3(config)
         elif backend == "azure":
@@ -36,7 +36,7 @@ def validate_storage_config(backend: str, config: dict) -> None:
         raise ValueError(f"Storage config validation failed: {exc}") from exc
 
 
-def _test_minio(config: dict) -> None:
+def _test_rustfs(config: dict) -> None:
     import boto3
     from botocore.config import Config
 

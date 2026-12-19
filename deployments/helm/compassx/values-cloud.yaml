@@ -55,7 +55,7 @@ externalRedis:
   port: 6379
   url: "redis://compassx-cache.abc123.clustercfg.use1.cache.amazonaws.com:6379/0"
 
-minio:
+rustfs:
   enabled: false
 
 externalStorage:

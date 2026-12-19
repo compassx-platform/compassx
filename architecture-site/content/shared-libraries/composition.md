@@ -6,7 +6,7 @@ Postgres defaults are host `localhost`, port `5432`, user `postgres`, and passwo
 
 `CATALOG_ENCRYPTION_KEY` is the Fernet key when it is set. Otherwise the key is the URL-safe base64 of SHA-256 of `{PG_PASSWORD}:{SYSTEM_DB_NAME}:catalog-key-v1`.
 
-`APP_RUNNER_MODE` is empty by default. `APP_BASE_DOMAIN` is `compassx.internal`. `APP_DOMAIN_TEMPLATE` is `{slug}.{base_domain}`. Storage defaults are backend `minio`, endpoint `http://localhost:9000`, bucket `compassx`, keys `minioadmin`, and region `us-east-1`. First-boot defaults are account name `CompassX` and slug `default`. Access tokens last `15` minutes. Refresh tokens last `30` days.
+`APP_RUNNER_MODE` is empty by default. `APP_BASE_DOMAIN` is `compassx.internal`. `APP_DOMAIN_TEMPLATE` is `{slug}.{base_domain}`. Storage defaults are backend `rustfs`, endpoint `http://localhost:9000`, bucket `compassx`, keys `rustfsadmin`, and region `us-east-1`. First-boot defaults are account name `CompassX` and slug `default`. Access tokens last `15` minutes. Refresh tokens last `30` days.
 
 ## Databases
 

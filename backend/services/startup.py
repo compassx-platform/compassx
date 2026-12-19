@@ -24,7 +24,7 @@ from services.backend_runtime import BACKEND_LOCAL_PORT, BACKEND_NAMESPACE, BACK
 from compute.k8s_client import get_k8s_client
 from services.airflow.config import airflow_settings
 from services.enterprise_gateway.config import eg_settings
-from services.minio.config import minio_settings
+from services.rustfs.config import rustfs_settings
 
 logger = logging.getLogger(__name__)
 
@@ -46,10 +46,10 @@ _EG_SERVICE_NAME = "compassx-enterprise-gateway"
 _EG_LOCAL_PORT = eg_settings.EG_PORT
 _AIRFLOW_SERVICE_NAME = airflow_settings.AIRFLOW_SERVICE_NAME
 _AIRFLOW_LOCAL_PORT = airflow_settings.AIRFLOW_PORT
-_MINIO_SERVICE_NAME = minio_settings.MINIO_SERVICE_NAME
-_MINIO_LOCAL_PORT = minio_settings.MINIO_PORT
-_MINIO_CONSOLE_SERVICE_NAME = minio_settings.MINIO_CONSOLE_SERVICE_NAME
-_MINIO_CONSOLE_LOCAL_PORT = minio_settings.MINIO_CONSOLE_PORT
+_RUSTFS_SERVICE_NAME = rustfs_settings.RUSTFS_SERVICE_NAME
+_RUSTFS_LOCAL_PORT = rustfs_settings.RUSTFS_PORT
+_RUSTFS_CONSOLE_SERVICE_NAME = rustfs_settings.RUSTFS_CONSOLE_SERVICE_NAME
+_RUSTFS_CONSOLE_LOCAL_PORT = rustfs_settings.RUSTFS_CONSOLE_PORT
 _PF_LOG_PREFIX = ">>> PORT-FORWARD <<<"
 
 _pf_process: subprocess.Popen | None = None
@@ -58,14 +58,14 @@ _eg_pf_process: subprocess.Popen | None = None
 _eg_pf_task: asyncio.Task | None = None
 _airflow_pf_process: subprocess.Popen | None = None
 _airflow_pf_task: asyncio.Task | None = None
-_minio_pf_process: subprocess.Popen | None = None
-_minio_pf_task: asyncio.Task | None = None
-_minio_console_pf_process: subprocess.Popen | None = None
-_minio_console_pf_task: asyncio.Task | None = None
+_rustfs_pf_process: subprocess.Popen | None = None
+_rustfs_pf_task: asyncio.Task | None = None
+_rustfs_console_pf_process: subprocess.Popen | None = None
+_rustfs_console_pf_task: asyncio.Task | None = None
 _backend_pf_process: subprocess.Popen | None = None
 _backend_pf_task: asyncio.Task | None = None
-_minio_tunnel_process: subprocess.Popen | None = None
-_minio_tunnel_task: asyncio.Task | None = None
+_rustfs_tunnel_process: subprocess.Popen | None = None
+_rustfs_tunnel_task: asyncio.Task | None = None
 
 
 def _pf_log(level: str, service: str, status: str, message: str, *args) -> None:
@@ -206,43 +206,43 @@ def _port_forward_specs() -> list[dict]:
             "process": _airflow_pf_process,
         },
         {
-            "id": "minio-api",
-            "label": "MinIO API",
-            "namespace": minio_settings.MINIO_NAMESPACE,
-            "service_name": _MINIO_SERVICE_NAME,
-            "local_port": _MINIO_LOCAL_PORT,
-            "target_port": _MINIO_LOCAL_PORT,
+            "id": "rustfs-api",
+            "label": "RustFS API",
+            "namespace": rustfs_settings.RUSTFS_NAMESPACE,
+            "service_name": _RUSTFS_SERVICE_NAME,
+            "local_port": _RUSTFS_LOCAL_PORT,
+            "target_port": _RUSTFS_LOCAL_PORT,
             "mode": "port-forward",
-            "task": _minio_pf_task,
-            "process": _minio_pf_process,
+            "task": _rustfs_pf_task,
+            "process": _rustfs_pf_process,
         },
     ]
-    if minio_settings.MINIO_LOCAL_ACCESS_MODE.lower() == "tunnel":
+    if rustfs_settings.RUSTFS_LOCAL_ACCESS_MODE.lower() == "tunnel":
         specs.append(
             {
-                "id": "minio-tunnel",
-                "label": "MinIO Tunnel",
-                "namespace": minio_settings.MINIO_NAMESPACE,
-                "service_name": _MINIO_CONSOLE_SERVICE_NAME,
+                "id": "rustfs-tunnel",
+                "label": "RustFS Tunnel",
+                "namespace": rustfs_settings.RUSTFS_NAMESPACE,
+                "service_name": _RUSTFS_CONSOLE_SERVICE_NAME,
                 "local_port": None,
                 "target_port": None,
                 "mode": "tunnel",
-                "task": _minio_tunnel_task,
-                "process": _minio_tunnel_process,
+                "task": _rustfs_tunnel_task,
+                "process": _rustfs_tunnel_process,
             }
         )
     else:
         specs.append(
             {
-                "id": "minio-console",
-                "label": "MinIO Console",
-                "namespace": minio_settings.MINIO_NAMESPACE,
-                "service_name": _MINIO_CONSOLE_SERVICE_NAME,
-                "local_port": _MINIO_CONSOLE_LOCAL_PORT,
-                "target_port": minio_settings.MINIO_CONSOLE_PORT,
+                "id": "rustfs-console",
+                "label": "RustFS Console",
+                "namespace": rustfs_settings.RUSTFS_NAMESPACE,
+                "service_name": _RUSTFS_CONSOLE_SERVICE_NAME,
+                "local_port": _RUSTFS_CONSOLE_LOCAL_PORT,
+                "target_port": rustfs_settings.RUSTFS_CONSOLE_PORT,
                 "mode": "port-forward",
-                "task": _minio_console_pf_task,
-                "process": _minio_console_pf_process,
+                "task": _rustfs_console_pf_task,
+                "process": _rustfs_console_pf_process,
             }
         )
     return specs
@@ -573,12 +573,12 @@ def ensure_airflow_local_assets() -> None:
     logger.info("startup: optional Airflow DAG workspace ready at %s", dags_dir)
 
 
-def ensure_minio_local_assets() -> None:
+def ensure_rustfs_local_assets() -> None:
     """Create local folders mirroring the persistent storage layout."""
     base = Path(airflow_settings.AIRFLOW_DAGS_DIR).parent
     (base / "dags").mkdir(parents=True, exist_ok=True)
     (base / "notebook-output").mkdir(parents=True, exist_ok=True)
-    logger.info("startup: MinIO local assets ready under %s", base)
+    logger.info("startup: RustFS local assets ready under %s", base)
 
 
 # ── Port-forward ─────────────────────────────────────────────────────────────
@@ -852,148 +852,148 @@ async def _airflow_port_forward_loop() -> None:
         await asyncio.sleep(1)
 
 
-async def _minio_port_forward_loop() -> None:
-    global _minio_pf_process
+async def _rustfs_port_forward_loop() -> None:
+    global _rustfs_pf_process
 
-    _pf_log("info", "MinIO API", "WAITING_SERVICE", "waiting for service %s/%s", minio_settings.MINIO_NAMESPACE, _MINIO_SERVICE_NAME)
-    await _wait_for_service(minio_settings.MINIO_NAMESPACE, _MINIO_SERVICE_NAME)
-    await asyncio.to_thread(_kill_stale_port_forward, _MINIO_LOCAL_PORT)
+    _pf_log("info", "RustFS API", "WAITING_SERVICE", "waiting for service %s/%s", rustfs_settings.RUSTFS_NAMESPACE, _RUSTFS_SERVICE_NAME)
+    await _wait_for_service(rustfs_settings.RUSTFS_NAMESPACE, _RUSTFS_SERVICE_NAME)
+    await asyncio.to_thread(_kill_stale_port_forward, _RUSTFS_LOCAL_PORT)
 
     while True:
         try:
-            if await asyncio.to_thread(_kubectl_forward_is_healthy, _MINIO_LOCAL_PORT):
-                _pf_log("info", "MinIO API", "HEALTHY", "localhost:%s is accepting connections", _MINIO_LOCAL_PORT)
+            if await asyncio.to_thread(_kubectl_forward_is_healthy, _RUSTFS_LOCAL_PORT):
+                _pf_log("info", "RustFS API", "HEALTHY", "localhost:%s is accepting connections", _RUSTFS_LOCAL_PORT)
                 await asyncio.sleep(10)
                 continue
-            if await asyncio.to_thread(_has_kubectl_listener, _MINIO_LOCAL_PORT):
-                _pf_log("warning", "MinIO API", "BROKEN", "localhost:%s has a kubectl listener but is not accepting connections; restarting", _MINIO_LOCAL_PORT)
-                await asyncio.to_thread(_kill_stale_port_forward, _MINIO_LOCAL_PORT)
-            await asyncio.to_thread(_terminate_process, _minio_pf_process)
-            _pf_log("info", "MinIO API", "STARTING", "kubectl port-forward svc/%s %s:%s -n %s", _MINIO_SERVICE_NAME, _MINIO_LOCAL_PORT, _MINIO_LOCAL_PORT, minio_settings.MINIO_NAMESPACE)
+            if await asyncio.to_thread(_has_kubectl_listener, _RUSTFS_LOCAL_PORT):
+                _pf_log("warning", "RustFS API", "BROKEN", "localhost:%s has a kubectl listener but is not accepting connections; restarting", _RUSTFS_LOCAL_PORT)
+                await asyncio.to_thread(_kill_stale_port_forward, _RUSTFS_LOCAL_PORT)
+            await asyncio.to_thread(_terminate_process, _rustfs_pf_process)
+            _pf_log("info", "RustFS API", "STARTING", "kubectl port-forward svc/%s %s:%s -n %s", _RUSTFS_SERVICE_NAME, _RUSTFS_LOCAL_PORT, _RUSTFS_LOCAL_PORT, rustfs_settings.RUSTFS_NAMESPACE)
             logger.info(
-                "startup: starting MinIO port-forward %s/%s -> localhost:%s",
-                minio_settings.MINIO_NAMESPACE, _MINIO_SERVICE_NAME, _MINIO_LOCAL_PORT,
+                "startup: starting RustFS port-forward %s/%s -> localhost:%s",
+                rustfs_settings.RUSTFS_NAMESPACE, _RUSTFS_SERVICE_NAME, _RUSTFS_LOCAL_PORT,
             )
-            _minio_pf_process = subprocess.Popen(
+            _rustfs_pf_process = subprocess.Popen(
                 [
                     "kubectl", "port-forward",
-                    f"svc/{_MINIO_SERVICE_NAME}",
-                    f"{_MINIO_LOCAL_PORT}:{_MINIO_LOCAL_PORT}",
-                    "-n", minio_settings.MINIO_NAMESPACE,
+                    f"svc/{_RUSTFS_SERVICE_NAME}",
+                    f"{_RUSTFS_LOCAL_PORT}:{_RUSTFS_LOCAL_PORT}",
+                    "-n", rustfs_settings.RUSTFS_NAMESPACE,
                 ],
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.PIPE,
             )
-            _pf_log("info", "MinIO API", "RUNNING", "pid=%s localhost:%s -> svc/%s:%s", _minio_pf_process.pid, _MINIO_LOCAL_PORT, _MINIO_SERVICE_NAME, _MINIO_LOCAL_PORT)
-            rc = await asyncio.to_thread(_minio_pf_process.wait)
+            _pf_log("info", "RustFS API", "RUNNING", "pid=%s localhost:%s -> svc/%s:%s", _rustfs_pf_process.pid, _RUSTFS_LOCAL_PORT, _RUSTFS_SERVICE_NAME, _RUSTFS_LOCAL_PORT)
+            rc = await asyncio.to_thread(_rustfs_pf_process.wait)
             stderr = b""
-            if _minio_pf_process.stderr is not None:
-                stderr = await asyncio.to_thread(_minio_pf_process.stderr.read)
+            if _rustfs_pf_process.stderr is not None:
+                stderr = await asyncio.to_thread(_rustfs_pf_process.stderr.read)
             if stderr:
                 err = stderr.decode(errors="replace").strip()
-                _pf_log("warning", "MinIO API", "EXITED", "rc=%s stderr=%s; retrying in 1s", rc, err)
+                _pf_log("warning", "RustFS API", "EXITED", "rc=%s stderr=%s; retrying in 1s", rc, err)
             else:
-                _pf_log("warning", "MinIO API", "EXITED", "rc=%s; restarting in 1s", rc)
+                _pf_log("warning", "RustFS API", "EXITED", "rc=%s; restarting in 1s", rc)
         except asyncio.CancelledError:
             raise
         except Exception as exc:
-            _pf_log("warning", "MinIO API", "ERROR", "%s; retrying in 1s", exc)
+            _pf_log("warning", "RustFS API", "ERROR", "%s; retrying in 1s", exc)
         finally:
-            _minio_pf_process = None
+            _rustfs_pf_process = None
 
         await asyncio.sleep(1)
 
 
-async def _minio_console_port_forward_loop() -> None:
-    global _minio_console_pf_process
+async def _rustfs_console_port_forward_loop() -> None:
+    global _rustfs_console_pf_process
 
-    _pf_log("info", "MinIO Console", "WAITING_SERVICE", "waiting for service %s/%s", minio_settings.MINIO_NAMESPACE, _MINIO_CONSOLE_SERVICE_NAME)
-    await _wait_for_service(minio_settings.MINIO_NAMESPACE, _MINIO_CONSOLE_SERVICE_NAME)
-    await asyncio.to_thread(_kill_stale_port_forward, _MINIO_CONSOLE_LOCAL_PORT)
+    _pf_log("info", "RustFS Console", "WAITING_SERVICE", "waiting for service %s/%s", rustfs_settings.RUSTFS_NAMESPACE, _RUSTFS_CONSOLE_SERVICE_NAME)
+    await _wait_for_service(rustfs_settings.RUSTFS_NAMESPACE, _RUSTFS_CONSOLE_SERVICE_NAME)
+    await asyncio.to_thread(_kill_stale_port_forward, _RUSTFS_CONSOLE_LOCAL_PORT)
 
     while True:
         try:
-            if await asyncio.to_thread(_kubectl_forward_is_healthy, _MINIO_CONSOLE_LOCAL_PORT):
-                _pf_log("info", "MinIO Console", "HEALTHY", "localhost:%s is accepting connections", _MINIO_CONSOLE_LOCAL_PORT)
+            if await asyncio.to_thread(_kubectl_forward_is_healthy, _RUSTFS_CONSOLE_LOCAL_PORT):
+                _pf_log("info", "RustFS Console", "HEALTHY", "localhost:%s is accepting connections", _RUSTFS_CONSOLE_LOCAL_PORT)
                 await asyncio.sleep(10)
                 continue
-            if await asyncio.to_thread(_has_kubectl_listener, _MINIO_CONSOLE_LOCAL_PORT):
-                _pf_log("warning", "MinIO Console", "BROKEN", "localhost:%s has a kubectl listener but is not accepting connections; restarting", _MINIO_CONSOLE_LOCAL_PORT)
-                await asyncio.to_thread(_kill_stale_port_forward, _MINIO_CONSOLE_LOCAL_PORT)
-            await asyncio.to_thread(_terminate_process, _minio_console_pf_process)
-            _pf_log("info", "MinIO Console", "STARTING", "kubectl port-forward svc/%s %s:%s -n %s", _MINIO_CONSOLE_SERVICE_NAME, _MINIO_CONSOLE_LOCAL_PORT, minio_settings.MINIO_CONSOLE_PORT, minio_settings.MINIO_NAMESPACE)
+            if await asyncio.to_thread(_has_kubectl_listener, _RUSTFS_CONSOLE_LOCAL_PORT):
+                _pf_log("warning", "RustFS Console", "BROKEN", "localhost:%s has a kubectl listener but is not accepting connections; restarting", _RUSTFS_CONSOLE_LOCAL_PORT)
+                await asyncio.to_thread(_kill_stale_port_forward, _RUSTFS_CONSOLE_LOCAL_PORT)
+            await asyncio.to_thread(_terminate_process, _rustfs_console_pf_process)
+            _pf_log("info", "RustFS Console", "STARTING", "kubectl port-forward svc/%s %s:%s -n %s", _RUSTFS_CONSOLE_SERVICE_NAME, _RUSTFS_CONSOLE_LOCAL_PORT, rustfs_settings.RUSTFS_CONSOLE_PORT, rustfs_settings.RUSTFS_NAMESPACE)
             logger.info(
-                "startup: starting MinIO console port-forward %s/%s -> localhost:%s",
-                minio_settings.MINIO_NAMESPACE, _MINIO_CONSOLE_SERVICE_NAME, _MINIO_CONSOLE_LOCAL_PORT,
+                "startup: starting RustFS console port-forward %s/%s -> localhost:%s",
+                rustfs_settings.RUSTFS_NAMESPACE, _RUSTFS_CONSOLE_SERVICE_NAME, _RUSTFS_CONSOLE_LOCAL_PORT,
             )
-            _minio_console_pf_process = subprocess.Popen(
+            _rustfs_console_pf_process = subprocess.Popen(
                 [
                     "kubectl", "port-forward",
-                    f"svc/{_MINIO_CONSOLE_SERVICE_NAME}",
-                    f"{_MINIO_CONSOLE_LOCAL_PORT}:{minio_settings.MINIO_CONSOLE_PORT}",
-                    "-n", minio_settings.MINIO_NAMESPACE,
+                    f"svc/{_RUSTFS_CONSOLE_SERVICE_NAME}",
+                    f"{_RUSTFS_CONSOLE_LOCAL_PORT}:{rustfs_settings.RUSTFS_CONSOLE_PORT}",
+                    "-n", rustfs_settings.RUSTFS_NAMESPACE,
                 ],
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.PIPE,
             )
-            _pf_log("info", "MinIO Console", "RUNNING", "pid=%s localhost:%s -> svc/%s:%s", _minio_console_pf_process.pid, _MINIO_CONSOLE_LOCAL_PORT, _MINIO_CONSOLE_SERVICE_NAME, minio_settings.MINIO_CONSOLE_PORT)
-            rc = await asyncio.to_thread(_minio_console_pf_process.wait)
+            _pf_log("info", "RustFS Console", "RUNNING", "pid=%s localhost:%s -> svc/%s:%s", _rustfs_console_pf_process.pid, _RUSTFS_CONSOLE_LOCAL_PORT, _RUSTFS_CONSOLE_SERVICE_NAME, rustfs_settings.RUSTFS_CONSOLE_PORT)
+            rc = await asyncio.to_thread(_rustfs_console_pf_process.wait)
             stderr = b""
-            if _minio_console_pf_process.stderr is not None:
-                stderr = await asyncio.to_thread(_minio_console_pf_process.stderr.read)
+            if _rustfs_console_pf_process.stderr is not None:
+                stderr = await asyncio.to_thread(_rustfs_console_pf_process.stderr.read)
             if stderr:
                 err = stderr.decode(errors="replace").strip()
-                _pf_log("warning", "MinIO Console", "EXITED", "rc=%s stderr=%s; retrying in 1s", rc, err)
+                _pf_log("warning", "RustFS Console", "EXITED", "rc=%s stderr=%s; retrying in 1s", rc, err)
             else:
-                _pf_log("warning", "MinIO Console", "EXITED", "rc=%s; restarting in 1s", rc)
+                _pf_log("warning", "RustFS Console", "EXITED", "rc=%s; restarting in 1s", rc)
         except asyncio.CancelledError:
             raise
         except Exception as exc:
-            _pf_log("warning", "MinIO Console", "ERROR", "%s; retrying in 1s", exc)
+            _pf_log("warning", "RustFS Console", "ERROR", "%s; retrying in 1s", exc)
         finally:
-            _minio_console_pf_process = None
+            _rustfs_console_pf_process = None
 
         await asyncio.sleep(1)
 
 
-async def _minio_tunnel_loop() -> None:
-    global _minio_tunnel_process
+async def _rustfs_tunnel_loop() -> None:
+    global _rustfs_tunnel_process
 
-    _pf_log("info", "MinIO Tunnel", "WAITING_SERVICE", "waiting for service %s/%s", minio_settings.MINIO_NAMESPACE, _MINIO_CONSOLE_SERVICE_NAME)
-    await _wait_for_service(minio_settings.MINIO_NAMESPACE, _MINIO_CONSOLE_SERVICE_NAME)
+    _pf_log("info", "RustFS Tunnel", "WAITING_SERVICE", "waiting for service %s/%s", rustfs_settings.RUSTFS_NAMESPACE, _RUSTFS_CONSOLE_SERVICE_NAME)
+    await _wait_for_service(rustfs_settings.RUSTFS_NAMESPACE, _RUSTFS_CONSOLE_SERVICE_NAME)
 
     while True:
         try:
-            await asyncio.to_thread(_terminate_process, _minio_tunnel_process)
-            _pf_log("info", "MinIO Tunnel", "STARTING", "minikube tunnel for MinIO local access")
-            _minio_tunnel_process = subprocess.Popen(
+            await asyncio.to_thread(_terminate_process, _rustfs_tunnel_process)
+            _pf_log("info", "RustFS Tunnel", "STARTING", "minikube tunnel for RustFS local access")
+            _rustfs_tunnel_process = subprocess.Popen(
                 ["minikube", "tunnel"],
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.PIPE,
             )
-            _pf_log("info", "MinIO Tunnel", "RUNNING", "pid=%s", _minio_tunnel_process.pid)
-            rc = await asyncio.to_thread(_minio_tunnel_process.wait)
+            _pf_log("info", "RustFS Tunnel", "RUNNING", "pid=%s", _rustfs_tunnel_process.pid)
+            rc = await asyncio.to_thread(_rustfs_tunnel_process.wait)
             stderr = b""
-            if _minio_tunnel_process.stderr is not None:
-                stderr = await asyncio.to_thread(_minio_tunnel_process.stderr.read)
+            if _rustfs_tunnel_process.stderr is not None:
+                stderr = await asyncio.to_thread(_rustfs_tunnel_process.stderr.read)
             if stderr:
                 err = stderr.decode(errors="replace").strip()
-                _pf_log("warning", "MinIO Tunnel", "EXITED", "rc=%s stderr=%s; retrying in 1s", rc, err)
+                _pf_log("warning", "RustFS Tunnel", "EXITED", "rc=%s stderr=%s; retrying in 1s", rc, err)
             else:
-                _pf_log("warning", "MinIO Tunnel", "EXITED", "rc=%s; restarting in 1s", rc)
+                _pf_log("warning", "RustFS Tunnel", "EXITED", "rc=%s; restarting in 1s", rc)
         except asyncio.CancelledError:
             raise
         except Exception as exc:
-            _pf_log("warning", "MinIO Tunnel", "ERROR", "%s; retrying in 1s", exc)
+            _pf_log("warning", "RustFS Tunnel", "ERROR", "%s; retrying in 1s", exc)
         finally:
-            _minio_tunnel_process = None
+            _rustfs_tunnel_process = None
 
         await asyncio.sleep(1)
 
 
 def start_port_forward() -> None:
     """Schedule the port-forward loops as background asyncio tasks."""
-    global _pf_task, _eg_pf_task, _backend_pf_task, _airflow_pf_task, _minio_pf_task, _minio_console_pf_task, _minio_tunnel_task
+    global _pf_task, _eg_pf_task, _backend_pf_task, _airflow_pf_task, _rustfs_pf_task, _rustfs_console_pf_task, _rustfs_tunnel_task
     loop = asyncio.get_event_loop()
     if _pf_task is None or _pf_task.done():
         _pf_task = loop.create_task(_port_forward_loop())
@@ -1008,13 +1008,13 @@ def start_port_forward() -> None:
 
 def stop_port_forward() -> None:
     """Cancel background port-forwards on app shutdown."""
-    global _pf_task, _pf_process, _eg_pf_task, _eg_pf_process, _backend_pf_task, _backend_pf_process, _airflow_pf_task, _airflow_pf_process, _minio_pf_task, _minio_pf_process, _minio_console_pf_task, _minio_console_pf_process, _minio_tunnel_task, _minio_tunnel_process
-    for task_name in ("_pf_task", "_eg_pf_task", "_backend_pf_task", "_airflow_pf_task", "_minio_pf_task", "_minio_console_pf_task", "_minio_tunnel_task"):
+    global _pf_task, _pf_process, _eg_pf_task, _eg_pf_process, _backend_pf_task, _backend_pf_process, _airflow_pf_task, _airflow_pf_process, _rustfs_pf_task, _rustfs_pf_process, _rustfs_console_pf_task, _rustfs_console_pf_process, _rustfs_tunnel_task, _rustfs_tunnel_process
+    for task_name in ("_pf_task", "_eg_pf_task", "_backend_pf_task", "_airflow_pf_task", "_rustfs_pf_task", "_rustfs_console_pf_task", "_rustfs_tunnel_task"):
         task = globals().get(task_name)
         if task:
             task.cancel()
             globals()[task_name] = None
-    for proc_name in ("_pf_process", "_eg_pf_process", "_backend_pf_process", "_airflow_pf_process", "_minio_pf_process", "_minio_console_pf_process", "_minio_tunnel_process"):
+    for proc_name in ("_pf_process", "_eg_pf_process", "_backend_pf_process", "_airflow_pf_process", "_rustfs_pf_process", "_rustfs_console_pf_process", "_rustfs_tunnel_process"):
         proc = globals().get(proc_name)
         if proc:
             try:

@@ -64,26 +64,26 @@ class TestPodLabels:
         assert labels["compassx/job"] == "abc12345"
 
 
-class TestMinioEnvVars:
+class TestRustFSEnvVars:
     def _get_env_names(self, pod):
         return {e.name for e in pod.spec.containers[0].env}
 
-    def test_spark_has_minio_vars(self):
+    def test_spark_has_rustfs_vars(self):
         names = self._get_env_names(_make_pod("spark"))
         assert "AWS_ENDPOINT_URL" in names
         assert "AWS_ACCESS_KEY_ID" in names
         assert "AWS_SECRET_ACCESS_KEY" in names
         assert "AWS_DEFAULT_REGION" in names
 
-    def test_flink_has_minio_vars(self):
+    def test_flink_has_rustfs_vars(self):
         names = self._get_env_names(_make_pod("flink"))
         assert "AWS_ENDPOINT_URL" in names
 
-    def test_ray_has_minio_vars(self):
+    def test_ray_has_rustfs_vars(self):
         names = self._get_env_names(_make_pod("ray"))
         assert "AWS_ENDPOINT_URL" in names
 
-    def test_duckdb_has_minio_vars(self):
+    def test_duckdb_has_rustfs_vars(self):
         names = self._get_env_names(_make_pod("duckdb", profile_id="local", env="local"))
         assert "AWS_ENDPOINT_URL" in names
 

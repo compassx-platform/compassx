@@ -11,7 +11,7 @@ The platform integrates lightweight web services with containerized data infrast
 ```mermaid
 flowchart TD
     subgraph Storage["1. Storage & Lakehouse Layer"]
-        S3["Object Storage (MinIO / S3 / Azure Blob)"]
+        S3["Object Storage (RustFS / S3 / Azure Blob)"]
         PG[("PostgreSQL + pgvector (Metadata & Vectors)")]
         VOL["Storage Volumes (Parquet, Delta, CSV, JSON)"]
     end
@@ -46,7 +46,7 @@ flowchart TD
 
 ### 1. Storage & Data Lake Layer
 CompassX connects natively to modern cloud and on-premise storage backends:
-- **Object Storage (MinIO / S3 / Azure Blob)**: High-throughput storage for Parquet files, Delta tables, and artifacts backed by S3-compatible APIs.
+- **Object Storage (RustFS / S3 / Azure Blob)**: High-throughput storage for Parquet files, Delta tables, and artifacts backed by S3-compatible APIs.
 - **PostgreSQL with `pgvector`**: Stores transactional platform metadata, workspace permissions, user profiles, and high-dimensional semantic vector embeddings.
 - **Storage Volumes**: Logical directories mapped to raw files (CSVs, JSON, PDFs) that can be accessed directly by notebook kernels and data pipelines.
 

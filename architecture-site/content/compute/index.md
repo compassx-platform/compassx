@@ -31,7 +31,7 @@ The workspace default (`is_default`) can be browsed and attached by any member. 
 | Update, start, stop, logs, kernel info, start kernel | `USE_COMPUTE` |
 | Delete | `MANAGE` |
 | Create | workspace admin |
-| Start, stop, or restart MinIO, Enterprise Gateway, or Airflow | workspace admin |
+| Start, stop, or restart RustFS, Enterprise Gateway, or Airflow | workspace admin |
 
 Profiles, health, runtime info, the service list, and the port-forward replies require a workspace member. They have no securable.
 

@@ -20,7 +20,7 @@ Delete removes the infrastructure, then the row, and logs `runtime.delete runtim
 
 Images are Spark `apache/spark:3.5.0`, Flink `flink:1.18-scala_2.12`, Ray `rayproject/ray:2.9.0`, DuckDB from `COMPASSX_DUCKDB_IMAGE` defaulting to `ghcr.io/compassx-platform/compute-duckdb:v0.16.0`, and notebook jobs from `COMPASSX_NOTEBOOK_JOB_IMAGE` defaulting to `ghcr.io/compassx-platform/airflow-notebook-runner:v0.16.0`. `COMPUTE_REGISTRY_PREFIX` is prepended when the image does not already start with it.
 
-Every spec receives MinIO variables `AWS_ENDPOINT_URL`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_DEFAULT_REGION=us-east-1`. The endpoint default inside the container is `minio:9000`. The container passes the registry's MinIO address instead. Access keys default to `minioadmin` unless `MINIO_ACCESS_KEY` and `MINIO_SECRET_KEY` are set.
+Every spec receives RustFS variables `AWS_ENDPOINT_URL`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_DEFAULT_REGION=us-east-1`. The endpoint default inside the container is `rustfs:9000`. The container passes the registry's RustFS address instead. Access keys default to `rustfsadmin` unless `RUSTFS_ACCESS_KEY` and `RUSTFS_SECRET_KEY` are set.
 
 Spark runs `org.apache.spark.deploy.master.Master` and sets `SPARK_MODE=master`. Flink sets jobmanager and taskmanager memory from the limit, default `1Gi`, and opens ports `8081` and `6123`. Ray starts a head node and opens `8265`, `6379`, and `10001`. DuckDB and notebook jobs stay up with `tail -f /dev/null`. DuckDB accepts profiles `local`, `cloud-xs`, and `cloud-s` only. Any other non-empty `profile_id` raises `DuckDB is only valid with profiles: cloud-s, cloud-xs, local`.
 

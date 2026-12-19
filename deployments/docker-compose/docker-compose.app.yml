@@ -1,5 +1,5 @@
 # App deployment mode. Appended by `compassx up --mode app`.
-# The backend no longer waits on SeaweedFS, so Compose does not start it.
+# The backend no longer waits on RustFS, so Compose does not start it.
 services:
   backend:
     depends_on: !override

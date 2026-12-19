@@ -390,7 +390,7 @@ class VolumeResolveRequest(BaseModel):
 
 class VolumeResolveResponse(BaseModel):
     """Response with scoped credentials for volume access."""
-    backend_type: str  # "azure" | "s3" | "minio" | "seaweedfs"
+    backend_type: str  # "azure" | "s3" | "rustfs"
     container: str  # Container/bucket name
     prefix: str  # Prefix these credentials are scoped to
     scoped_credential: dict  # Backend-specific credential data

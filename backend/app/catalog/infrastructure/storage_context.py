@@ -119,7 +119,7 @@ def resolve_catalog_storage(
         from app.workspace.storage_resolver import resolve_workspace_storage
         from app.storage.azure_backend import AzureStorageBackend
         from app.storage.s3_backend import S3StorageBackend
-        from app.storage.minio_backend import MinIOStorageBackend
+        from app.storage.rustfs_backend import RustFSStorageBackend
 
         from app.catalog.models import CatalogWorkspaceBinding
 
@@ -177,8 +177,8 @@ def resolve_catalog_storage(
                 secret_key=config.get("secret_key"),
             )
             backend_base = (config.get("prefix") or "compassx/").rstrip("/") + "/"
-        elif provider in {"minio", "seaweedfs"}:
-            backend_instance = MinIOStorageBackend(
+        elif provider in {"rustfs", "minio", "seaweedfs"}:
+            backend_instance = RustFSStorageBackend(
                 bucket=config.get("bucket"),
                 base_path=config.get("prefix") or "compassx/",
                 endpoint_url=config.get("endpoint"),

@@ -50,7 +50,7 @@ When you launch CompassX, the following microservices and endpoints are initiali
 |  PostgreSQL Database       :5432     System Metastore & pgvector Embeddings   |
 |  Enterprise Gateway        :8888     Jupyter Kernel Compute Sandboxes         |
 |  Apache Airflow Webserver  :8080     Workflow Orchestration Engine            |
-|  MinIO Object Storage      :9000     S3-Compatible Cloud Storage & Volumes    |
+|  RustFS Object Storage      :9000     S3-Compatible Cloud Storage & Volumes    |
 |  Prometheus Monitoring     :9090     Telemetry & Cluster Metrics              |
 +-------------------------------------------------------------------------------+
 ```

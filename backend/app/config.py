@@ -101,11 +101,11 @@ class Settings(BaseSettings):
     REFRESH_TOKEN_TTL_DAYS: int = 30
 
     # Managed Storage (Account / Deployment Default)
-    STORAGE_BACKEND: str = "minio"          # minio | s3 | azure | local
-    STORAGE_ENDPOINT: str = "http://localhost:9000"  # S3/MinIO endpoint URL
+    STORAGE_BACKEND: str = "rustfs"          # rustfs | s3 | azure | local
+    STORAGE_ENDPOINT: str = "http://localhost:9000"  # S3/RustFS endpoint URL
     STORAGE_BUCKET: str = "compassx"        # default bucket / container name
-    STORAGE_ACCESS_KEY: str = "minioadmin"  # access key / Azure account name
-    STORAGE_SECRET_KEY: str = "minioadmin"  # secret key / Azure account key
+    STORAGE_ACCESS_KEY: str = "rustfsadmin"  # access key / Azure account name
+    STORAGE_SECRET_KEY: str = "rustfsadmin"  # secret key / Azure account key
     STORAGE_REGION: str = "us-east-1"
     STORAGE_PREFIX: str = ""                # optional global prefix before workspace prefixes
 

@@ -48,7 +48,7 @@ class StorageService:
         else:
             c = data.s3
             if not c:
-                raise ValueError("S3 credentials required for s3/minio provider")
+                raise ValueError("S3 credentials required for s3/rustfs provider")
             kwargs = dict(
                 name=data.name,
                 provider=data.provider.value,

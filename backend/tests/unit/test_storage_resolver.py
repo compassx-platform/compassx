@@ -9,20 +9,20 @@ from app.workspace.storage_resolver import (
 )
 
 
-def test_get_managed_storage_config_minio():
-    with patch.object(settings, "STORAGE_BACKEND", "minio"), \
-         patch.object(settings, "STORAGE_ENDPOINT", "http://minio:9000"), \
+def test_get_managed_storage_config_rustfs():
+    with patch.object(settings, "STORAGE_BACKEND", "rustfs"), \
+         patch.object(settings, "STORAGE_ENDPOINT", "http://rustfs:9000"), \
          patch.object(settings, "STORAGE_BUCKET", "compassx"), \
-         patch.object(settings, "STORAGE_ACCESS_KEY", "minioadmin"), \
-         patch.object(settings, "STORAGE_SECRET_KEY", "minioadmin"), \
+         patch.object(settings, "STORAGE_ACCESS_KEY", "rustfsadmin"), \
+         patch.object(settings, "STORAGE_SECRET_KEY", "rustfsadmin"), \
          patch.object(settings, "STORAGE_PREFIX", ""):
 
         backend, config = get_managed_storage_config("engineering")
-        assert backend == "minio"
-        assert config["endpoint"] == "http://minio:9000"
+        assert backend == "rustfs"
+        assert config["endpoint"] == "http://rustfs:9000"
         assert config["bucket"] == "compassx"
-        assert config["access_key"] == "minioadmin"
-        assert config["secret_key"] == "minioadmin"
+        assert config["access_key"] == "rustfsadmin"
+        assert config["secret_key"] == "rustfsadmin"
         assert config["prefix"] == "workspaces/engineering/"
 
 
@@ -32,10 +32,10 @@ def test_resolve_workspace_storage_managed():
     workspace.storage_backend = "managed"
     workspace.storage_config = {}
 
-    with patch.object(settings, "STORAGE_BACKEND", "minio"), \
+    with patch.object(settings, "STORAGE_BACKEND", "rustfs"), \
          patch.object(settings, "STORAGE_BUCKET", "compassx"):
         backend, config = resolve_workspace_storage(workspace)
-        assert backend == "minio"
+        assert backend == "rustfs"
         assert config["bucket"] == "compassx"
         assert config["prefix"] == "workspaces/default/"
 

@@ -25,7 +25,7 @@ graph TD
 ### Collaboration Benefits:
 - **Centralized Discoverability**: Governed notebooks appear alongside tables and views in the **Catalog Explorer** tree. Teammates can search for notebooks using `Ctrl + K` or natural language AI search.
 - **Role-Based Access Control**: Control who can view, edit, or execute a notebook using standard catalog permissions (`Admin`, `Write`, `Read`).
-- **Cloud Storage Persistence**: Notebook files (`.ipynb`) and cell output states are automatically synced to the catalog's underlying cloud object storage (MinIO, S3, or Azure Blob Storage).
+- **Cloud Storage Persistence**: Notebook files (`.ipynb`) and cell output states are automatically synced to the catalog's underlying cloud object storage (RustFS, S3, or Azure Blob Storage).
 
 ---
 

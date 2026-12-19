@@ -19,7 +19,7 @@ The HTTP routes sit under `/api/v1/notebook/jupyter` and require a signed-in wor
 - `KERNEL_WORKSPACE_ID`, `WORKSPACE_ID`, `KERNEL_WORKSPACE_SLUG`, and `WORKSPACE_SLUG` from the request workspace, or from the `workspace` query parameter, or from `x-workspace-slug`.
 - `MLFLOW_TRACKING_URI` and `KERNEL_MLFLOW_TRACKING_URI`.
 - `MLFLOW_S3_ENDPOINT_URL` and `KERNEL_MLFLOW_S3_ENDPOINT_URL`.
-- `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`, and the same names with a `KERNEL_` prefix. Those three read `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, and `STORAGE_REGION`, with defaults `minioadmin`, `minioadmin`, and `us-east-1`. The handler reaches `os.environ` and this module does not import `os`, so that line raises `NameError` when a start gets that far.
+- `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`, and the same names with a `KERNEL_` prefix. Those three read `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY`, and `STORAGE_REGION`, with defaults `rustfsadmin`, `rustfsadmin`, and `us-east-1`. The handler reaches `os.environ` and this module does not import `os`, so that line raises `NameError` when a start gets that far.
 
 The modified body is posted to Enterprise Gateway `/api/kernels`. The status and body are returned as Enterprise Gateway sent them.
 
