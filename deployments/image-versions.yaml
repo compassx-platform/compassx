@@ -3,8 +3,8 @@
 # Auxiliary images keep the tag from the release that last rebuilt them.
 platform: v0.18.3
 images:
-  backend: v0.18.2
-  frontend: v0.18.2
+  backend: v0.18.3
+  frontend: v0.18.3
   enterprise-gateway: v0.18.1
   airflow-notebook-runner: v0.18.1
   compute-duckdb: v0.18.1

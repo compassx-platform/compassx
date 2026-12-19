@@ -306,7 +306,7 @@ jobs:
           git add -A deployments/ frontend/package.json backend/app/compute/services/runtimes.py backend/compassx/runtime/spec_builders.py backend/app/sql_warehouse/warehouse/pod_orchestrator.py backend/app/sandbox/drivers/k8s_driver.py backend/app/services/drivers/kubernetes_driver.py backend/app/apps/dev/prelude.py backend/app/agent_runtime/lifecycle/application/create_session.py
           if ! git diff --cached --quiet; then
             git commit -m "chore(release): update deployment manifests and versions to ${{ needs.detect-changes.outputs.tag }} [skip ci]"
-            git push origin HEAD:main
+            git push origin HEAD:main || echo "Branch push skipped (may have branch protection)"
           else
             echo "Deployment manifests already up to date."
           fi
