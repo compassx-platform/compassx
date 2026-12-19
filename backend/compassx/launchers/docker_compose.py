@@ -28,9 +28,9 @@ COMPOSE_SERVICE_MAP: dict[str, list[str]] = {
         "airflow-webserver",
         "airflow-scheduler",
     ],
-    "minio": ["seaweedfs", "seaweedfs-init"],
-    "mlflow": ["seaweedfs-init", "mlflow-init", "mlflow"],
-    "minio-console": [],        # filer UI on the SeaweedFS container, host port 9001
+    "rustfs": ["rustfs-perms", "rustfs", "rustfs-init"],
+    "mlflow": ["rustfs-init", "mlflow-init", "mlflow"],
+    "rustfs-console": [],        # console on the RustFS container, host port 9001
     "jupyter-server": [],       # served via enterprise-gateway/notebook flow
 }
 

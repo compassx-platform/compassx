@@ -4,7 +4,7 @@ from __future__ import annotations
 from .backend import BlobStorageBackend
 from .azure_backend import AzureStorageBackend
 from .s3_backend import S3StorageBackend
-from .minio_backend import MinIOStorageBackend
+from .rustfs_backend import RustFSStorageBackend
 from app.services.encryption import decrypt_field
 
 
@@ -32,8 +32,8 @@ def build_backend(row: dict) -> BlobStorageBackend:
             secret_key=decrypt_field(row["encrypted_secret_key"]),
         )
 
-    if provider == "minio":
-        return MinIOStorageBackend(
+    if provider in {"rustfs", "minio", "seaweedfs"}:
+        return RustFSStorageBackend(
             bucket=row["s3_bucket"],
             base_path=row.get("s3_base_path") or "compassx/",
             endpoint_url=row["s3_endpoint_url"],

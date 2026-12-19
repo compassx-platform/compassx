@@ -9,7 +9,7 @@
 #   - Frontend + API : http://localhost:18080  (ingress-nginx port-forward)
 #
 #   OPTIONAL (un-comment in kubernetes.exposed_services below):
-#   - SeaweedFS filer: http://localhost:9001
+#   - RustFS console: http://localhost:9001
 #   - Airflow UI     : http://localhost:8080
 #   - Prometheus     : http://localhost:9090
 #   - MLflow UI      : http://localhost:5555
@@ -36,8 +36,8 @@ services:
   frontend:           { mode: kubernetes }
   postgres:           { mode: kubernetes }
   redis:              { mode: kubernetes }
-  minio:              { mode: kubernetes }
-  minio-console:      { mode: kubernetes }
+  rustfs:              { mode: kubernetes }
+  rustfs-console:      { mode: kubernetes }
   airflow:            { mode: kubernetes }
   enterprise-gateway: { mode: kubernetes }
   jupyter-server:     { mode: kubernetes }
@@ -65,7 +65,7 @@ kubernetes:
     - frontend        # localhost:18080 → ingress-nginx-controller:80  (REQUIRED)
 
     # Developer tool UIs — un-comment to enable:
-    # - minio-console  # localhost:9001  (SeaweedFS filer)
+    # - rustfs-console  # localhost:9001  (RustFS console)
     # - airflow        # localhost:8080  (Airflow UI)
     # - prometheus     # localhost:9090  (Prometheus)
     # - mlflow         # localhost:5555  (MLflow UI)
@@ -78,14 +78,14 @@ kubernetes:
   # Examples:
   #   external_services: [postgres]                     # BYO postgres
   #   external_services: [postgres, redis]              # BYO postgres + redis
-  #   external_services: [postgres, redis, minio]       # full external stack
+  #   external_services: [postgres, redis, rustfs]       # full external stack
 
 # Order matters: datastores first, then compute services, then app layer.
 startup_order:
   - postgres
   - redis
-  - minio
-  - minio-console
+  - rustfs
+  - rustfs-console
   - airflow
   - prometheus
   - mlflow

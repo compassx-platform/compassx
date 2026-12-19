@@ -2,7 +2,7 @@
 
 Resolves workspace storage configuration:
 - For managed workspaces (storage_backend="managed" or empty config), inherits account-level
-  default storage (MinIO/S3/Azure/local) configured via environment / docker compose and isolates
+  default storage (RustFS/S3/Azure/local) configured via environment / docker compose and isolates
   workspace data under `workspaces/{slug}/`.
 - For custom workspaces, decrypts and returns custom credentials.
 """
@@ -33,10 +33,12 @@ def _build_prefix(base_prefix: str, workspace_slug: str | None = None) -> str:
 
 def get_managed_storage_config(workspace_slug: str | None = None) -> tuple[str, dict[str, Any]]:
     """Return the (backend, config_dict) for account-level managed storage."""
-    backend = (settings.STORAGE_BACKEND or "minio").lower()
+    backend = (settings.STORAGE_BACKEND or "rustfs").lower()
+    if backend in {"minio", "seaweedfs"}:
+        backend = "rustfs"
     prefix = _build_prefix(settings.STORAGE_PREFIX, workspace_slug)
 
-    if backend in {"minio", "seaweedfs"}:
+    if backend == "rustfs":
         return backend, {
             "endpoint": settings.STORAGE_ENDPOINT,
             "bucket": settings.STORAGE_BUCKET,
@@ -88,11 +90,13 @@ def resolve_workspace_storage(workspace: Any) -> tuple[str, dict[str, Any]]:
 
 
 def ensure_default_storage_bucket() -> None:
-    """Probes and ensures the default bucket / container exists if using MinIO or S3."""
-    backend = (settings.STORAGE_BACKEND or "minio").lower()
+    """Probes and ensures the default bucket / container exists if using RustFS or S3."""
+    backend = (settings.STORAGE_BACKEND or "rustfs").lower()
+    if backend in {"minio", "seaweedfs"}:
+        backend = "rustfs"
     bucket = settings.STORAGE_BUCKET
 
-    if backend in ("minio", "seaweedfs", "s3"):
+    if backend in ("rustfs", "s3"):
         try:
             import boto3
             from botocore.config import Config
@@ -103,7 +107,7 @@ def ensure_default_storage_bucket() -> None:
                 "aws_secret_access_key": settings.STORAGE_SECRET_KEY,
                 "config": Config(connect_timeout=3, read_timeout=3),
             }
-            if backend in ("minio", "seaweedfs"):
+            if backend == "rustfs":
                 kwargs["endpoint_url"] = settings.STORAGE_ENDPOINT
             if settings.STORAGE_REGION:
                 kwargs["region_name"] = settings.STORAGE_REGION

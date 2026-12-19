@@ -139,7 +139,7 @@ To dive into the practical workflows, configuration options, and step-by-step gu
 
     ---
 
-    Learn how to create catalogs, configure cloud storage backends (MinIO, S3, Azure Blob), establish workspace bindings, and implement the Medallion Architecture.
+    Learn how to create catalogs, configure cloud storage backends (RustFS, S3, Azure Blob), establish workspace bindings, and implement the Medallion Architecture.
 
     [:octicons-arrow-right-24: Read Catalogs & Schemas Guide](catalogs-and-schemas.md)
 

@@ -340,20 +340,20 @@ externalRedis:
   existingSecret: ""
 
 # ------------------------------------------------------------------------------
-# SeaweedFS object storage. The values key stays `minio` so overlays that set
-# minio.enabled still turn the bundled store on or off.
+# RustFS object storage. Set rustfs.enabled to false when the deployment
+# uses an external S3 endpoint.
 # ------------------------------------------------------------------------------
-minio:
+rustfs:
   enabled: true
 
   image:
-    repository: chrislusf/seaweedfs
+    repository: rustfs/rustfs
     pullPolicy: IfNotPresent
-    tag: "4.53"
+    tag: "1.0.7"
 
   auth:
-    rootUser: "minioadmin"
-    rootPassword: "minioadminpassword"
+    rootUser: "rustfsadmin"
+    rootPassword: "rustfsadminpassword"
 
   service:
     api:
@@ -363,7 +363,7 @@ minio:
     console:
       type: ClusterIP
       port: 9001
-      targetPort: 8888
+      targetPort: 9001
 
   persistence:
     enabled: true
@@ -385,9 +385,9 @@ minio:
       cpu: "250m"
       memory: "512Mi"
 
-# External Storage configuration (used when minio.enabled = false)
+# External Storage configuration (used when rustfs.enabled = false)
 externalStorage:
-  backend: "s3"  # minio | s3 | azure
+  backend: "s3"  # rustfs | s3 | azure
   endpoint: ""   # leave empty for standard AWS S3
   bucket: "compassx"
   accessKey: ""

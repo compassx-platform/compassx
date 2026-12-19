@@ -8,7 +8,7 @@ Open Create a Workspace. Submit a name and a new slug, and leave storage managed
 
 ## Custom storage
 
-Create a workspace with storage backend `minio` and a bad endpoint. You should see `Storage config validation failed`. Create one with a backend name that is not `minio`, `s3`, or `azure`. You should see `Unknown storage backend`.
+Create a workspace with storage backend `rustfs` and a bad endpoint. You should see `Storage config validation failed`. Create one with a backend name that is not `rustfs`, `s3`, or `azure`. You should see `Unknown storage backend`.
 
 ## Account and workspace settings
 

@@ -155,7 +155,7 @@ class CXFileSystem(AbstractFileSystem):
                 connection_verify=False,
             )
 
-        elif backend_type in ("s3", "minio", "seaweedfs"):
+        elif backend_type in ("s3", "rustfs", "minio", "seaweedfs"):
             import s3fs
 
             cred = credential["scoped_credential"]
@@ -163,7 +163,7 @@ class CXFileSystem(AbstractFileSystem):
             if endpoint_url and endpoint_url.startswith(("http://localhost", "https://localhost", "http://127.0.0.1", "https://127.0.0.1")):
                 try:
                     from compassx.lookup import try_resolve_url_container
-                    endpoint_url = try_resolve_url_container("minio", endpoint_url)
+                    endpoint_url = try_resolve_url_container("rustfs", endpoint_url)
                 except Exception:
                     pass
                 if endpoint_url.startswith(("http://localhost", "https://localhost", "http://127.0.0.1", "https://127.0.0.1")):

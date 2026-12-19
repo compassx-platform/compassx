@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 
 
 class S3StorageBackend(BlobStorageBackend):
-    """AWS S3 backend. Also serves as the base for MinIO via endpoint_url override."""
+    """AWS S3 backend. Also serves as the base for RustFS via endpoint_url override."""
 
     def __init__(
         self,

@@ -26,9 +26,9 @@ class ComputeSettings(BaseSettings):
     COMPASSX_NAMESPACE: str = "compassx"
     POD_CLEANUP_TTL_SECONDS: int = 3600
     MAX_JOBS_PER_USER: int = 3
-    MINIO_ENDPOINT: str = "seaweedfs:9000"
-    MINIO_ACCESS_KEY: str = "minioadmin"
-    MINIO_SECRET_KEY: str = "minioadmin"
+    RUSTFS_ENDPOINT: str = "rustfs:9000"
+    RUSTFS_ACCESS_KEY: str = "rustfsadmin"
+    RUSTFS_SECRET_KEY: str = "rustfsadmin"
     DEFAULT_COMPUTE_ENABLED: bool = False
     DEFAULT_COMPUTE_USER_ID: str = ""
     DEFAULT_COMPUTE_CREATED_BY: str = "system"

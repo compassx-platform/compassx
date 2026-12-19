@@ -244,7 +244,7 @@ def test_create_workspace_auto_creates_custom_catalog(mock_validate, db_session:
     body = WorkspaceCreate(
         name="Engineering Workspace Team",
         slug="eng-ws-team",
-        storage_backend="minio",
+        storage_backend="rustfs",
         storage_config={},
     )
 

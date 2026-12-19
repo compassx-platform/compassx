@@ -66,7 +66,7 @@ def _pg_attach_string(connection: DBConnection, database: str | None) -> str:
 
 def _build_secret_setup(provider: str, secret_id: str, config: dict) -> list[str]:
     secret_name = _quote_ident("compassx_" + secret_id.replace("-", "_"))
-    if provider in {"s3", "minio", "seaweedfs"}:
+    if provider in {"s3", "rustfs", "minio", "seaweedfs"}:
         key = config.get("access_key") or ""
         secret = config.get("secret_key") or ""
         bucket = config.get("bucket") or ""

@@ -18,7 +18,7 @@ When `docker.ensure_images` is true, start builds or reuses the local images fir
 
 Start then runs `up -d --wait` and logs `compose: services up: %s`. Stop runs `stop` and logs `compose: services stopped: %s`. Restart runs `restart`.
 
-Compose names are not always the profile names. `airflow` is `airflow-webserver` and `airflow-scheduler`. `minio-console` and `jupyter-server` have no container of their own, so Compose start and stop skip them. Every other name is used as-is.
+Compose names are not always the profile names. `airflow` is `airflow-webserver` and `airflow-scheduler`. `rustfs-console` and `jupyter-server` have no container of their own, so Compose start and stop skip them. Every other name is used as-is.
 
 `ps --format json --all` supplies status. A missing container is `not created`. Detail is `state={state}` and, when Docker reports health, ` health={health}`. `healthy` is true only when that health value is `healthy`.
 

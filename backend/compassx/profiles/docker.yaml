@@ -9,8 +9,8 @@ services:
   frontend: { mode: docker }
   postgres: { mode: docker }
   redis: { mode: docker }
-  minio: { mode: docker }
-  minio-console: { mode: docker }
+  rustfs: { mode: docker }
+  rustfs-console: { mode: docker }
   airflow: { mode: docker }
   enterprise-gateway: { mode: docker }
   jupyter-server: { mode: docker }
@@ -35,7 +35,7 @@ kubernetes:
 startup_order:
   - postgres
   - redis
-  - minio
+  - rustfs
   - airflow
   - enterprise-gateway
   - prometheus
@@ -45,4 +45,4 @@ startup_order:
 
 required_healthy:
   - postgres
-  - minio
+  - rustfs

@@ -94,9 +94,9 @@ externalRedis:
   existingSecret: ""
 
 # ------------------------------------------------------------------------------
-# Storage: Disabled in-cluster MinIO; connected to AWS S3
+# Storage: Disabled in-cluster RustFS; connected to AWS S3
 # ------------------------------------------------------------------------------
-minio:
+rustfs:
   enabled: false
 
 externalStorage:

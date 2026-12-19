@@ -22,7 +22,7 @@ graph TD
 
 ### Key Advantages of Decoupled Compute:
 - **Zero Resource Contention**: Heavy data science models training on multi-gigabyte datasets never impact the response times of executive dashboards in the Business Center.
-- **Direct Parquet Execution**: Vectorized DuckDB engines execute analytical queries directly against Parquet and Iceberg files stored in MinIO or S3 without copying data into proprietary database tables.
+- **Direct Parquet Execution**: Vectorized DuckDB engines execute analytical queries directly against Parquet and Iceberg files stored in RustFS or S3 without copying data into proprietary database tables.
 - **Automated Cost Optimization**: SQL Warehouses and container pods automatically suspend when inactive, eliminating cloud infrastructure waste.
 
 ---
@@ -34,7 +34,7 @@ CompassX provides two specialized computing paradigms tailored to distinct enter
 ```mermaid
 flowchart TD
     subgraph Storage["Durable Storage Layer"]
-        S3["Object Storage (MinIO / S3 / Azure Blob)"]
+        S3["Object Storage (RustFS / S3 / Azure Blob)"]
         PG[("PostgreSQL + pgvector")]
     end
 

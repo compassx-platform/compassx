@@ -10,7 +10,7 @@ a fully-typed DataFrame to DuckDB's Python API.
 Architecture:
     executor.py
         └─ build_duckdb_iceberg_preloads(db)  ← async, runs in event loop
-               └─ StorageBackend.read_bytes()  ← our abstraction (Azure / S3 / MinIO)
+               └─ StorageBackend.read_bytes()  ← our abstraction (Azure / S3 / RustFS)
                └─ parse bytes → pd.DataFrame
     duckdb_adapter.py
         └─ conn.register(name, df)  ← zero-dependency, in-process

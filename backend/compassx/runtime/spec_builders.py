@@ -50,24 +50,24 @@ class BaseSpecBuilder(ABC):
     def __init__(
         self,
         *,
-        minio_endpoint: str = "seaweedfs:9000",
-        minio_access_key: str = "minioadmin",
-        minio_secret_key: str = "minioadmin",
+        rustfs_endpoint: str = "rustfs:9000",
+        rustfs_access_key: str = "rustfsadmin",
+        rustfs_secret_key: str = "rustfsadmin",
         registry_prefix: str = "",
     ) -> None:
-        self._minio_endpoint = minio_endpoint
-        self._minio_access_key = minio_access_key
-        self._minio_secret_key = minio_secret_key
+        self._rustfs_endpoint = rustfs_endpoint
+        self._rustfs_access_key = rustfs_access_key
+        self._rustfs_secret_key = rustfs_secret_key
         self._registry_prefix = registry_prefix
 
     # ── shared helpers ───────────────────────────────────────────────────
 
-    def _minio_env_vars(self) -> dict[str, str]:
-        """MinIO/S3 environment variables injected on every runtime."""
+    def _rustfs_env_vars(self) -> dict[str, str]:
+        """RustFS/S3 environment variables injected on every runtime."""
         return {
-            "AWS_ENDPOINT_URL": f"http://{self._minio_endpoint}",
-            "AWS_ACCESS_KEY_ID": self._minio_access_key,
-            "AWS_SECRET_ACCESS_KEY": self._minio_secret_key,
+            "AWS_ENDPOINT_URL": f"http://{self._rustfs_endpoint}",
+            "AWS_ACCESS_KEY_ID": self._rustfs_access_key,
+            "AWS_SECRET_ACCESS_KEY": self._rustfs_secret_key,
             "AWS_DEFAULT_REGION": "us-east-1",
         }
 
@@ -141,7 +141,7 @@ class BaseSpecBuilder(ABC):
         custom_image = options.get("custom_image")
         image = custom_image or self._resolve_image(self.default_image)
 
-        env_vars = {**self._minio_env_vars(), **self.runtime_env(options)}
+        env_vars = {**self._rustfs_env_vars(), **self.runtime_env(options)}
         if workspace_id:
             env_vars["WORKSPACE_ID"] = str(workspace_id)
             env_vars["COMPASSX_WORKSPACE_ID"] = str(workspace_id)
@@ -352,16 +352,16 @@ class SpecBuilderRegistry:
 
 def default_spec_builders(
     *,
-    minio_endpoint: str = "seaweedfs:9000",
-    minio_access_key: str = "minioadmin",
-    minio_secret_key: str = "minioadmin",
+    rustfs_endpoint: str = "rustfs:9000",
+    rustfs_access_key: str = "rustfsadmin",
+    rustfs_secret_key: str = "rustfsadmin",
     registry_prefix: str = "",
 ) -> SpecBuilderRegistry:
     """Registry pre-populated with the standard CompassX runtime types."""
     kwargs = dict(
-        minio_endpoint=minio_endpoint,
-        minio_access_key=minio_access_key,
-        minio_secret_key=minio_secret_key,
+        rustfs_endpoint=rustfs_endpoint,
+        rustfs_access_key=rustfs_access_key,
+        rustfs_secret_key=rustfs_secret_key,
         registry_prefix=registry_prefix,
     )
     registry = SpecBuilderRegistry()

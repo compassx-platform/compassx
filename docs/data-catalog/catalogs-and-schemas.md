@@ -28,7 +28,7 @@ graph TD
 ### The Concept of a Catalog
 A **Catalog** is the top-level administrative and organizational boundary in the CompassX Data Catalog. It serves three primary functions:
 1. **Domain & Environment Boundary**: Catalogs typically correspond to a major organizational business unit (such as `finance`, `operations`, or `customer_success`) or a development lifecycle environment (such as `prod_analytics`, `staging_analytics`, and `dev_analytics`).
-2. **Storage Root Anchor**: When you configure a catalog, you assign a root cloud storage backend (such as an AWS S3 bucket, MinIO storage instance, or Azure Data Lake container). All tables and file volumes created within that catalog inherit this storage location automatically.
+2. **Storage Root Anchor**: When you configure a catalog, you assign a root cloud storage backend (such as an AWS S3 bucket, RustFS storage instance, or Azure Data Lake container). All tables and file volumes created within that catalog inherit this storage location automatically.
 3. **Workspace Access Boundary**: Catalogs allow administrators to control which workspaces across the enterprise can discover and query underlying datasets.
 
 ### The Concept of a Schema
@@ -65,7 +65,7 @@ CompassX provides two ways to create and configure catalogs: an intuitive visual
 3. In the creation dialog, configure the following properties:
    - **Catalog Name**: Enter a lowercase alphanumeric name using underscores for readability (for example, `finance_prod` or `supply_chain_analytics`).
    - **Description**: Enter clear documentation explaining the domain purpose, data classification level, and owning team contact info. This description is automatically indexed for AI semantic search.
-   - **Storage Backend**: Choose the cloud storage provider that will hold the physical files (options include `MinIO`, `AWS S3`, or `Azure Blob Storage`).
+   - **Storage Backend**: Choose the cloud storage provider that will hold the physical files (options include `RustFS`, `AWS S3`, or `Azure Blob Storage`).
    - **Base Path**: Specify the cloud bucket root prefix (for example, `compassx-lakehouse/finance_prod/`).
    - **Global Visibility**: Check **All Workspaces** if the catalog should be visible across the entire company, or leave unchecked if it should be restricted to specific workspaces.
 4. Click **Create Catalog** to provision the metadata and initialize the root storage directory.

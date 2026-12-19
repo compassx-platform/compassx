@@ -23,7 +23,7 @@ class AirflowSettings(BaseSettings):
     AIRFLOW_NOTEBOOK_ROOT: str = "/ms-home"
     AIRFLOW_NOTEBOOK_POD_SERVICE_ACCOUNT_NAME: str = "compassx-airflow"
     AIRFLOW_PORT: int = 8080
-    AIRFLOW_DAG_SYNC_IMAGE: str = "minio/mc:RELEASE.2025-03-12T17-29-24Z"
+    AIRFLOW_DAG_SYNC_IMAGE: str = "amazon/aws-cli:2.32.7"
     AIRFLOW_NAMESPACE: str = compute_settings.COMPASSX_NAMESPACE
     AIRFLOW_WEBSERVER_DEPLOYMENT_NAME: str = "compassx-airflow-web"
     AIRFLOW_SCHEDULER_DEPLOYMENT_NAME: str = "compassx-airflow-scheduler"

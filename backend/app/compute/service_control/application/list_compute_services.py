@@ -4,7 +4,7 @@ from app.compute.shared.support import _STATUS_TIMEOUT_SECONDS, _service_info, l
 from services.airflow.manager import get_airflow_manager
 from services.base import ServicePhase, ServiceStatus
 from services.enterprise_gateway.manager import get_eg_manager
-from services.minio.manager import get_minio_manager
+from services.rustfs.manager import get_rustfs_manager
 
 
 class ListComputeServices:
@@ -13,7 +13,7 @@ class ListComputeServices:
 
         mode = load_deployment_mode()
         services = [
-            ("minio", "SeaweedFS", get_minio_manager().get_status),
+            ("rustfs", "RustFS", get_rustfs_manager().get_status),
             ("enterprise-gateway", "Enterprise Gateway", get_eg_manager().get_status),
             ("airflow", "Airflow", get_airflow_manager().get_status),
         ]

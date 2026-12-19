@@ -181,8 +181,8 @@ class PortForwardSpec:
 DEFAULT_K8S_SERVICE_NAMES: dict[str, tuple[str, int]] = {
     "postgres":           ("compassx-postgres",           5432),
     "redis":              ("compassx-redis",              6379),
-    "minio":              ("seaweedfs",                   9000),
-    "minio-console":      ("seaweedfs-console",           9001),
+    "rustfs":              ("rustfs",                   9000),
+    "rustfs-console":      ("rustfs-console",           9001),
     "airflow":            ("compassx-airflow",            8080),
     "enterprise-gateway": ("compassx-enterprise-gateway", 8888),
     "jupyter-server":     ("compassx-jupyter-server",     8889),
@@ -196,7 +196,7 @@ DEFAULT_K8S_SERVICE_NAMES: dict[str, tuple[str, int]] = {
 _DEPLOYMENT_NAMES: dict[str, str] = {
     "postgres":           "compassx-postgres",
     "redis":              "compassx-redis",
-    "minio":              "compassx-seaweedfs",
+    "rustfs":              "compassx-rustfs",
     "airflow":            "compassx-airflow",
     "enterprise-gateway": "compassx-enterprise-gateway",
     "jupyter-server":     "compassx-jupyter-server",
@@ -688,11 +688,11 @@ class KubernetesLauncher(Launcher):
         "redis": [
             "REDIS_URL", "REDIS_HOST", "REDIS_PORT", "REDIS_PASSWORD",
         ],
-        "minio": [
-            "MINIO_INTERNAL_ENDPOINT", "MINIO_EXTERNAL_ENDPOINT",
-            "MINIO_ACCESS_KEY", "MINIO_SECRET_KEY",
-            "MINIO_ROOT_USER", "MINIO_ROOT_PASSWORD",
-            "COMPASSX_MINIO_ROOT_USER", "COMPASSX_MINIO_ROOT_PASSWORD",
+        "rustfs": [
+            "RUSTFS_INTERNAL_ENDPOINT", "RUSTFS_EXTERNAL_ENDPOINT",
+            "RUSTFS_ACCESS_KEY", "RUSTFS_SECRET_KEY",
+            "RUSTFS_ROOT_USER", "RUSTFS_ROOT_PASSWORD",
+            "COMPASSX_RUSTFS_ROOT_USER", "COMPASSX_RUSTFS_ROOT_PASSWORD",
         ],
         "airflow": [
             "AIRFLOW_API_BASE_URL", "AIRFLOW_BACKEND_API_URL",
@@ -707,7 +707,7 @@ class KubernetesLauncher(Launcher):
     })
     _URL_KEYS: frozenset[str] = frozenset({
         "REDIS_URL",
-        "MINIO_INTERNAL_ENDPOINT", "MINIO_EXTERNAL_ENDPOINT",
+        "RUSTFS_INTERNAL_ENDPOINT", "RUSTFS_EXTERNAL_ENDPOINT",
         "AIRFLOW_API_BASE_URL", "AIRFLOW_BACKEND_API_URL",
         "AIRFLOW_WEBSERVER_URL", "AIRFLOW_UI_URL",
     })
@@ -981,7 +981,7 @@ class KubernetesLauncher(Launcher):
             _infra_manifests: dict[str, Path] = {
                 "postgres":   manifests / "services" / "postgres"   / "postgres.yaml",
                 "redis":      manifests / "services" / "redis"      / "redis.yaml",
-                "minio":      manifests / "services" / "minio"      / "minio.yaml",
+                "rustfs":      manifests / "services" / "rustfs"      / "rustfs.yaml",
                 "airflow":    manifests / "services" / "airflow"    / "airflow.yaml",
                 "prometheus": manifests / "services" / "prometheus" / "prometheus.yaml",
             }

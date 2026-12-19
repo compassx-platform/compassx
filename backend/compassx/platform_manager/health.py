@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 # Well-known HTTP health paths per service; fall back to TCP connect.
 DEFAULT_HTTP_HEALTH_PATHS: dict[str, str] = {
     "backend": "/healthcheck",
-    "minio": "/",
+    "rustfs": "/health/ready",
     "airflow": "/health",
     "enterprise-gateway": "/api",
     "jupyter-server": "/api",

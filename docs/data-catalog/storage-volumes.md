@@ -4,7 +4,7 @@ While relational tables and columnar formats (such as Parquet) are ideal for str
 
 Historically, managing these unstructured files required distributing sensitive cloud storage access keys, configuring complex cloud IAM policies, or relying on unmonitored local downloads that violated corporate compliance.
 
-The **CompassX Data Catalog** resolves this challenge through **Storage Volumes** &mdash; securable objects that provide governed, credential-free directory mounts over cloud object storage (MinIO, AWS S3, or Azure Blob Storage). This guide explains how volumes operate conceptually, the differences between managed and external volumes, how to manage files via the visual File Manager, and how to access volume paths directly within Python notebooks.
+The **CompassX Data Catalog** resolves this challenge through **Storage Volumes** &mdash; securable objects that provide governed, credential-free directory mounts over cloud object storage (RustFS, AWS S3, or Azure Blob Storage). This guide explains how volumes operate conceptually, the differences between managed and external volumes, how to manage files via the visual File Manager, and how to access volume paths directly within Python notebooks.
 
 ---
 

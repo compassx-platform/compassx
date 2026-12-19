@@ -7144,7 +7144,7 @@ export default function DataCatalog() {
       {showStorageModal && (
         <Dialog
           title="Register Storage Backend"
-          subtitle="Connect Azure, AWS S3, or SeaweedFS for Iceberg table and volume storage."
+          subtitle="Connect Azure, AWS S3, or RustFS for Iceberg table and volume storage."
           onClose={() => setShowStorageModal(false)}
         >
           <div className="uc-modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
@@ -7158,7 +7158,7 @@ export default function DataCatalog() {
                 <select className="input-field" value={storageForm.provider} onChange={(e) => setStorageForm({ ...storageForm, provider: e.target.value })}>
                   <option value="azure">Azure Blob / ADLS Gen2</option>
                   <option value="s3">AWS S3</option>
-                  <option value="minio">SeaweedFS</option>
+                  <option value="rustfs">RustFS</option>
                 </select>
               </label>
             </div>
@@ -7182,7 +7182,7 @@ export default function DataCatalog() {
               </>
             )}
 
-            {(storageForm.provider === 's3' || storageForm.provider === 'minio') && (
+            {(storageForm.provider === 's3' || storageForm.provider === 'rustfs') && (
               <>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                   <label className="uc-field">
@@ -7190,8 +7190,8 @@ export default function DataCatalog() {
                     <input className="input-field" value={storageForm.bucket} onChange={(e) => setStorageForm({ ...storageForm, bucket: e.target.value })} placeholder="compassx" />
                   </label>
                   <label className="uc-field">
-                    <span className="uc-field-label">{storageForm.provider === 'minio' ? 'Endpoint URL' : 'Region'}</span>
-                    <input className="input-field" value={storageForm.provider === 'minio' ? storageForm.endpoint_url : storageForm.region} onChange={(e) => setStorageForm(storageForm.provider === 'minio' ? { ...storageForm, endpoint_url: e.target.value } : { ...storageForm, region: e.target.value })} placeholder={storageForm.provider === 'minio' ? 'http://localhost:9000' : 'us-east-1'} />
+                    <span className="uc-field-label">{storageForm.provider === 'rustfs' ? 'Endpoint URL' : 'Region'}</span>
+                    <input className="input-field" value={storageForm.provider === 'rustfs' ? storageForm.endpoint_url : storageForm.region} onChange={(e) => setStorageForm(storageForm.provider === 'rustfs' ? { ...storageForm, endpoint_url: e.target.value } : { ...storageForm, region: e.target.value })} placeholder={storageForm.provider === 'rustfs' ? 'http://localhost:9000' : 'us-east-1'} />
                   </label>
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>

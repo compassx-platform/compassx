@@ -189,19 +189,21 @@ def _build_redis_resources(env: str) -> client.V1ResourceRequirements:
 def _build_dag_sync_sidecar(dags_mount_path: str) -> client.V1Container:
     dags_prefix = storage_settings.STORAGE_DAGS_PREFIX.strip("/")
     remote_dag_path = (
-        f"local/{storage_settings.STORAGE_DAGS_BUCKET}/{dags_prefix}"
+        f"s3://{storage_settings.STORAGE_DAGS_BUCKET}/{dags_prefix}"
         if dags_prefix
-        else f"local/{storage_settings.STORAGE_DAGS_BUCKET}"
+        else f"s3://{storage_settings.STORAGE_DAGS_BUCKET}"
     )
     dag_mirror_command = (
-        "mc alias set local "
-        f"{storage_settings.MINIO_INTERNAL_ENDPOINT} "
-        f"{storage_settings.MINIO_ACCESS_KEY} "
-        f"{storage_settings.MINIO_SECRET_KEY} && "
-        f"mc mb --ignore-existing local/{storage_settings.STORAGE_DAGS_BUCKET} && "
+        "export AWS_ACCESS_KEY_ID=\"$RUSTFS_ACCESS_KEY\" "
+        "AWS_SECRET_ACCESS_KEY=\"$RUSTFS_SECRET_KEY\" "
+        "AWS_DEFAULT_REGION=us-east-1 "
+        "AWS_EC2_METADATA_DISABLED=true && "
+        f"aws s3 mb \"s3://{storage_settings.STORAGE_DAGS_BUCKET}\" "
+        "--endpoint-url \"$RUSTFS_ENDPOINT\" || true && "
         "while true; do "
-        f"if mc ls {remote_dag_path} >/dev/null 2>&1; then "
-        f"mc mirror --overwrite --remove {remote_dag_path} {dags_mount_path}; "
+        f"if aws s3 ls \"{remote_dag_path}\" --endpoint-url \"$RUSTFS_ENDPOINT\" >/dev/null 2>&1; then "
+        f"aws s3 sync \"{remote_dag_path}\" {dags_mount_path} --delete "
+        "--endpoint-url \"$RUSTFS_ENDPOINT\"; "
         f"else rm -f {dags_mount_path}/*.py; "
         "fi; "
         "sleep 5; "
@@ -212,8 +214,9 @@ def _build_dag_sync_sidecar(dags_mount_path: str) -> client.V1Container:
         image=airflow_settings.AIRFLOW_DAG_SYNC_IMAGE,
         command=["sh", "-c", dag_mirror_command],
         env=[
-            client.V1EnvVar(name="HOME", value="/tmp"),
-            client.V1EnvVar(name="MC_CONFIG_DIR", value="/tmp/.mc"),
+            client.V1EnvVar(name="RUSTFS_ENDPOINT", value=storage_settings.RUSTFS_INTERNAL_ENDPOINT),
+            client.V1EnvVar(name="RUSTFS_ACCESS_KEY", value=storage_settings.RUSTFS_ACCESS_KEY),
+            client.V1EnvVar(name="RUSTFS_SECRET_KEY", value=storage_settings.RUSTFS_SECRET_KEY),
         ],
         volume_mounts=[client.V1VolumeMount(name="airflow-dags", mount_path=dags_mount_path)],
     )

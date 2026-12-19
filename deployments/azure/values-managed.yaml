@@ -94,9 +94,9 @@ externalRedis:
   existingSecret: ""
 
 # ------------------------------------------------------------------------------
-# Storage: Disabled in-cluster MinIO; connected to Azure Blob Storage
+# Storage: Disabled in-cluster RustFS; connected to Azure Blob Storage
 # ------------------------------------------------------------------------------
-minio:
+rustfs:
   enabled: false
 
 externalStorage:

@@ -1,6 +1,6 @@
 # Quickstart with Docker
 
-The fastest way to evaluate and test CompassX is using the pre-packaged Docker Compose stack. This launches the complete platform &mdash; frontend, backend, PostgreSQL with `pgvector`, MinIO object storage, Airflow orchestration, and the Enterprise Gateway &mdash; in isolated containers with zero manual configuration.
+The fastest way to evaluate and test CompassX is using the pre-packaged Docker Compose stack. This launches the complete platform &mdash; frontend, backend, PostgreSQL with `pgvector`, RustFS object storage, Airflow orchestration, and the Enterprise Gateway &mdash; in isolated containers with zero manual configuration.
 
 ---
 
@@ -49,7 +49,7 @@ You should see all primary services running:
 | `compassx-frontend` | React + TypeScript Web UI | `5173:80` | `http://localhost:5173` |
 | `compassx-backend` | FastAPI REST & WebSockets | `8000:8000` | `http://localhost:8000/healthcheck` |
 | `compassx-postgres` | PostgreSQL with `pgvector` | `5433:5432` | `pg_isready` on port 5433 |
-| `compassx-seaweedfs` | S3-compatible object store | `9000:9000`, `9001:8888` | S3 API on port 9000, filer UI on port 9001 |
+| `compassx-rustfs` | S3-compatible object store | `9000:9000`, `9001:9001` | S3 API on port 9000, console on port 9001 |
 | `compassx-airflow-webserver` | Airflow DAG Web UI | `8080:8080` | Airflow Webserver on port 8080 |
 | `compassx-enterprise-gateway` | Jupyter Kernel Gateway | `8888:8888` | Gateway API on port 8888 |
 | `compassx-redis` | In-Memory Cache & Broker | `6379:6379` | `redis-cli ping` |

@@ -7,7 +7,7 @@ from app.governance.dependencies import Guard
 from services.airflow.manager import get_airflow_manager
 from services.base import ServicePhase, ServiceStatus
 from services.enterprise_gateway.manager import get_eg_manager
-from services.minio.manager import get_minio_manager
+from services.rustfs.manager import get_rustfs_manager
 
 
 class ControlComputeService:
@@ -15,7 +15,7 @@ class ControlComputeService:
         guard.require_workspace_admin(f"Controlling the {service_name} service")
 
         managers = {
-            "minio": ("SeaweedFS", get_minio_manager()),
+            "rustfs": ("RustFS", get_rustfs_manager()),
             "enterprise-gateway": ("Enterprise Gateway", get_eg_manager()),
             "airflow": ("Airflow", get_airflow_manager()),
         }
@@ -48,11 +48,11 @@ class ControlComputeService:
             )
 
         status = getattr(manager, action)()
-        if service_name == "minio" and action in {"start", "restart"}:
+        if service_name == "rustfs" and action in {"start", "restart"}:
             try:
                 manager.ensure_buckets()
             except Exception as exc:
-                logger.warning("SeaweedFS buckets ensure failed after %s: %s", action, exc)
+                logger.warning("RustFS buckets ensure failed after %s: %s", action, exc)
         return _service_info(service_name, label, status)
 
 

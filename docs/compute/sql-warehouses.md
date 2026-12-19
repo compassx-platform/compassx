@@ -28,7 +28,7 @@ graph TD
 ### Key Warehouse Advantages:
 - **Workload Isolation**: Intensive ad-hoc data science queries never impact the latency of executive KPI dashboards.
 - **Auto-Stop & Resume**: Suspends compute when idle to eliminate infrastructure waste, and resumes automatically when queries arrive.
-- **Direct Parquet Execution**: DuckDB reads Parquet, Delta, and CSV files directly from MinIO, S3, or Azure Blob storage without copying or ingesting data twice.
+- **Direct Parquet Execution**: DuckDB reads Parquet, Delta, and CSV files directly from RustFS, S3, or Azure Blob storage without copying or ingesting data twice.
 
 ---
 

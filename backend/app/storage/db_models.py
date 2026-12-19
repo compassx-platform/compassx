@@ -19,7 +19,7 @@ class StorageBackend(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     name: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
-    provider: Mapped[str] = mapped_column(String(32), nullable=False)  # azure | s3 | minio
+    provider: Mapped[str] = mapped_column(String(32), nullable=False)  # azure | s3 | rustfs
 
     # Azure-specific
     azure_account_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
@@ -30,7 +30,7 @@ class StorageBackend(Base):
     azure_client_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     encrypted_azure_client_secret: Mapped[str | None] = mapped_column(Text, nullable=True)
 
-    # S3 / MinIO-specific
+    # S3 / RustFS-specific
     s3_bucket: Mapped[str | None] = mapped_column(String(255), nullable=True)
     s3_base_path: Mapped[str | None] = mapped_column(Text, nullable=True)
     s3_region: Mapped[str | None] = mapped_column(String(64), nullable=True)

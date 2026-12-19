@@ -11,8 +11,8 @@ services:
   frontend: { mode: kubernetes }
   postgres: { mode: kubernetes }
   redis: { mode: kubernetes }
-  minio: { mode: kubernetes }
-  minio-console: { mode: kubernetes }
+  rustfs: { mode: kubernetes }
+  rustfs-console: { mode: kubernetes }
   airflow: { mode: kubernetes }
   enterprise-gateway: { mode: kubernetes }
   jupyter-server: { mode: kubernetes }
@@ -38,7 +38,7 @@ kubernetes:
 startup_order:
   - postgres
   - redis
-  - minio
+  - rustfs
   - airflow
   - enterprise-gateway
   - prometheus

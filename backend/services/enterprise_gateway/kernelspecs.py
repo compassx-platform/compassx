@@ -36,7 +36,7 @@ def generate_kernel_json(
         session_token: Notebook session JWT token for volume access
         catalog_api_url: Catalog API base URL (e.g. http://catalog-service:5000/api/v1)
         mlflow_tracking_uri: MLflow tracking server URI
-        mlflow_s3_endpoint_url: MLflow S3/MinIO artifact endpoint URL
+        mlflow_s3_endpoint_url: MLflow S3/RustFS artifact endpoint URL
     """
     runtime_configs = {
         "spark": {
@@ -85,22 +85,22 @@ def generate_kernel_json(
 
     try:
         resolved_mlflow_url = try_resolve_url_container("mlflow", "http://mlflow:5000")
-        resolved_minio_url = try_resolve_url_container("minio", "http://seaweedfs:9000")
+        resolved_rustfs_url = try_resolve_url_container("rustfs", "http://rustfs:9000")
     except Exception:
         resolved_mlflow_url = "http://mlflow:5000"
-        resolved_minio_url = "http://seaweedfs:9000"
+        resolved_rustfs_url = "http://rustfs:9000"
 
     tracking_uri = mlflow_tracking_uri or resolved_mlflow_url
-    s3_endpoint = mlflow_s3_endpoint_url or resolved_minio_url
+    s3_endpoint = mlflow_s3_endpoint_url or resolved_rustfs_url
 
     env.setdefault("MLFLOW_TRACKING_URI", tracking_uri)
     env.setdefault("KERNEL_MLFLOW_TRACKING_URI", tracking_uri)
     env.setdefault("MLFLOW_S3_ENDPOINT_URL", s3_endpoint)
     env.setdefault("KERNEL_MLFLOW_S3_ENDPOINT_URL", s3_endpoint)
-    env.setdefault("AWS_ACCESS_KEY_ID", "minioadmin")
-    env.setdefault("KERNEL_AWS_ACCESS_KEY_ID", "minioadmin")
-    env.setdefault("AWS_SECRET_ACCESS_KEY", "minioadmin")
-    env.setdefault("KERNEL_AWS_SECRET_ACCESS_KEY", "minioadmin")
+    env.setdefault("AWS_ACCESS_KEY_ID", "rustfsadmin")
+    env.setdefault("KERNEL_AWS_ACCESS_KEY_ID", "rustfsadmin")
+    env.setdefault("AWS_SECRET_ACCESS_KEY", "rustfsadmin")
+    env.setdefault("KERNEL_AWS_SECRET_ACCESS_KEY", "rustfsadmin")
     env.setdefault("AWS_DEFAULT_REGION", "us-east-1")
     env.setdefault("KERNEL_AWS_DEFAULT_REGION", "us-east-1")
 
@@ -153,9 +153,9 @@ def build_kernelspec_configmap(
             mlflow_tracking_uri = "http://mlflow:5000"
     if not mlflow_s3_endpoint_url:
         try:
-            mlflow_s3_endpoint_url = try_resolve_url_container("minio", "http://seaweedfs:9000")
+            mlflow_s3_endpoint_url = try_resolve_url_container("rustfs", "http://rustfs:9000")
         except Exception:
-            mlflow_s3_endpoint_url = "http://seaweedfs:9000"
+            mlflow_s3_endpoint_url = "http://rustfs:9000"
 
     data = {}
     for runtime in RUNTIMES:

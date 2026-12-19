@@ -19,12 +19,12 @@ DUCKDB_IMAGE = os.environ.get("COMPASSX_DUCKDB_IMAGE", "ghcr.io/compassx-platfor
 DUCKDB_VALID_PROFILES = {"local", "cloud-xs", "cloud-s"}
 
 
-def _minio_env_vars() -> list[client.V1EnvVar]:
-    """MinIO/S3 environment variables injected on every container."""
+def _rustfs_env_vars() -> list[client.V1EnvVar]:
+    """RustFS/S3 environment variables injected on every container."""
     return [
-        client.V1EnvVar(name="AWS_ENDPOINT_URL", value=f"http://{compute_settings.MINIO_ENDPOINT}"),
-        client.V1EnvVar(name="AWS_ACCESS_KEY_ID", value=compute_settings.MINIO_ACCESS_KEY),
-        client.V1EnvVar(name="AWS_SECRET_ACCESS_KEY", value=compute_settings.MINIO_SECRET_KEY),
+        client.V1EnvVar(name="AWS_ENDPOINT_URL", value=f"http://{compute_settings.RUSTFS_ENDPOINT}"),
+        client.V1EnvVar(name="AWS_ACCESS_KEY_ID", value=compute_settings.RUSTFS_ACCESS_KEY),
+        client.V1EnvVar(name="AWS_SECRET_ACCESS_KEY", value=compute_settings.RUSTFS_SECRET_KEY),
         client.V1EnvVar(name="AWS_DEFAULT_REGION", value="us-east-1"),
     ]
 
@@ -86,7 +86,7 @@ def _build_spark_container(
     extra_env: dict | None,
 ) -> client.V1Container:
     """Build the Spark container spec."""
-    env_vars = _minio_env_vars() + [
+    env_vars = _rustfs_env_vars() + [
         client.V1EnvVar(name="SPARK_MODE", value="master"),
         client.V1EnvVar(name="SPARK_MASTER_URL", value="spark://localhost:7077"),
         client.V1EnvVar(name="SPARK_WORKER_MEMORY", value=profile.limits.get("memory", "1g")),
@@ -111,7 +111,7 @@ def _build_flink_container(
     """Build the Flink container spec."""
     heap_mb = _parse_memory_mb(profile.limits.get("memory", "1Gi"))
     flink_props = f"jobmanager.heap.size: {heap_mb}m\ntaskmanager.memory.process.size: {heap_mb}m\n"
-    env_vars = _minio_env_vars() + [
+    env_vars = _rustfs_env_vars() + [
         client.V1EnvVar(name="FLINK_PROPERTIES", value=flink_props),
     ]
     if extra_env:
@@ -135,7 +135,7 @@ def _build_ray_container(
     extra_env: dict | None,
 ) -> client.V1Container:
     """Build the Ray container spec."""
-    env_vars = _minio_env_vars() + [
+    env_vars = _rustfs_env_vars() + [
         client.V1EnvVar(name="RAY_DISABLE_MEMORY_MONITOR", value="1"),
     ]
     if extra_env:
@@ -165,7 +165,7 @@ def _build_duckdb_container(
     The pod stays alive with a sleep loop; Enterprise Gateway execs
     ipykernel into it on demand — no JupyterLab needed here.
     """
-    env_vars = _minio_env_vars()
+    env_vars = _rustfs_env_vars()
     if extra_env:
         env_vars += [client.V1EnvVar(name=k, value=v) for k, v in extra_env.items()]
     return client.V1Container(

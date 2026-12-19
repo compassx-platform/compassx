@@ -1,6 +1,6 @@
 """Convenience endpoint lookup for legacy config classes.
 
-Config classes (airflow/EG/minio/storage) call resolve_url()/resolve()
+Config classes (airflow/EG/rustfs/storage) call resolve_url()/resolve()
 instead of hardcoding if-local-else-k8s-DNS logic. Explicit env-var
 overrides in those classes still win — this is only the default path.
 

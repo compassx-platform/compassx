@@ -75,7 +75,7 @@ def test_volume_resolve_permission_denied(client: TestClient, mock_principal):
 def test_volume_resolve_success_structure():
     """Successful /volumes/resolve returns correct credential structure."""
     expected_response = {
-        "backend_type": "minio",
+        "backend_type": "rustfs",
         "container": "notebook-data",
         "prefix": "compassx/scada/volumes/raw_files/",
         "scoped_credential": {

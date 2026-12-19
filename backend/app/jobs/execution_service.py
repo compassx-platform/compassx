@@ -125,9 +125,9 @@ def _execute_notebook(
                         "STORAGE_NOTEBOOKS_PREFIX": storage_settings.STORAGE_NOTEBOOKS_PREFIX,
                         "STORAGE_OUTPUTS_BUCKET": storage_settings.STORAGE_OUTPUTS_BUCKET,
                         "STORAGE_OUTPUTS_PREFIX": storage_settings.STORAGE_OUTPUTS_PREFIX,
-                        "MINIO_INTERNAL_ENDPOINT": storage_settings.MINIO_INTERNAL_ENDPOINT,
-                        "MINIO_ACCESS_KEY": storage_settings.MINIO_ACCESS_KEY,
-                        "MINIO_SECRET_KEY": storage_settings.MINIO_SECRET_KEY,
+                        "RUSTFS_INTERNAL_ENDPOINT": storage_settings.RUSTFS_INTERNAL_ENDPOINT,
+                        "RUSTFS_ACCESS_KEY": storage_settings.RUSTFS_ACCESS_KEY,
+                        "RUSTFS_SECRET_KEY": storage_settings.RUSTFS_SECRET_KEY,
                         "COMPASSX_BACKEND_URL": __import__(
                             "compassx.lookup", fromlist=["try_resolve_url_container"]
                         ).try_resolve_url_container("backend", "http://host.docker.internal:8000"),

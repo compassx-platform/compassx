@@ -66,7 +66,7 @@ class TestCredentialCache:
         cache.set_session_token("test-token", "http://api.example.com")
 
         mock_credential = {
-            "backend_type": "minio",
+            "backend_type": "rustfs",
             "container": "bucket",
             "prefix": "prefix/",
             "scoped_credential": {"access_key": "key"},
@@ -91,7 +91,7 @@ class TestCredentialCache:
         cache.set_session_token("test-token", "http://api.example.com")
 
         mock_credential = {
-            "backend_type": "minio",
+            "backend_type": "rustfs",
             "container": "bucket",
             "prefix": "prefix/",
             "scoped_credential": {"access_key": "key"},

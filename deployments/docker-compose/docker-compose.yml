@@ -34,49 +34,62 @@ services:
       timeout: 3s
       retries: 12
 
-  seaweedfs:
-    image: chrislusf/seaweedfs:4.53
-    command:
-      - server
-      - -dir=/data
-      - -volume.max=0
-      - -master.volumeSizeLimitMB=128
-      - -s3
-      - -s3.port=9000
-      - -s3.config=/etc/seaweedfs/s3.json
-      - -metricsPort=9324
+  rustfs-perms:
+    image: alpine:3.24
+    user: "0:0"
+    volumes:
+      - rustfs-data:/data
+      - rustfs-logs:/logs
+    command: ["sh", "-ec", "chown -R 10001:10001 /data /logs"]
+    restart: "no"
+
+  rustfs:
+    image: rustfs/rustfs:1.0.7
+    depends_on:
+      rustfs-perms:
+        condition: service_completed_successfully
+    environment:
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_ACCESS_KEY: rustfsadmin
+      RUSTFS_SECRET_KEY: rustfsadmin
+      RUSTFS_OBS_LOGGER_LEVEL: info
+      RUSTFS_OBS_LOG_DIRECTORY: /logs
+    command: ["/data"]
     ports:
       - "9000:9000"
-      - "9001:8888"
-      - "9333:9333"
+      - "9001:9001"
     volumes:
-      - ../../data/seaweedfs:/data
-      - ./seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
-    networks:
-      default:
-        aliases:
-          - minio
+      - rustfs-data:/data
+      - rustfs-logs:/logs
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9333/cluster/status"]
+      test: ["CMD", "curl", "-fsS", "--connect-timeout", "3", "--max-time", "5", "http://127.0.0.1:9000/health/ready"]
       interval: 5s
       timeout: 5s
       retries: 12
+      start_period: 20s
 
-  seaweedfs-init:
+  rustfs-init:
     image: amazon/aws-cli:2.32.7
     depends_on:
-      seaweedfs:
+      rustfs:
         condition: service_healthy
     environment:
-      AWS_ACCESS_KEY_ID: minioadmin
-      AWS_SECRET_ACCESS_KEY: minioadmin
+      AWS_ACCESS_KEY_ID: rustfsadmin
+      AWS_SECRET_ACCESS_KEY: rustfsadmin
       AWS_DEFAULT_REGION: us-east-1
       AWS_EC2_METADATA_DISABLED: "true"
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
         set -eu
-        endpoint=http://seaweedfs:9000
+        endpoint=http://rustfs:9000
+        until aws s3 ls --endpoint-url "$${endpoint}" >/dev/null 2>&1; do
+          echo "Waiting for RustFS S3..."
+          sleep 2
+        done
         for bucket in compassx compassx-dags compassx-outputs compassx-notebooks mlflow-artifacts; do
           aws s3 mb "s3://$${bucket}" --endpoint-url "$${endpoint}" || true
         done
@@ -168,9 +181,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      seaweedfs:
+      rustfs:
         condition: service_healthy
-      seaweedfs-init:
+      rustfs-init:
         condition: service_completed_successfully
     environment:
       COMPASSX_PLATFORM_PROFILE: docker
@@ -180,12 +193,12 @@ services:
       PG_PASSWORD: postgres
       SYSTEM_DB_NAME: compassx_account
       DATA_DB_NAME: compassx_system
-      MINIO_ENDPOINT: seaweedfs:9000
-      STORAGE_BACKEND: minio
-      STORAGE_ENDPOINT: http://seaweedfs:9000
+      RUSTFS_ENDPOINT: rustfs:9000
+      STORAGE_BACKEND: rustfs
+      STORAGE_ENDPOINT: http://rustfs:9000
       STORAGE_BUCKET: compassx
-      STORAGE_ACCESS_KEY: minioadmin
-      STORAGE_SECRET_KEY: minioadmin
+      STORAGE_ACCESS_KEY: rustfsadmin
+      STORAGE_SECRET_KEY: rustfsadmin
       STORAGE_REGION: us-east-1
       REDIS_URL: redis://redis:6379/0
       COMPASSX_ENV: local
@@ -274,7 +287,7 @@ services:
   mlflow-init:
     image: amazon/aws-cli:2.32.7
     depends_on:
-      seaweedfs-init:
+      rustfs-init:
         condition: service_completed_successfully
     entrypoint: ["/bin/sh", "-c"]
     command: ["echo buckets ready"]
@@ -296,9 +309,9 @@ services:
           --allowed-hosts=mlflow,mlflow:5000,localhost:5555 \
           --workers=1
     environment:
-      MLFLOW_S3_ENDPOINT_URL: http://seaweedfs:9000
-      AWS_ACCESS_KEY_ID: minioadmin
-      AWS_SECRET_ACCESS_KEY: minioadmin
+      MLFLOW_S3_ENDPOINT_URL: http://rustfs:9000
+      AWS_ACCESS_KEY_ID: rustfsadmin
+      AWS_SECRET_ACCESS_KEY: rustfsadmin
       AWS_DEFAULT_REGION: us-east-1
     ports:
       - "5555:5000"
@@ -319,3 +332,5 @@ volumes:
   redis-data:
   prometheus-data:
   omnigent-data:
+  rustfs-data:
+  rustfs-logs:

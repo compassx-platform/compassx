@@ -1,7 +1,7 @@
 /**
  * Create Workspace Page.
  * Supports zero-friction creation using Account-Managed Storage (default)
- * or connecting Custom Storage (SeaweedFS, S3, Azure Blob).
+ * or connecting Custom Storage (RustFS, S3, Azure Blob).
  */
 import { useState, FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
@@ -11,9 +11,9 @@ import { useMe } from "@/lib/userManagerApi";
 import { isLoggedIn } from "@/lib/auth";
 import { useQueryClient } from "@tanstack/react-query";
 
-const STORAGE_BACKENDS = ["minio", "s3", "azure"] as const;
+const STORAGE_BACKENDS = ["rustfs", "s3", "azure"] as const;
 const STORAGE_LABELS: Record<(typeof STORAGE_BACKENDS)[number], string> = {
-  minio: "SeaweedFS",
+  rustfs: "RustFS",
   s3: "AWS S3",
   azure: "Azure Blob",
 };
@@ -29,7 +29,7 @@ export default function CreateWorkspacePage() {
   const [useCustomStorage, setUseCustomStorage] = useState(false);
 
   // Custom storage state
-  const [backend, setBackend] = useState<"minio" | "s3" | "azure">("minio");
+  const [backend, setBackend] = useState<"rustfs" | "s3" | "azure">("rustfs");
   const [endpoint, setEndpoint] = useState("");
   const [bucket, setBucket] = useState("");
   const [accessKey, setAccessKey] = useState("");
@@ -97,7 +97,7 @@ export default function CreateWorkspacePage() {
       };
     } else {
       let storage_config: Record<string, string>;
-      if (backend === "minio") {
+      if (backend === "rustfs") {
         storage_config = { endpoint, bucket, access_key: accessKey, secret_key: secretKey, prefix };
       } else if (backend === "s3") {
         storage_config = { bucket, region: endpoint, access_key: accessKey, secret_key: secretKey, prefix };
@@ -211,7 +211,7 @@ export default function CreateWorkspacePage() {
 
                 <div className="form-group" style={{ marginBottom: 12 }}>
                   <label className="form-label" style={{ fontSize: "0.8rem", marginBottom: 4, display: "block" }}>{backend === "azure" ? "Account Name" : backend === "s3" ? "Region" : "Endpoint"}</label>
-                  <input className="form-input" value={endpoint} onChange={e => setEndpoint(e.target.value)} placeholder={backend === "minio" ? "http://localhost:9000" : backend === "s3" ? "us-east-1" : "myaccount"} required={useCustomStorage} />
+                  <input className="form-input" value={endpoint} onChange={e => setEndpoint(e.target.value)} placeholder={backend === "rustfs" ? "http://localhost:9000" : backend === "s3" ? "us-east-1" : "myaccount"} required={useCustomStorage} />
                 </div>
                 <div className="form-group" style={{ marginBottom: 12 }}>
                   <label className="form-label" style={{ fontSize: "0.8rem", marginBottom: 4, display: "block" }}>{backend === "azure" ? "Container" : "Bucket"}</label>

@@ -1,1 +1,1 @@
-# Storage abstraction layer — Azure, S3, MinIO backends
+# Storage abstraction layer — Azure, S3, RustFS backends

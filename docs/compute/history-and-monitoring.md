@@ -64,7 +64,7 @@ In addition to query history, CompassX integrates natively with **Prometheus** (
 ### Monitored Metrics:
 - **Compute Pod Health**: CPU and RAM consumption per container pod.
 - **Enterprise Gateway Metrics**: Active Jupyter kernel sessions and WebSocket connection stability.
-- **Storage I/O**: MinIO and S3 read/write throughput and latency.
+- **Storage I/O**: RustFS and S3 read/write throughput and latency.
 - **Airflow Task Queue**: Active, queued, and retrying DAG tasks.
 
 ---

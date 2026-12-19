@@ -1,6 +1,6 @@
 # Platform
 
-Platform is the process that starts CompassX and the place a user runtime is turned into a process, a container, or a pod. The package is `compassx`. Docker and Kubernetes stay behind drivers. The backend does not start Postgres, MinIO, Airflow, or Enterprise Gateway itself. The `compassx` command does.
+Platform is the process that starts CompassX and the place a user runtime is turned into a process, a container, or a pod. The package is `compassx`. Docker and Kubernetes stay behind drivers. The backend does not start Postgres, RustFS, Airflow, or Enterprise Gateway itself. The `compassx` command does.
 
 `main.py` builds one `PlatformContainer` during startup and stores it on `app.state.platform`. It waits for the profile's required services, then serves. The wait skips `backend`, because the process cannot answer its own health check until startup finishes. The timeout is `COMPASSX_STARTUP_TIMEOUT`, default `5` seconds. Success logs `Platform services healthy: %s` at info. `HealthCheckFailedError` logs `Platform not healthy at startup:` at error and the process keeps serving so `/healthcheck` can still answer.
 

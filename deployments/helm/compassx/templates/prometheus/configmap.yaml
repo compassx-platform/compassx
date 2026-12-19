@@ -21,10 +21,4 @@ data:
         static_configs:
           - targets: ["{{ include "compassx.backendFullname" . }}:8000"]
 
-      {{- if .Values.minio.enabled }}
-      - job_name: seaweedfs
-        metrics_path: /metrics
-        static_configs:
-          - targets: ["{{ include "compassx.minioFullname" . }}:9324"]
-      {{- end }}
 {{- end }}

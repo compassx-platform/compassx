@@ -10,7 +10,7 @@ from services.enterprise_gateway.kernelspecs import (
 
 
 def test_kernelspecs_ambient_mlflow_env_vars():
-    """Verify generate_kernel_json includes ambient MLflow and MinIO environment variables."""
+    """Verify generate_kernel_json includes ambient MLflow and RustFS environment variables."""
     for runtime in RUNTIMES:
         spec = generate_kernel_json(runtime)
         env = spec.get("env", {})
@@ -31,13 +31,13 @@ def test_build_kernelspec_configmap_includes_mlflow():
     cm = build_kernelspec_configmap(
         namespace="compassx-test",
         mlflow_tracking_uri="http://compassx-mlflow.compassx-test.svc.cluster.local:5000",
-        mlflow_s3_endpoint_url="http://minio.compassx-test.svc.cluster.local:9000",
+        mlflow_s3_endpoint_url="http://rustfs.compassx-test.svc.cluster.local:9000",
     )
     assert cm.metadata.namespace == "compassx-test"
     for key, val in cm.data.items():
         data = json.loads(val)
         assert data["env"]["MLFLOW_TRACKING_URI"] == "http://compassx-mlflow.compassx-test.svc.cluster.local:5000"
-        assert data["env"]["MLFLOW_S3_ENDPOINT_URL"] == "http://minio.compassx-test.svc.cluster.local:9000"
+        assert data["env"]["MLFLOW_S3_ENDPOINT_URL"] == "http://rustfs.compassx-test.svc.cluster.local:9000"
 
 
 def test_compassx_sql_ambient_mlflow_binding(monkeypatch):

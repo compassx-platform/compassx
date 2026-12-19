@@ -32,13 +32,13 @@ Kubernetes lists one pod in `COMPASSX_NAMESPACE` or `compassx`. If that call fai
 
 ## Shared services
 
-`GET /services` asks MinIO, Enterprise Gateway, and Airflow for status in parallel, with a 3 second wait. A failed check logs `compute-service: {id} status failed: {error}` and returns phase `error`, message `{label} status check failed.` A check that is still running logs `compute-service: {id} status timed out` and message `{label} status check timed out.`
+`GET /services` asks RustFS, Enterprise Gateway, and Airflow for status in parallel, with a 3 second wait. A failed check logs `compute-service: {id} status failed: {error}` and returns phase `error`, message `{label} status check failed.` A check that is still running logs `compute-service: {id} status timed out` and message `{label} status check timed out.`
 
-`POST /services/{service_name}/{action}` accepts `minio`, `enterprise-gateway`, and `airflow`, and actions `start`, `stop`, and `restart`. An unknown service is HTTP 404 `Unknown compute service: {name}`. An unknown action is HTTP 400 `Unsupported action: {action}`. The caller must be a workspace admin. The reason string is `Controlling the {name} service`.
+`POST /services/{service_name}/{action}` accepts `rustfs`, `enterprise-gateway`, and `airflow`, and actions `start`, `stop`, and `restart`. An unknown service is HTTP 404 `Unknown compute service: {name}`. An unknown action is HTTP 400 `Unsupported action: {action}`. The caller must be a workspace admin. The reason string is `Controlling the {name} service`.
 
 Airflow runs the action on a daemon thread and returns immediately with phase `starting` and message `{label} {action} requested.` The thread logs `compute-service: {name} {action} requested` and, on completion, `compute-service: {name} {action} completed phase={phase} message={message}`. A failure logs `compute-service: {name} {action} failed`.
 
-MinIO and Enterprise Gateway run the action on the request. After MinIO `start` or `restart`, the route calls `ensure_buckets`. A failure is a warning `MinIO buckets ensure failed after {action}: {error}` and the status is still returned.
+RustFS and Enterprise Gateway run the action on the request. After RustFS `start` or `restart`, the route calls `ensure_buckets`. A failure is a warning `RustFS buckets ensure failed after {action}: {error}` and the status is still returned.
 
 ## Port forwards
 

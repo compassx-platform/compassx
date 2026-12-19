@@ -1,11 +1,11 @@
-{{- if and .Values.minio.enabled .Values.minio.defaultBuckets }}
+{{- if and .Values.rustfs.enabled .Values.rustfs.defaultBuckets }}
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: {{ include "compassx.minioFullname" . }}-init-buckets
+  name: {{ include "compassx.rustfsFullname" . }}-init-buckets
   labels:
     {{- include "compassx.labels" . | nindent 4 }}
-    app.kubernetes.io/component: seaweedfs-init
+    app.kubernetes.io/component: rustfs-init
   annotations:
     "helm.sh/hook": post-install,post-upgrade
     "helm.sh/hook-delete-policy": before-hook-creation
@@ -15,7 +15,7 @@ spec:
     metadata:
       labels:
         {{- include "compassx.labels" . | nindent 8 }}
-        app.kubernetes.io/component: seaweedfs-init
+        app.kubernetes.io/component: rustfs-init
     spec:
       restartPolicy: OnFailure
       {{- with .Values.global.imagePullSecrets }}
@@ -30,25 +30,25 @@ spec:
             - /bin/sh
             - -ec
             - |
-              endpoint="http://{{ include "compassx.minioFullname" . }}:9000"
-              export AWS_ACCESS_KEY_ID="$MINIO_ROOT_USER"
-              export AWS_SECRET_ACCESS_KEY="$MINIO_ROOT_PASSWORD"
+              endpoint="http://{{ include "compassx.rustfsFullname" . }}:9000"
+              export AWS_ACCESS_KEY_ID="$RUSTFS_ROOT_USER"
+              export AWS_SECRET_ACCESS_KEY="$RUSTFS_ROOT_PASSWORD"
               export AWS_DEFAULT_REGION=us-east-1
               export AWS_EC2_METADATA_DISABLED=true
               until aws s3 ls --endpoint-url "$endpoint" >/dev/null 2>&1; do
-                echo "Waiting for SeaweedFS..."
+                echo "Waiting for RustFS..."
                 sleep 2
               done
-              {{- range .Values.minio.defaultBuckets }}
+              {{- range .Values.rustfs.defaultBuckets }}
               aws s3 mb "s3://{{ . }}" --endpoint-url "$endpoint" || true
               {{- end }}
-              echo "SeaweedFS buckets created successfully."
+              echo "RustFS buckets created successfully."
           env:
-            - name: MINIO_ROOT_USER
-              value: {{ .Values.minio.auth.rootUser | quote }}
-            - name: MINIO_ROOT_PASSWORD
+            - name: RUSTFS_ROOT_USER
+              value: {{ .Values.rustfs.auth.rootUser | quote }}
+            - name: RUSTFS_ROOT_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: {{ include "compassx.fullname" . }}-secrets
-                  key: minio-root-password
+                  key: rustfs-secret-key
 {{- end }}

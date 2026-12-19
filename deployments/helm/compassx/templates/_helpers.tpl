@@ -78,8 +78,8 @@ Component fullname helpers
 {{- printf "%s-redis" (include "compassx.fullname" .) | trunc 63 | trimSuffix "-" }}
 {{- end }}
 
-{{- define "compassx.minioFullname" -}}
-{{- printf "%s-seaweedfs" (include "compassx.fullname" .) | trunc 63 | trimSuffix "-" }}
+{{- define "compassx.rustfsFullname" -}}
+{{- printf "%s-rustfs" (include "compassx.fullname" .) | trunc 63 | trimSuffix "-" }}
 {{- end }}
 
 {{- define "compassx.prometheusFullname" -}}
@@ -204,11 +204,11 @@ true
 {{- end -}}
 
 {{/*
-MinIO / Storage endpoint helpers
+RustFS / Storage endpoint helpers
 */}}
 {{- define "compassx.storageEndpoint" -}}
-{{- if .Values.minio.enabled }}
-{{- printf "http://%s:9000" (include "compassx.minioFullname" .) }}
+{{- if .Values.rustfs.enabled }}
+{{- printf "http://%s:9000" (include "compassx.rustfsFullname" .) }}
 {{- else }}
 {{- .Values.externalStorage.endpoint }}
 {{- end }}
@@ -223,8 +223,8 @@ MinIO / Storage endpoint helpers
 {{- end }}
 
 {{- define "compassx.storageSecretKey" -}}
-{{- if .Values.minio.enabled }}
-{{- "minio-root-password" }}
+{{- if .Values.rustfs.enabled }}
+{{- "rustfs-secret-key" }}
 {{- else if .Values.externalStorage.existingSecret }}
 {{- default "secret-key" .Values.externalStorage.secretKeys.secretKey }}
 {{- else }}

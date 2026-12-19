@@ -23,7 +23,7 @@ The CompassX Helm chart deploys the following stack:
            ┌─────────────────┬──────────────────┬───────────────────┼──────────────────┐
            │                 │                  │                   │                  │
     ┌──────▼──────┐   ┌──────▼──────┐   ┌───────▼────────┐   ┌──────▼──────┐   ┌───────▼────────┐
-    │ PostgreSQL  │   │    Redis    │   │  MinIO / S3    │   │   Airflow   │   │   Enterprise   │
+    │ PostgreSQL  │   │    Redis    │   │  RustFS / S3    │   │   Airflow   │   │   Enterprise   │
     │  (pgvector) │   │   (Cache)   │   │(Object Storage)│   │(Orchestrator│   │    Gateway     │
     └─────────────┘   └─────────────┘   └────────────────┘   └─────────────┘   └───────┬────────┘
                                                                                        │
@@ -115,9 +115,9 @@ Ready-to-use cloud presets and step-by-step guides are provided in the [`deploym
 | `externalPostgresql.host` | External PostgreSQL hostname | `""` |
 | `redis.enabled` | Deploy in-cluster Redis | `true` |
 | `externalRedis.host` | External Redis hostname | `""` |
-| `minio.enabled` | Deploy in-cluster SeaweedFS object storage | `true` |
-| `minio.persistence.size` | Volume size for SeaweedFS data | `50Gi` |
-| `externalStorage.backend` | External storage type (`s3`, `azure`, `minio`) | `"s3"` |
+| `rustfs.enabled` | Deploy in-cluster RustFS object storage | `true` |
+| `rustfs.persistence.size` | Volume size for RustFS data | `50Gi` |
+| `externalStorage.backend` | External storage type (`s3`, `azure`, `rustfs`) | `"s3"` |
 | `externalStorage.bucket` | Storage bucket name | `"compassx"` |
 | `prometheus.enabled` | Deploy in-cluster Prometheus monitoring | `true` |
 | `ingress.enabled` | Enable Ingress controller routing | `true` |

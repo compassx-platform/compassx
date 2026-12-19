@@ -61,14 +61,14 @@ spec:
             - name: MLFLOW_S3_ENDPOINT_URL
               value: {{ include "compassx.storageEndpoint" . }}
             - name: AWS_ACCESS_KEY_ID
-              value: {{ if .Values.minio.enabled }}{{ .Values.minio.auth.rootUser | quote }}{{ else }}{{ .Values.externalStorage.accessKey | quote }}{{ end }}
+              value: {{ if .Values.rustfs.enabled }}{{ .Values.rustfs.auth.rootUser | quote }}{{ else }}{{ .Values.externalStorage.accessKey | quote }}{{ end }}
             - name: AWS_SECRET_ACCESS_KEY
               valueFrom:
                 secretKeyRef:
                   name: {{ include "compassx.storageSecretName" . }}
                   key: {{ include "compassx.storageSecretKey" . }}
             - name: AWS_DEFAULT_REGION
-              value: {{ if .Values.minio.enabled }}"us-east-1"{{ else }}{{ .Values.externalStorage.region | default "us-east-1" | quote }}{{ end }}
+              value: {{ if .Values.rustfs.enabled }}"us-east-1"{{ else }}{{ .Values.externalStorage.region | default "us-east-1" | quote }}{{ end }}
           ports:
             - name: http
               containerPort: {{ .Values.mlflow.service.targetPort | default 5000 }}

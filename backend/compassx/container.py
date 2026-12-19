@@ -191,7 +191,7 @@ class PlatformContainer:
         runtime_registry = YamlServiceRegistry.from_files(
             self.profile, perspective="container"
         )
-        minio = runtime_registry.get_service("minio")
+        rustfs = runtime_registry.get_service("rustfs")
         resource_manager = DefaultResourceManager(
             self.driver_registry,
             repository,
@@ -200,9 +200,9 @@ class PlatformContainer:
         return DefaultRuntimeManager(
             resource_manager,
             default_spec_builders(
-                minio_endpoint=minio.address,
-                minio_access_key=os.environ.get("MINIO_ACCESS_KEY", "minioadmin"),
-                minio_secret_key=os.environ.get("MINIO_SECRET_KEY", "minioadmin"),
+                rustfs_endpoint=rustfs.address,
+                rustfs_access_key=os.environ.get("RUSTFS_ACCESS_KEY", "rustfsadmin"),
+                rustfs_secret_key=os.environ.get("RUSTFS_SECRET_KEY", "rustfsadmin"),
                 registry_prefix=os.environ.get("COMPUTE_REGISTRY_PREFIX", ""),
             ),
             repository,

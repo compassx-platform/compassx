@@ -17,7 +17,7 @@ from compassx.tests.test_platform_manager import AlwaysHealthy
 
 
 def _profile() -> DeploymentProfile:
-    names = ["postgres", "redis", "minio", "airflow", "backend", "frontend"]
+    names = ["postgres", "redis", "rustfs", "airflow", "backend", "frontend"]
     return DeploymentProfile(
         name="test",
         default_mode=ServiceMode.DOCKER,
@@ -37,7 +37,7 @@ def test_app_mode_is_the_small_platform():
     assert mode.includes("redis")
     assert mode.includes("backend")
     assert mode.includes("frontend")
-    assert not mode.includes("minio")
+    assert not mode.includes("rustfs")
     assert not mode.includes("airflow")
     assert not mode.includes("enterprise-gateway")
     assert mode.env["STORAGE_BACKEND"] == "local"
@@ -47,9 +47,9 @@ def test_app_mode_is_the_small_platform():
 def test_full_mode_includes_every_service():
     mode = load_deployment_mode("full")
     assert mode.services is None
-    assert mode.includes("minio")
+    assert mode.includes("rustfs")
     assert mode.includes("airflow")
-    assert mode.filter(["postgres", "minio"]) == ["postgres", "minio"]
+    assert mode.filter(["postgres", "rustfs"]) == ["postgres", "rustfs"]
 
 
 def test_unknown_mode_fails():
@@ -72,7 +72,7 @@ def test_resolve_prefers_explicit_then_env_then_marker(monkeypatch, tmp_path: Pa
 
 
 def test_apply_mode_environment_sets_local_storage(monkeypatch):
-    monkeypatch.setenv("STORAGE_BACKEND", "minio")
+    monkeypatch.setenv("STORAGE_BACKEND", "rustfs")
     monkeypatch.setenv("COMPASSX_PLATFORM_MODE", "full")
     apply_mode_environment(load_deployment_mode("app"))
     assert os.environ["COMPASSX_PLATFORM_MODE"] == "app"
@@ -101,8 +101,8 @@ async def test_platform_manager_rejects_service_outside_mode():
         AlwaysHealthy(),
         deployment_mode=load_deployment_mode("app"),
     )
-    with pytest.raises(PlatformError, match="minio"):
-        await manager.up(["minio"], wait_healthy=False)
+    with pytest.raises(PlatformError, match="rustfs"):
+        await manager.up(["rustfs"], wait_healthy=False)
     assert docker.started == []
 
 
@@ -113,8 +113,8 @@ def test_compose_mapping_includes_airflow_and_mlflow_helpers():
         "airflow-webserver",
         "airflow-scheduler",
     ]
-    assert _to_compose_services(["mlflow"]) == ["seaweedfs-init", "mlflow-init", "mlflow"]
-    assert _to_compose_services(["minio"]) == ["seaweedfs", "seaweedfs-init"]
+    assert _to_compose_services(["mlflow"]) == ["rustfs-init", "mlflow-init", "mlflow"]
+    assert _to_compose_services(["rustfs"]) == ["rustfs-perms", "rustfs", "rustfs-init"]
     assert _to_compose_services(["postgres", "redis"]) == ["postgres", "redis"]
 
 

@@ -59,7 +59,7 @@ class BlobStorageBackend(ABC):
 
         Returns:
             Backend-specific dict with:
-            - backend_type: "azure" | "s3" | "minio"
+            - backend_type: "azure" | "s3" | "rustfs"
             - container: Container/bucket name
             - prefix: The prefix these credentials are scoped to
             - scoped_credential: Backend-specific credential data (SAS token, STS creds, etc.)

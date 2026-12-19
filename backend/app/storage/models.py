@@ -12,7 +12,7 @@ from pydantic import BaseModel
 class StorageProvider(str, Enum):
     AZURE = "azure"
     S3 = "s3"
-    MINIO = "minio"
+    RUSTFS = "rustfs"
 
 
 class AzureCredentials(BaseModel):
