@@ -1,0 +1,320 @@
+# CompassX first-start Compose file.
+# Unpack the starter pack and run: docker compose up -d
+# This file uses published images and pack-relative config only.
+
+name: compassx
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg15
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: postgres
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  rustfs-perms:
+    image: alpine:3.24
+    user: "0:0"
+    volumes:
+      - rustfs-data:/data
+      - rustfs-logs:/logs
+    command: ["sh", "-ec", "chown -R 10001:10001 /data /logs"]
+    restart: "no"
+
+  rustfs:
+    image: rustfs/rustfs:1.0.7
+    depends_on:
+      rustfs-perms:
+        condition: service_completed_successfully
+    environment:
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_ACCESS_KEY: rustfsadmin
+      RUSTFS_SECRET_KEY: rustfsadmin
+      RUSTFS_OBS_LOGGER_LEVEL: info
+      RUSTFS_OBS_LOG_DIRECTORY: /logs
+    command: ["/data"]
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - rustfs-data:/data
+      - rustfs-logs:/logs
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "--connect-timeout", "3", "--max-time", "5", "http://127.0.0.1:9000/health/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  rustfs-init:
+    image: amazon/aws-cli:2.32.7
+    depends_on:
+      rustfs:
+        condition: service_healthy
+    environment:
+      AWS_ACCESS_KEY_ID: rustfsadmin
+      AWS_SECRET_ACCESS_KEY: rustfsadmin
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_EC2_METADATA_DISABLED: "true"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        endpoint=http://rustfs:9000
+        until aws s3 ls --endpoint-url "$${endpoint}" >/dev/null 2>&1; do
+          echo "Waiting for RustFS S3..."
+          sleep 2
+        done
+        for bucket in compassx compassx-dags compassx-outputs compassx-notebooks mlflow-artifacts; do
+          aws s3 mb "s3://$${bucket}" --endpoint-url "$${endpoint}" || true
+        done
+    restart: "no"
+
+  jobs-runner-image:
+    image: ghcr.io/compassx-platform/airflow-notebook-runner:v0.18.1
+    command: ["python", "-c", "print('CompassX notebook runner image ready')"]
+    restart: "no"
+
+  jupyter-server-image:
+    image: ghcr.io/compassx-platform/jupyter-server:v0.1.0
+    entrypoint: ["python3", "-c", "print('CompassX jupyter-server image ready')"]
+    restart: "no"
+
+  compute-duckdb-image:
+    image: ghcr.io/compassx-platform/compute-duckdb:v0.18.1
+    entrypoint: ["python", "-c", "print('CompassX compute-duckdb image ready')"]
+    restart: "no"
+
+  sandbox-host-image:
+    image: ghcr.io/compassx-platform/compassx-sandbox-host:v0.17.0
+    entrypoint: ["python", "-c", "print('CompassX sandbox-host image ready')"]
+    restart: "no"
+
+  airflow-init:
+    image: apache/airflow:2.9.3-python3.11
+    depends_on:
+      postgres:
+        condition: service_healthy
+      jobs-runner-image:
+        condition: service_completed_successfully
+    environment: &airflow-env
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://postgres:postgres@postgres:5432/airflow_meta
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
+      AIRFLOW__API__AUTH_BACKENDS: airflow.api.auth.backend.basic_auth
+      AIRFLOW__WEBSERVER__EXPOSE_CONFIG: "true"
+      COMPASSX_SYSTEM_DB_URL: postgresql://postgres:postgres@postgres:5432/compassx_system
+      COMPASSX_BACKEND_URL: http://backend:8000
+      COMPASSX_INTERNAL_SECRET: compassx-local-dev-secret
+      COMPASSX_DAG_SHARD_COUNT: "1"
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        airflow db migrate
+        airflow users create \
+          --username admin --password admin \
+          --firstname Compass --lastname X \
+          --role Admin --email admin@compassx.local || true
+    restart: "no"
+
+  airflow-webserver:
+    image: apache/airflow:2.9.3-python3.11
+    command: webserver
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+    environment: *airflow-env
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags:ro
+      - airflow-logs:/opt/airflow/logs
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 60s
+
+  airflow-scheduler:
+    image: apache/airflow:2.9.3-python3.11
+    command: scheduler
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+    environment: *airflow-env
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags:ro
+      - airflow-logs:/opt/airflow/logs
+
+  enterprise-gateway:
+    image: ghcr.io/compassx-platform/enterprise-gateway:v0.18.1
+    user: root
+    depends_on:
+      jupyter-server-image:
+        condition: service_completed_successfully
+      compute-duckdb-image:
+        condition: service_completed_successfully
+      sandbox-host-image:
+        condition: service_completed_successfully
+    ports:
+      - "8888:8888"
+    environment:
+      EG_ALLOW_ORIGIN: "*"
+      COMPASSX_RUNTIME_DRIVER: docker
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8888/api || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 12
+      start_period: 30s
+
+  backend:
+    image: ghcr.io/compassx-platform/backend:v0.18.4
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rustfs:
+        condition: service_healthy
+      rustfs-init:
+        condition: service_completed_successfully
+    environment:
+      COMPASSX_PLATFORM_PROFILE: docker
+      PG_HOST: postgres
+      PG_PORT: "5432"
+      PG_USER: postgres
+      PG_PASSWORD: postgres
+      SYSTEM_DB_NAME: compassx_account
+      DATA_DB_NAME: compassx_system
+      RUSTFS_ENDPOINT: rustfs:9000
+      STORAGE_BACKEND: rustfs
+      STORAGE_ENDPOINT: http://rustfs:9000
+      STORAGE_BUCKET: compassx
+      STORAGE_ACCESS_KEY: rustfsadmin
+      STORAGE_SECRET_KEY: rustfsadmin
+      STORAGE_REGION: us-east-1
+      REDIS_URL: redis://redis:6379/0
+      COMPASSX_ENV: local
+      DOCKER_HOST: unix:///var/run/docker.sock
+      COMPASSX_SANDBOX_NETWORK: compassx_default
+      COMPASSX_GATEWAY_INTERNAL_URL: http://backend:8000/api/v1/ai-gateway/v1
+      COMPASSX_DUCKDB_IMAGE: ghcr.io/compassx-platform/compute-duckdb:v0.18.1
+      COMPASSX_NOTEBOOK_JOB_IMAGE: ghcr.io/compassx-platform/airflow-notebook-runner:v0.18.1
+      COMPASSX_SANDBOX_IMAGE: ghcr.io/compassx-platform/compassx-sandbox-host:v0.17.0
+    ports:
+      - "8000:8000"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/healthcheck', timeout=3)\" || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 12
+      start_period: 240s
+
+  frontend:
+    image: ghcr.io/compassx-platform/frontend:v0.18.4
+    depends_on:
+      backend:
+        condition: service_started
+    ports:
+      - "5173:80"
+    environment:
+      COMPASSX_BACKEND_ORIGIN: http://backend:8000
+
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=30d"
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:9090/-/healthy || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  mlflow-init:
+    image: amazon/aws-cli:2.32.7
+    depends_on:
+      rustfs-init:
+        condition: service_completed_successfully
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["echo buckets ready"]
+    restart: "no"
+
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v3.16.0
+    command:
+      - /bin/sh
+      - -c
+      - |
+        pip install --no-cache-dir psycopg2-binary boto3
+        exec mlflow server \
+          --host=0.0.0.0 \
+          --port=5000 \
+          --backend-store-uri=postgresql://postgres:postgres@postgres:5432/mlflow \
+          --artifacts-destination=s3://mlflow-artifacts \
+          --serve-artifacts \
+          --allowed-hosts=mlflow,mlflow:5000,localhost:5555 \
+          --workers=1
+    environment:
+      MLFLOW_S3_ENDPOINT_URL: http://rustfs:9000
+      AWS_ACCESS_KEY_ID: rustfsadmin
+      AWS_SECRET_ACCESS_KEY: rustfsadmin
+      AWS_DEFAULT_REGION: us-east-1
+    ports:
+      - "5555:5000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mlflow-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request; urllib.request.urlopen('http://localhost:5000/health', timeout=3)\" || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+volumes:
+  postgres-data:
+  redis-data:
+  prometheus-data:
+  rustfs-data:
+  rustfs-logs:
+  airflow-logs:

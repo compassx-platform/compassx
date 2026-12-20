@@ -32,6 +32,18 @@ def run_workspace_startup() -> None:
 
     # Automatic Alembic migrations on startup are disabled to prevent server boot hanging.
     # Run alembic migrations manually via CLI when necessary.
+    # Rewrite stored MinIO/SeaweedFS provider names, then ensure the bucket exists.
+    if AccountSessionLocal is not None:
+        db = AccountSessionLocal()
+        try:
+            from app.workspace.storage_resolver import rewrite_legacy_bundled_storage_names
+            rewrite_legacy_bundled_storage_names(db)
+        except Exception as rewrite_err:
+            db.rollback()
+            logger.warning("Could not rewrite legacy object-store backend names: %s", rewrite_err)
+        finally:
+            db.close()
+
     # Auto-ensure default storage bucket exists (RustFS / S3)
     try:
         from app.workspace.storage_resolver import ensure_default_storage_bucket

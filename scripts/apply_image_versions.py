@@ -72,11 +72,26 @@ def write_if_changed(path: Path, text: str) -> None:
 
 def main() -> None:
     versions = load_versions()
-    compose = ROOT / "deployments" / "docker-compose" / "docker-compose.yml"
-    compose_text = compose.read_text(encoding="utf-8")
-    for image in ("backend", "frontend", "enterprise-gateway", "airflow-notebook-runner"):
-        compose_text = replace_image(compose_text, image, versions[image])
-    write_if_changed(compose, compose_text)
+    compose_files = [
+        ROOT / "deployments" / "docker-compose" / "docker-compose.yml",
+        ROOT / "deployments" / "quickstart" / "docker-compose.yml",
+    ]
+    compose_images = (
+        "backend",
+        "frontend",
+        "enterprise-gateway",
+        "airflow-notebook-runner",
+        "compute-duckdb",
+        "jupyter-server",
+        "compassx-sandbox-host",
+    )
+    for compose in compose_files:
+        if not compose.exists():
+            raise SystemExit(f"missing Compose file: {compose.relative_to(ROOT)}")
+        compose_text = compose.read_text(encoding="utf-8")
+        for image in compose_images:
+            compose_text = replace_image(compose_text, image, versions[image])
+        write_if_changed(compose, compose_text)
 
     values = ROOT / "deployments" / "helm" / "compassx" / "values.yaml"
     values_text = values.read_text(encoding="utf-8")

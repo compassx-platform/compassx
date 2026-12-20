@@ -177,7 +177,7 @@ services:
       start_period: 30s
 
   backend:
-    image: ghcr.io/compassx-platform/backend:v0.18.3
+    image: ghcr.io/compassx-platform/backend:v0.18.4
     depends_on:
       postgres:
         condition: service_healthy
@@ -220,7 +220,7 @@ services:
       start_period: 240s
 
   frontend:
-    image: ghcr.io/compassx-platform/frontend:v0.18.3
+    image: ghcr.io/compassx-platform/frontend:v0.18.4
     depends_on:
       backend:
         condition: service_started

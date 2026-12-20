@@ -1,0 +1,12 @@
+CompassX __COMPASSX_TAG__
+
+Ready URL:
+  http://localhost:5173
+
+Stop:
+  docker compose -f <install-dir>/docker-compose.yml down
+
+Reset, including Docker volumes:
+  docker compose -f <install-dir>/docker-compose.yml down -v
+
+The installer unpacks this pack into the compassx folder in your home directory.

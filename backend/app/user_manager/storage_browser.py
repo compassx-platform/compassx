@@ -18,7 +18,7 @@ from app.config import settings
 logger = logging.getLogger(__name__)
 
 _BUCKET_NAME = re.compile(r"^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$")
-_S3_BACKENDS = frozenset({"rustfs", "s3", "minio", "seaweedfs"})
+_S3_BACKENDS = frozenset({"rustfs", "s3"})
 _PAGE_LIMIT = 1000
 _MAX_PAGES = 20
 
@@ -51,7 +51,7 @@ def disabled_reason() -> str | None:
         return "This deployment keeps files on the local disk."
     if backend not in _S3_BACKENDS:
         return "This deployment does not use the S3 object store."
-    if backend in {"rustfs", "minio", "seaweedfs"} and not (settings.STORAGE_ENDPOINT or "").strip():
+    if backend == "rustfs" and not (settings.STORAGE_ENDPOINT or "").strip():
         return "This deployment does not have an object store endpoint."
     return None
 
@@ -86,7 +86,7 @@ def build_client():
         "region_name": settings.STORAGE_REGION or "us-east-1",
         "config": Config(connect_timeout=3, read_timeout=10, retries={"max_attempts": 2}),
     }
-    if storage_backend() in {"rustfs", "minio", "seaweedfs"} or (settings.STORAGE_ENDPOINT or "").strip():
+    if storage_backend() == "rustfs" or (settings.STORAGE_ENDPOINT or "").strip():
         kwargs["endpoint_url"] = settings.STORAGE_ENDPOINT.strip()
     import boto3
 

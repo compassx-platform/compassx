@@ -238,7 +238,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ needs.detect-changes.outputs.tag }}
           fetch-depth: 0
 
       - name: Update deployment manifest image tags
@@ -298,6 +298,23 @@ jobs:
           python3 -m pip install --quiet pyyaml || true
           python3 scripts/verify_image_versions.py
 
+      - name: Build starter pack
+        run: |
+          TAG="${{ needs.detect-changes.outputs.tag }}"
+          mkdir -p dist
+          python3 scripts/build_starter_pack.py --tag "${TAG}" --output-dir dist
+          python3 scripts/test_starter_pack.py
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          tag = "${{ needs.detect-changes.outputs.tag }}"
+          zip_path = Path("dist") / f"compassx-{tag}-quickstart.zip"
+          with zipfile.ZipFile(zip_path) as archive:
+              print("starter pack files:")
+              for name in archive.namelist():
+                  print(f"  {name}")
+          PY
+
       - name: Commit and push updated deployment manifests
         run: |
           git config user.name "github-actions[bot]"
@@ -336,7 +353,10 @@ jobs:
           generate_release_notes: true
           draft: false
           prerelease: false
+          fail_on_unmatched_files: true
           files: |
-            deployments/docker-compose/docker-compose.yml
+            dist/compassx-${{ needs.detect-changes.outputs.tag }}-quickstart.zip
+            dist/install.ps1
+            dist/install.sh
             deployments/azure/values-managed.yaml
             dist/*.tgz

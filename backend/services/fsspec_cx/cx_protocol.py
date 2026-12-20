@@ -155,7 +155,7 @@ class CXFileSystem(AbstractFileSystem):
                 connection_verify=False,
             )
 
-        elif backend_type in ("s3", "rustfs", "minio", "seaweedfs"):
+        elif backend_type in ("s3", "rustfs"):
             import s3fs
 
             cred = credential["scoped_credential"]

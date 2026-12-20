@@ -56,3 +56,32 @@ def test_resolve_workspace_storage_custom():
     assert backend == "s3"
     assert config["bucket"] == "my-custom-bucket"
     assert config["prefix"] == "custom-prefix/"
+
+
+def test_unknown_managed_storage_backend_raises():
+    with patch.object(settings, "STORAGE_BACKEND", "disk-cache"):
+        with pytest.raises(ValueError, match="Unknown storage backend"):
+            get_managed_storage_config()
+
+
+def test_rewrite_legacy_bundled_storage_names():
+    from app.workspace.storage_resolver import rewrite_legacy_bundled_storage_names
+
+    backend_row = MagicMock()
+    backend_row.provider = "minio"
+    workspace = MagicMock()
+    workspace.storage_backend = "seaweedfs"
+
+    backend_query = MagicMock()
+    backend_query.filter.return_value.all.return_value = [backend_row]
+    workspace_query = MagicMock()
+    workspace_query.filter.return_value.all.return_value = [workspace]
+
+    db = MagicMock()
+    db.query.side_effect = [backend_query, workspace_query]
+
+    changed = rewrite_legacy_bundled_storage_names(db)
+    assert changed == 2
+    assert backend_row.provider == "rustfs"
+    assert workspace.storage_backend == "rustfs"
+    db.commit.assert_called_once()

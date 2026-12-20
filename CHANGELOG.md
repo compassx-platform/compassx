@@ -5,6 +5,15 @@ All notable changes to the CompassX Platform will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.18.4] - 2026-12-20
+
+### Added
+- **Starter pack release artifact**: Each GitHub release now publishes `compassx-<tag>-quickstart.zip` plus `install.ps1` and `install.sh`. The pack contains pull-only Compose, Postgres init SQL, Prometheus config, and Airflow DAGs so a laptop can start the full platform without cloning the repo.
+
+### Changed
+- **RustFS object storage**: The bundled object store is RustFS `1.0.7`. Compose, Helm, and the platform service are named `rustfs`. The S3 API stays on port 9000 and the console is on port 9001. Local credentials are `rustfsadmin` / `rustfsadmin`. Storage backends are `rustfs`, `s3`, `azure`, and `local`. Startup rewrites stored `minio` and `seaweedfs` provider names to `rustfs`.
+- **README first start**: The GitHub quick start is a one-line installer that downloads the release starter pack.
+
 ## [0.18.3] - 2026-12-19
 
 ### Fixed
