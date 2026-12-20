@@ -96,7 +96,7 @@ services:
     restart: "no"
 
   jobs-runner-image:
-    image: ghcr.io/compassx-platform/airflow-notebook-runner:v0.18.1
+    image: ghcr.io/compassx-platform/airflow-notebook-runner:v0.18.4
     command: ["python", "-c", "print('CompassX notebook runner image ready')"]
     restart: "no"
 
@@ -106,7 +106,7 @@ services:
     restart: "no"
 
   compute-duckdb-image:
-    image: ghcr.io/compassx-platform/compute-duckdb:v0.18.1
+    image: ghcr.io/compassx-platform/compute-duckdb:v0.18.4
     entrypoint: ["python", "-c", "print('CompassX compute-duckdb image ready')"]
     restart: "no"
 
@@ -175,7 +175,7 @@ services:
       - airflow-logs:/opt/airflow/logs
 
   enterprise-gateway:
-    image: ghcr.io/compassx-platform/enterprise-gateway:v0.18.1
+    image: ghcr.io/compassx-platform/enterprise-gateway:v0.18.4
     user: root
     depends_on:
       jupyter-server-image:
@@ -227,8 +227,8 @@ services:
       DOCKER_HOST: unix:///var/run/docker.sock
       COMPASSX_SANDBOX_NETWORK: compassx_default
       COMPASSX_GATEWAY_INTERNAL_URL: http://backend:8000/api/v1/ai-gateway/v1
-      COMPASSX_DUCKDB_IMAGE: ghcr.io/compassx-platform/compute-duckdb:v0.18.1
-      COMPASSX_NOTEBOOK_JOB_IMAGE: ghcr.io/compassx-platform/airflow-notebook-runner:v0.18.1
+      COMPASSX_DUCKDB_IMAGE: ghcr.io/compassx-platform/compute-duckdb:v0.18.4
+      COMPASSX_NOTEBOOK_JOB_IMAGE: ghcr.io/compassx-platform/airflow-notebook-runner:v0.18.4
       COMPASSX_SANDBOX_IMAGE: ghcr.io/compassx-platform/compassx-sandbox-host:v0.17.0
     ports:
       - "8000:8000"

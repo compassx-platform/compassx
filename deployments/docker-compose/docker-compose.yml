@@ -96,7 +96,7 @@ services:
     restart: "no"
 
   jobs-runner-image:
-    image: ghcr.io/compassx-platform/airflow-notebook-runner:v0.18.1
+    image: ghcr.io/compassx-platform/airflow-notebook-runner:v0.18.4
     command: ["python", "-c", "print('CompassX notebook runner image ready')"]
     restart: "no"
 
@@ -160,7 +160,7 @@ services:
       - ../../data/airflow/logs:/opt/airflow/logs
 
   enterprise-gateway:
-    image: ghcr.io/compassx-platform/enterprise-gateway:v0.18.1
+    image: ghcr.io/compassx-platform/enterprise-gateway:v0.18.4
     user: root
     ports:
       - "8888:8888"
