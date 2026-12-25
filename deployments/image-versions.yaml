@@ -1,10 +1,10 @@
 # CompassX image versions.
 # Platform releases always rebuild backend and frontend.
 # Auxiliary images keep the tag from the release that last rebuilt them.
-platform: v0.18.5
+platform: v0.18.6
 images:
-  backend: v0.18.5
-  frontend: v0.18.5
+  backend: v0.18.6
+  frontend: v0.18.6
   enterprise-gateway: v0.18.4
   airflow-notebook-runner: v0.18.4
   compute-duckdb: v0.18.4

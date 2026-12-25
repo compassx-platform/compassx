@@ -1,6 +1,6 @@
 """Copy ontology metric views into catalog metric views.
 
-Revision ID: 0012_migrate_ontology_metric_views
+Revision ID: 0012_migrate_metric_views
 Revises: 0011_catalog_metric_views
 Create Date: 2026-12-19
 """
@@ -10,7 +10,7 @@ from uuid import uuid4
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0012_migrate_ontology_metric_views"
+revision: str = "0012_migrate_metric_views"
 down_revision: Union[str, None] = "0011_catalog_metric_views"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
