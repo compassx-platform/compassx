@@ -20,7 +20,7 @@ except ImportError:
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_SANDBOX_IMAGE = "ghcr.io/compassx-platform/compassx-sandbox-host:v0.17.0"
+DEFAULT_SANDBOX_IMAGE = "ghcr.io/compassx-platform/compassx-sandbox-host:v0.18.5"
 
 
 class KubernetesAppDriver(BaseAppDriver):

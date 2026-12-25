@@ -111,7 +111,7 @@ services:
     restart: "no"
 
   sandbox-host-image:
-    image: ghcr.io/compassx-platform/compassx-sandbox-host:v0.17.0
+    image: ghcr.io/compassx-platform/compassx-sandbox-host:v0.18.5
     entrypoint: ["python", "-c", "print('CompassX sandbox-host image ready')"]
     restart: "no"
 
@@ -199,7 +199,7 @@ services:
       start_period: 30s
 
   backend:
-    image: ghcr.io/compassx-platform/backend:v0.18.4
+    image: ghcr.io/compassx-platform/backend:v0.18.5
     depends_on:
       postgres:
         condition: service_healthy
@@ -229,7 +229,7 @@ services:
       COMPASSX_GATEWAY_INTERNAL_URL: http://backend:8000/api/v1/ai-gateway/v1
       COMPASSX_DUCKDB_IMAGE: ghcr.io/compassx-platform/compute-duckdb:v0.18.4
       COMPASSX_NOTEBOOK_JOB_IMAGE: ghcr.io/compassx-platform/airflow-notebook-runner:v0.18.4
-      COMPASSX_SANDBOX_IMAGE: ghcr.io/compassx-platform/compassx-sandbox-host:v0.17.0
+      COMPASSX_SANDBOX_IMAGE: ghcr.io/compassx-platform/compassx-sandbox-host:v0.18.5
     ports:
       - "8000:8000"
     volumes:
@@ -242,7 +242,7 @@ services:
       start_period: 240s
 
   frontend:
-    image: ghcr.io/compassx-platform/frontend:v0.18.4
+    image: ghcr.io/compassx-platform/frontend:v0.18.5
     depends_on:
       backend:
         condition: service_started

@@ -5,6 +5,13 @@ All notable changes to the CompassX Platform will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.18.5] - 2026-12-25
+
+### Added
+- **Workspace Ontology, Domains & Catalog Context (`8cffc60`)**: Added workspace ontology manager, domains, pages, and grants (`0010_workspace_ontology`), plus semantic search/suggestions and asset certification/deprecation.
+- **Catalog Metric Views, Catalog Pages & Cube Service (`1cc5890`)**: Made metric views (`0011_catalog_metric_views`, `0012_migrate_ontology_metric_views`) and pages (`0013_catalog_pages`, `0014_migrate_ontology_pages`) first-class catalog objects, added standalone `metrics` and `cube` (`cubejs/cube:v1.3.38`) services across Docker Compose and Helm, wired `MEASURE` query rewriting/gating (`metric_gate.py`, `cube_client.py`), and added metric view / page UI in Data Catalog & Nova tools (`sandbox_nova`).
+- **Dashboards Overhaul (`1cc5890`)**: Added `@codemirror/lang-sql` SQL editor (`SqlCodeEditor.tsx`), time-range pickers, chart/table config sections, filter bar refinements, and theme utilities.
+
 ## [0.18.4] - 2026-12-20
 
 ### Added
