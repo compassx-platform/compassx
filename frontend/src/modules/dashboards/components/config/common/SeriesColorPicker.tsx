@@ -47,8 +47,8 @@ export default function SeriesColorPicker({
   }
 
   return (
-    <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6, width: '100%' }}>
-      <span style={{ fontSize: '0.72rem', fontWeight: 600, color: '#475569' }}>Series Color</span>
+    <div className="dbx-widget-series">
+      <span className="dbx-widget-series-title">Series Color</span>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         {fieldsToRender.map((yf, i) => {
           const currentColor = getColorForField(yf, i);
@@ -56,31 +56,14 @@ export default function SeriesColorPicker({
           return (
             <div key={yf} style={{ position: 'relative' }}>
               <div
+                className="dbx-widget-series-row"
                 onClick={() => setActivePickerField(isOpen ? null : yf)}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '4px 8px',
-                  background: '#f8fafc',
-                  border: '1px solid #cbd5e1',
-                  borderRadius: 4,
-                  cursor: 'pointer',
-                }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <div
-                    style={{
-                      width: 14,
-                      height: 14,
-                      borderRadius: 3,
-                      backgroundColor: currentColor,
-                      border: '1px solid rgba(0,0,0,0.15)',
-                    }}
-                  />
-                  <span style={{ fontSize: '0.75rem', fontWeight: 500, color: '#1e293b' }}>{yf}</span>
+                  <div className="dbx-widget-series-swatch" style={{ backgroundColor: currentColor }} />
+                  <span style={{ fontSize: '0.8125rem', color: '#111827' }}>{yf}</span>
                 </div>
-                <span style={{ fontSize: '0.7rem', color: '#64748b', fontFamily: 'monospace' }}>{currentColor}</span>
+                <span style={{ fontSize: '0.75rem', color: '#6b7280', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace' }}>{currentColor}</span>
               </div>
 
               {isOpen && (

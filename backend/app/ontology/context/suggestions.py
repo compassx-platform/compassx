@@ -58,7 +58,7 @@ def _manageable_domain_ids(
 
 
 def _published_page_shares_token(
-    snippet_title: str, published_pages: list[OntologyPage]
+    snippet_title: str, published_pages: list
 ) -> bool:
     snippet_tokens = set(tokens(snippet_title))
     if not snippet_tokens:
@@ -123,14 +123,25 @@ def suggestions_for(
             else:
                 cited_asset_keys.add((kind, item_id))
 
-    published_pages = account_db.execute(
-        select(OntologyPage)
-        .where(
-            OntologyPage.workspace_id == workspace_id,
-            OntologyPage.status == "published",
-        )
-        .options(load_only(OntologyPage.title, OntologyPage.synonyms))
-    ).scalars().all()
+    published_pages = list(
+        account_db.execute(
+            select(OntologyPage)
+            .where(
+                OntologyPage.workspace_id == workspace_id,
+                OntologyPage.status == "published",
+            )
+            .options(load_only(OntologyPage.title, OntologyPage.synonyms))
+        ).scalars().all()
+    )
+    try:
+        from app.catalog.pages.service import workspace_pages
+
+        published_ids = {getattr(page, "id", None) for page in published_pages}
+        for page in workspace_pages(account_db, workspace_id):
+            if page.status == "published" and page.id not in published_ids:
+                published_pages.append(page)
+    except Exception:
+        pass
 
     snippet_rows = account_db.execute(
         select(OntologySnippet).options(

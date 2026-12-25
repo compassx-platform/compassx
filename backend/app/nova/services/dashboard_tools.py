@@ -803,7 +803,7 @@ def _validate_sql_query(sql: str, context: dict[str, Any] | None = None) -> tupl
     if first_token not in {"SELECT", "WITH", "SHOW", "DESCRIBE", "EXPLAIN"}:
         return False, [], "Only SELECT/WITH/SHOW/DESCRIBE/EXPLAIN queries are permitted."
 
-    dry_run_sql = f"SELECT * FROM ({sql}) _dry_run_q LIMIT 0"
+    dry_run_sql = f"SELECT * FROM (\n{sql.rstrip().rstrip(';')}\n) _dry_run_q LIMIT 0"
     system_db = _get_system_db()
     try:
         from app.sql_warehouse.warehouse.manager import get_warehouse_by_id, list_warehouses
@@ -1346,16 +1346,24 @@ class RunQueryTool(BaseNovaTool):
                     return NovaToolResult(ok=False, error="No active SQL warehouse found in workspace.")
                 warehouse = running[0]
 
+            from app.database import AccountSessionLocal
+            from app.sql_warehouse.metric_auth import executor_metric_kwargs
+
             executor = QueryExecutor(system_db)
-            result = _run_async(
-                executor.run(
-                    warehouse=warehouse,
-                    sql=sql,
-                    user_id="agent",
-                    session_id=None,
-                    max_rows=max_rows,
+            account_db = AccountSessionLocal()
+            try:
+                result = _run_async(
+                    executor.run(
+                        warehouse=warehouse,
+                        sql=sql,
+                        user_id="agent",
+                        session_id=None,
+                        max_rows=max_rows,
+                        **executor_metric_kwargs(account_db, system_db, "agent", workspace_id),
+                    )
                 )
-            )
+            finally:
+                account_db.close()
 
             return NovaToolResult(ok=True, result={
                 "columns": result["columns"],

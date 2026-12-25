@@ -38,7 +38,7 @@ export default function PivotWidget({ widget }: Props) {
       return { rowKeys: [], colKeys: [], pivotMap: {}, maxVal: 1 };
     }
     const rawRows = queryResult.rows;
-    const rows = filterRows(rawRows, activeDashboard?.widgets, filterState, cfg?.datasetId);
+    const rows = filterRows(rawRows, activeDashboard?.widgets, filterState, cfg?.datasetId, widget.pageId);
     const rks = Array.from(new Set(rows.map((r) => String(r[rowField]))));
     const cks = Array.from(new Set(rows.map((r) => String(r[colField]))));
     const map: Record<string, Record<string, number>> = {};
@@ -52,7 +52,7 @@ export default function PivotWidget({ widget }: Props) {
       if (map[r][c] > max) max = map[r][c];
     }
     return { rowKeys: rks, colKeys: cks, pivotMap: map, maxVal: max || 1 };
-  }, [queryResult, rowField, colField, valField, activeDashboard?.widgets, filterState, cfg?.datasetId]);
+  }, [queryResult, rowField, colField, valField, activeDashboard?.widgets, filterState, cfg?.datasetId, widget.pageId]);
 
   if (isLoading) {
     return <div style={{ padding: 16, fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>Loading…</div>;

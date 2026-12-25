@@ -2,12 +2,20 @@
  * TableWidget — interactive data table component with pagination, live search, sorting, column filtering, and custom header titles.
  */
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
+import { useTableSearch } from '@/modules/dashboards/components/widgets/TableSearchContext';
 import { useDashboardStore } from '@/modules/dashboards/stores/dashboardStore';
 import { useDatasetQuery } from '@/modules/dashboards/hooks/useDashboard';
 import { filterRows } from '@/modules/dashboards/utils/filterUtils';
 import type { Widget } from '@/types/dashboard';
 import { Search, ChevronLeft, ChevronRight } from 'lucide-react';
+import {
+  isDarkTheme,
+  mergeDashboardTheme,
+  themeMutedColor,
+  themePaint,
+  themeTextColor,
+} from '@/modules/dashboards/utils/dashboardTheme';
 
 interface Props {
   widget: Widget;
@@ -56,10 +64,21 @@ function getContrastColor(colorStr?: string): string {
 
 export default function TableWidget({ widget }: Props) {
   const { activeDashboard, filterState, paramState } = useDashboardStore();
+  const theme = mergeDashboardTheme(activeDashboard?.settings?.theme);
+  const dark = isDarkTheme(theme);
+  const surface = themePaint(theme.widgetBg, '#ffffff');
+  const text = themeTextColor(theme, '#1e293b');
+  const muted = themeMutedColor(theme);
+  const chromeBg = dark ? '#1E293B' : '#f8fafc';
+  const border = dark ? '#334155' : '#e2e8f0';
+  const hoverBg = dark ? '#334155' : '#f8fafc';
   const cfg = widget.chartConfig;
   const dataset = activeDashboard?.datasets.find((d) => d.id === cfg?.datasetId);
   const [searchTerm, setSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
+  const tableSearch = useTableSearch();
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchOpen = tableSearch?.open ?? false;
 
   const { data: queryResult, isLoading } = useDatasetQuery(
     cfg?.datasetId,
@@ -77,7 +96,7 @@ export default function TableWidget({ widget }: Props) {
 
   const sortedRows = useMemo(() => {
     if (!queryResult?.rows) return [];
-    const baseRows = filterRows(queryResult.rows, activeDashboard?.widgets, filterState, cfg?.datasetId);
+    const baseRows = filterRows(queryResult.rows, activeDashboard?.widgets, filterState, cfg?.datasetId, widget.pageId);
     const rows = [...baseRows];
     const sortField = cfg?.xAxis?.sortByField;
     const sortOrder = cfg?.xAxis?.sortByOrder ?? 'asc';
@@ -98,7 +117,7 @@ export default function TableWidget({ widget }: Props) {
       const comp = String(valA).localeCompare(String(valB), undefined, { numeric: true, sensitivity: 'base' });
       return sortOrder === 'desc' ? -comp : comp;
     });
-  }, [queryResult?.rows, cfg?.xAxis?.sortByField, cfg?.xAxis?.sortByOrder, activeDashboard?.widgets, filterState, cfg?.datasetId]);
+  }, [queryResult?.rows, cfg?.xAxis?.sortByField, cfg?.xAxis?.sortByOrder, activeDashboard?.widgets, filterState, cfg?.datasetId, widget.pageId]);
 
   const filteredRows = useMemo(() => {
     if (!searchTerm.trim()) return sortedRows;
@@ -117,6 +136,14 @@ export default function TableWidget({ widget }: Props) {
     return filteredRows.slice(start, start + pageSize);
   }, [filteredRows, activePage, pageSize]);
 
+  useEffect(() => {
+    if (searchOpen) searchInputRef.current?.focus();
+    if (!searchOpen && searchTerm) {
+      setSearchTerm('');
+      setCurrentPage(1);
+    }
+  }, [searchOpen]);
+
   if (isLoading) {
     return <div style={{ padding: 16, fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>Loading table data…</div>;
   }
@@ -125,16 +152,15 @@ export default function TableWidget({ widget }: Props) {
     return <div style={{ padding: 16, fontSize: '0.78rem', color: 'var(--color-text-muted)' }}>No data</div>;
   }
 
-  const showSearch = cfg?.showSearch ?? true;
+  const showSearch = (cfg?.showSearch ?? true) && searchOpen;
   const showRowNumbers = cfg?.showRowNumbers ?? false;
   const wrapText = cfg?.wrapText ?? false;
 
   const titleRowBg = cfg?.titleRowBg ?? cfg?.headerBg ?? cfg?.headerBackgroundColor;
-  const headerBg = titleRowBg || '#f1f5f9';
-  const autoTextColor = getContrastColor(titleRowBg);
+  const headerBg = titleRowBg || (dark ? '#334155' : '#f1f5f9');
+  const autoTextColor = titleRowBg ? getContrastColor(titleRowBg) : (dark ? '#F8FAFC' : '#334155');
   const headerTextColor = cfg?.titleRowColor ?? cfg?.headerColor ?? autoTextColor;
-  const isDarkHeader = autoTextColor === '#ffffff';
-  const headerBorderBottom = isDarkHeader ? '2px solid rgba(255, 255, 255, 0.25)' : '2px solid #cbd5e1';
+  const isDarkHeader = autoTextColor === '#ffffff' || dark;
   const rowNumberHeaderColor = isDarkHeader ? 'rgba(255, 255, 255, 0.75)' : '#64748b';
 
   const headerFontSize =
@@ -145,34 +171,50 @@ export default function TableWidget({ widget }: Props) {
   const headerAlignment = cfg?.headerAlignment ?? 'left';
 
   return (
-    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: '#ffffff' }}>
+    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: surface }}>
       {/* Search Bar */}
       {showSearch && (
-        <div style={{ padding: '6px 10px', borderBottom: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', gap: 6, background: '#f8fafc', flexShrink: 0 }}>
-          <Search size={13} style={{ color: '#64748b' }} />
-          <input
-            type="text"
-            value={searchTerm}
-            onChange={(e) => {
-              setSearchTerm(e.target.value);
-              setCurrentPage(1);
-            }}
-            placeholder="Search table rows..."
+        <div style={{ padding: '0 0 2px', display: 'flex', alignItems: 'center', flexShrink: 0 }}>
+          <div
             style={{
-              width: '100%',
-              border: 'none',
-              background: 'transparent',
-              fontSize: '0.74rem',
-              color: '#0f172a',
-              outline: 'none',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 4,
+              width: 156,
+              maxWidth: '100%',
+              height: 22,
+              padding: '0 6px',
+              border: `1px solid ${border}`,
+              borderRadius: 4,
+              background: chromeBg,
             }}
-          />
+          >
+            <Search size={11} style={{ color: muted, flexShrink: 0 }} />
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={searchTerm}
+              onChange={(e) => {
+                setSearchTerm(e.target.value);
+                setCurrentPage(1);
+              }}
+              placeholder="Search..."
+              style={{
+                width: '100%',
+                border: 'none',
+                background: 'transparent',
+                fontSize: '0.70rem',
+                color: text,
+                outline: 'none',
+              }}
+            />
+          </div>
         </div>
       )}
 
       {/* Table Surface */}
       <div style={{ flex: 1, overflow: 'auto', minHeight: 0 }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.76rem', color: '#1e293b' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.76rem', color: text }}>
           <thead style={{ position: 'sticky', top: 0, background: headerBg, zIndex: 2 }}>
             <tr>
               {showRowNumbers && (
@@ -182,7 +224,7 @@ export default function TableWidget({ widget }: Props) {
                   textAlign: 'center',
                   fontWeight: headerFontWeight,
                   fontSize: headerFontSize,
-                  borderBottom: headerBorderBottom,
+                  borderBottom: 'none',
                   color: rowNumberHeaderColor,
                   background: headerBg,
                 }}>
@@ -196,7 +238,7 @@ export default function TableWidget({ widget }: Props) {
                   fontWeight: headerFontWeight,
                   fontSize: headerFontSize,
                   textTransform: headerTextTransform,
-                  borderBottom: headerBorderBottom,
+                  borderBottom: 'none',
                   color: headerTextColor,
                   background: headerBg,
                   whiteSpace: 'nowrap',
@@ -212,8 +254,8 @@ export default function TableWidget({ widget }: Props) {
               return (
                 <tr
                   key={i}
-                  style={{ borderBottom: '1px solid #f1f5f9' }}
-                  onMouseEnter={(e) => (e.currentTarget.style.background = '#f8fafc')}
+                  style={{ borderBottom: `1px solid ${border}` }}
+                  onMouseEnter={(e) => (e.currentTarget.style.background = hoverBg)}
                   onMouseLeave={(e) => (e.currentTarget.style.background = '')}
                 >
                   {showRowNumbers && (
@@ -243,13 +285,13 @@ export default function TableWidget({ widget }: Props) {
       {/* Pagination Footer */}
       <div style={{
         padding: '4px 10px',
-        borderTop: '1px solid #e2e8f0',
+        borderTop: `1px solid ${border}`,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        background: '#f8fafc',
+        background: chromeBg,
         fontSize: '0.71rem',
-        color: '#64748b',
+        color: muted,
         flexShrink: 0,
       }}>
         <span>
@@ -261,10 +303,10 @@ export default function TableWidget({ widget }: Props) {
             disabled={activePage <= 1}
             style={{
               padding: '2px 4px',
-              border: '1px solid #cbd5e1',
+              border: `1px solid ${border}`,
               borderRadius: 4,
-              background: activePage <= 1 ? '#f1f5f9' : '#ffffff',
-              color: activePage <= 1 ? '#94a3b8' : '#334155',
+              background: activePage <= 1 ? chromeBg : surface,
+              color: activePage <= 1 ? muted : text,
               cursor: activePage <= 1 ? 'not-allowed' : 'pointer',
               display: 'flex',
               alignItems: 'center',
@@ -272,7 +314,7 @@ export default function TableWidget({ widget }: Props) {
           >
             <ChevronLeft size={13} />
           </button>
-          <span style={{ fontWeight: 600, color: '#0f172a' }}>
+          <span style={{ fontWeight: 600, color: text }}>
             {activePage} / {totalPages}
           </span>
           <button
@@ -280,10 +322,10 @@ export default function TableWidget({ widget }: Props) {
             disabled={activePage >= totalPages}
             style={{
               padding: '2px 4px',
-              border: '1px solid #cbd5e1',
+              border: `1px solid ${border}`,
               borderRadius: 4,
-              background: activePage >= totalPages ? '#f1f5f9' : '#ffffff',
-              color: activePage >= totalPages ? '#94a3b8' : '#334155',
+              background: activePage >= totalPages ? chromeBg : surface,
+              color: activePage >= totalPages ? muted : text,
               cursor: activePage >= totalPages ? 'not-allowed' : 'pointer',
               display: 'flex',
               alignItems: 'center',

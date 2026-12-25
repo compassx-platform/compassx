@@ -110,6 +110,14 @@ class Securable:
         return cls(SecurableType.SECRET, catalog=catalog, schema=schema, asset=name)
 
     @classmethod
+    def metric_view(cls, catalog: str, schema: str, name: str) -> "Securable":
+        return cls(SecurableType.METRIC_VIEW, catalog=catalog, schema=schema, asset=name)
+
+    @classmethod
+    def page(cls, catalog: str, schema: str, name: str) -> "Securable":
+        return cls(SecurableType.PAGE, catalog=catalog, schema=schema, asset=name)
+
+    @classmethod
     def job(cls, job_id: str) -> "Securable":
         return cls(SecurableType.JOB, asset=job_id)
 

@@ -208,6 +208,9 @@ services:
       COMPASSX_GATEWAY_INTERNAL_URL: http://backend:8000/api/v1/ai-gateway/v1
       METRIC_SERVICE_URL: http://metrics:8090
       METRIC_SERVICE_TOKEN: ${METRIC_SERVICE_TOKEN:-compassx-metric-token}
+      CUBE_SERVICE_URL: http://cube:4000
+      CUBE_SERVICE_TOKEN: ${CUBE_SERVICE_TOKEN:-compassx-cube-token}
+      CUBEJS_API_SECRET: ${CUBE_SERVICE_TOKEN:-compassx-cube-token}
     ports:
       - "8000:8000"
     volumes:
@@ -238,6 +241,22 @@ services:
       DATA_DB_NAME: compassx_system
     volumes:
       - ../../backend:/ms-home
+
+  cube:
+    image: cubejs/cube:v1.3.38
+    depends_on:
+      backend:
+        condition: service_started
+    environment:
+      CUBEJS_DEV_MODE: "true"
+      CUBEJS_API_SECRET: ${CUBE_SERVICE_TOKEN:-compassx-cube-token}
+      COMPASSX_CUBE_TOKEN: ${CUBE_SERVICE_TOKEN:-compassx-cube-token}
+      CUBE_SERVICE_TOKEN: ${CUBE_SERVICE_TOKEN:-compassx-cube-token}
+      COMPASSX_API_INTERNAL_URL: http://backend:8000
+      CUBEJS_DB_TYPE: custom
+    volumes:
+      - ../../backend/cube:/cube/conf
+      - cube-store-data:/cube/data
 
   frontend:
     build:
@@ -356,4 +375,5 @@ volumes:
   prometheus-data:
   omnigent-data:
   rustfs-data:
+  cube-store-data:
   rustfs-logs:

@@ -5,6 +5,7 @@ import type {
   FilterState, ParamState, GridItem, FilterValue,
   DashboardSettings,
 } from '@/types/dashboard';
+import { buildDefaultFilterState } from '@/modules/dashboards/utils/filterUtils';
 
 interface HistoryEntry {
   pages: DashboardPage[];
@@ -95,7 +96,7 @@ export const useDashboardStore = create<DashboardStore>((set, get) => ({
     return {
       activeDashboard: d,
       activePageId: nextPageId,
-      filterState: {},
+      filterState: buildDefaultFilterState(d?.widgets),
       pendingFilterState: {},
       paramState: {},
       history: [],
@@ -292,7 +293,10 @@ export const useDashboardStore = create<DashboardStore>((set, get) => ({
   setFilterValue: (id, value) => set((s) => ({ filterState: { ...s.filterState, [id]: value } })),
   setPendingFilterValue: (id, value) => set((s) => ({ pendingFilterState: { ...s.pendingFilterState, [id]: value } })),
   applyPendingFilters: () => set((s) => ({ filterState: { ...s.filterState, ...s.pendingFilterState }, pendingFilterState: {} })),
-  clearAllFilters: () => set({ filterState: {}, pendingFilterState: {} }),
+  clearAllFilters: () => set((s) => ({
+    filterState: buildDefaultFilterState(s.activeDashboard?.widgets),
+    pendingFilterState: {},
+  })),
   setParamValue: (keyword, value) => set((s) => ({ paramState: { ...s.paramState, [keyword]: value } })),
 
   // ── Drill-through ──────────────────────────────────────────────────────────

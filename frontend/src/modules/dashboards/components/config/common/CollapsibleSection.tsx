@@ -13,29 +13,17 @@ export default function CollapsibleSection({
 }: CollapsibleSectionProps) {
   const [open, setOpen] = useState(defaultOpen);
   return (
-    <div style={{ borderBottom: '1px solid var(--color-border)' }}>
+    <div className="dbx-widget-section">
       <button
         type="button"
         onClick={() => setOpen(!open)}
-        style={{
-          width: '100%',
-          padding: '8px 14px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          background: 'none',
-          border: 'none',
-          cursor: 'pointer',
-          fontSize: '0.76rem',
-          fontWeight: 600,
-          color: 'var(--color-text)',
-          textAlign: 'left',
-        }}
+        className="dbx-widget-filters-toggle"
+        style={{ padding: 0 }}
       >
         {title}
-        <span style={{ opacity: 0.4, fontSize: '0.65rem' }}>{open ? '▲' : '▼'}</span>
+        <span style={{ opacity: 0.45, fontSize: '0.7rem' }}>{open ? '▴' : '▾'}</span>
       </button>
-      {open && <div style={{ padding: '0 14px 10px' }}>{children}</div>}
+      {open && <div style={{ paddingTop: 8 }}>{children}</div>}
     </div>
   );
 }

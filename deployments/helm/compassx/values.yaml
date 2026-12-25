@@ -429,6 +429,14 @@ prometheus:
 # ------------------------------------------------------------------------------
 # Metric SQL rewrite service (runs beside the backend API)
 # ------------------------------------------------------------------------------
+cube:
+  enabled: true
+  image: cubejs/cube:v1.3.38
+  token: "compassx-internal-secret-token"
+  service:
+    type: ClusterIP
+    port: 4000
+
 metrics:
   enabled: true
   # Same default as secrets.internalSecret for service-to-service auth.

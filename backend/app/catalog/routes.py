@@ -2286,7 +2286,11 @@ async def run_notebook_query(
             parsed = _parse_table_ref(table_ref)
         except ValueError:
             raise HTTPException(400, f"Invalid table reference: {table_ref!r}")
-        guard.require(Privilege.SELECT, Securable.table(*parsed))
+        from app.catalog.metric_views.service import get_metric_view
+        if get_metric_view(account_db, *parsed) is not None:
+            guard.require(Privilege.SELECT, Securable.metric_view(*parsed))
+        else:
+            guard.require(Privilege.SELECT, Securable.table(*parsed))
 
     engines = set()
     catalog_api = CatalogMetadataAPI(account_db, workspace_id)
@@ -2337,12 +2341,14 @@ async def run_notebook_query(
 
     try:
         user_id = user.get("id") if isinstance(user, dict) else getattr(user, "id", None)
+        from app.sql_warehouse.metric_auth import executor_metric_kwargs
         result = await QueryExecutor(db, data_db).run(
             warehouse=warehouse,
             sql=req.query,
             user_id=user_id,
             session_id=None,
             max_rows=10000,
+            **executor_metric_kwargs(account_db, db, str(user_id), workspace_id),
         )
         if result and "columns" in result:
             result["columns"] = [{"name": c} for c in result["columns"]]

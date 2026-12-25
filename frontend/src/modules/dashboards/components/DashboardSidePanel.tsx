@@ -21,7 +21,7 @@ export default function DashboardSidePanel({ width = 320, children, className, s
         width,
         flexShrink: 0,
         height: '100%',
-        background: 'var(--color-surface)',
+        background: '#fff',
         borderLeft: '1px solid var(--color-border)',
         display: 'flex',
         flexDirection: 'column',

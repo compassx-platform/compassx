@@ -104,11 +104,11 @@ def _parse_query(sql: str, view: OntologyMetricView) -> _ParsedQuery:
     select = statements[0]
     if select.find(exp.Union):
         raise MetricError(DIMENSION_GRAIN_MESSAGE)
-    if select.args.get("with_"):
+    if select.args.get("with_") or select.args.get("with"):
         raise MetricError(DIMENSION_GRAIN_MESSAGE)
     _reject_user_subqueries(select)
 
-    from_ = select.args.get("from_")
+    from_ = select.args.get("from_") or select.args.get("from")
     if from_ is None:
         raise MetricError(DIMENSION_GRAIN_MESSAGE)
     joins = select.args.get("joins") or []
@@ -389,7 +389,7 @@ def _build_source_sql(view: OntologyMetricView, parsed: _ParsedQuery) -> str:
 
     query = exp.Select(expressions=select_exprs)
     query.set(
-        "from_",
+        "from",
         exp.From(
             this=_qualified_table(
                 view.source_catalog,
@@ -489,7 +489,7 @@ def _build_materialization_sql(view: OntologyMetricView, parsed: _ParsedQuery) -
         )
 
     outer = exp.Select(expressions=outer_exprs)
-    outer.set("from_", exp.From(this=mat_table))
+    outer.set("from", exp.From(this=mat_table))
 
     group_names = _source_group_by_names(parsed)
     group_name_set = set(group_names)

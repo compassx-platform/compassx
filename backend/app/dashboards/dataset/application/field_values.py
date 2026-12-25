@@ -20,7 +20,7 @@ class FieldValues:
         """Return distinct values for a field in the dataset."""
         dataset, dashboard_id = _authorized_dataset(db, guard, dataset_id)
 
-        sql = dataset.get("sql", "").strip()
+        sql = dataset.get("sql", "").strip().rstrip(";")
         if not sql:
             return []
 
@@ -29,7 +29,12 @@ class FieldValues:
         # enough: a backslash or a comment sequence still escaped the position.
         if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_ ]*", field):
             raise HTTPException(status_code=400, detail="Invalid field name")
-        distinct_sql = f'SELECT DISTINCT "{field}" FROM ({sql}) _q WHERE "{field}" IS NOT NULL ORDER BY 1 LIMIT 1000'
+        # Keep the closing parenthesis on its own line so a trailing `--` comment
+        # in the dataset SQL cannot swallow `) _q WHERE ...`.
+        distinct_sql = (
+            f'SELECT DISTINCT "{field}" FROM (\n{sql}\n) _q '
+            f'WHERE "{field}" IS NOT NULL ORDER BY 1 LIMIT 1000'
+        )
         try:
             result = await _run_dashboard_sql(
                 request,

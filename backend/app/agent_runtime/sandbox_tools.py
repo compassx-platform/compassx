@@ -151,7 +151,10 @@ def _ontology_search_can(guard):
             return False
         if not guard.can(Privilege.USE, Securable.schema_(catalog, schema)):
             return False
-        return guard.can(privilege_for(kind), securable_for(kind, catalog, schema, name))
+        try:
+            return guard.can(privilege_for(kind), securable_for(kind, catalog, schema, name))
+        except KeyError:
+            return False
 
     return can
 
@@ -189,6 +192,13 @@ async def ontology_search_tool(session, arguments: dict[str, Any]) -> dict[str, 
         workspace_id = str(session.workspace_id)
         guard, _, role = _runtime_guard(account_db, system_db, session)
         role = role or ""
+        def _can_edit_page(page) -> bool:
+            from app.governance.privileges import Privilege
+            from app.governance.securable import Securable
+
+            securable = Securable.page(page.catalog_name, page.schema_name, page.name)
+            return guard.can(Privilege.EDIT, securable) or guard.can(Privilege.MANAGE, securable)
+
         hits = search_context(
             account_db,
             workspace_id,
@@ -198,6 +208,7 @@ async def ontology_search_tool(session, arguments: dict[str, Any]) -> dict[str, 
             str(session.id),
             can=_ontology_search_can(guard),
             visible_catalogs=_workspace_visible_catalog_names(account_db, workspace_id),
+            can_edit_page=_can_edit_page,
         )
         account_db.commit()
         return {"hits": hits}
@@ -254,6 +265,27 @@ async def ontology_get_asset_info_tool(session, arguments: dict[str, Any]) -> di
         guard, _, role = _runtime_guard(account_db, system_db, session)
         role = role or ""
         if asset_kind == "page":
+            from app.catalog.pages.service import get_page_by_id, page_visible_to
+
+            catalog_page = get_page_by_id(account_db, asset_id)
+            if catalog_page is not None:
+                securable = Securable.page(
+                    catalog_page.catalog_name, catalog_page.schema_name, catalog_page.name
+                )
+                if not page_visible_to(
+                    catalog_page,
+                    user_id=user_id,
+                    can_browse=guard.can(Privilege.BROWSE, securable),
+                    can_edit=guard.can(Privilege.EDIT, securable)
+                    or guard.can(Privilege.MANAGE, securable),
+                ):
+                    return {"message": UNAVAILABLE_MESSAGE}
+                return {
+                    "asset_kind": "page",
+                    "id": catalog_page.id,
+                    "title": catalog_page.title,
+                    "body": catalog_page.body,
+                }
             page = account_db.get(OntologyPage, asset_id)
             if page is None or page.workspace_id != workspace_id:
                 return {"message": "That asset is not available."}
@@ -310,13 +342,13 @@ async def ontology_get_asset_info_tool(session, arguments: dict[str, Any]) -> di
 
 
 async def ontology_create_page_tool(session, arguments: dict[str, Any]) -> dict[str, Any]:
-    from app.ontology.context.grants import GrantError
-    from app.ontology.context.pages import PageError, create_page
+    from app.catalog.pages.service import PageError, create_page, default_placement
+    from app.governance.privileges import Privilege
+    from app.governance.securable import Securable
 
-    domain_id = str((arguments or {}).get("domain_id") or "").strip()
     title = str((arguments or {}).get("title") or "").strip()
-    if not domain_id or not title:
-        raise HTTPException(status_code=400, detail="domain_id and title are required.")
+    if not title:
+        raise HTTPException(status_code=400, detail="title is required.")
     user_id = _session_actor(session)
     if not user_id or not session.workspace_id:
         raise HTTPException(status_code=400, detail="A runtime user is required.")
@@ -325,6 +357,9 @@ async def ontology_create_page_tool(session, arguments: dict[str, Any]) -> dict[
     synonyms = (arguments or {}).get("synonyms")
     if synonyms is not None and not isinstance(synonyms, list):
         synonyms = None
+    catalog_name = str((arguments or {}).get("catalog_name") or "").strip()
+    schema_name = str((arguments or {}).get("schema_name") or "").strip()
+    name = str((arguments or {}).get("name") or "").strip() or None
     from app.database import AccountSessionLocal, SystemSessionLocal
 
     if AccountSessionLocal is None or SystemSessionLocal is None:
@@ -332,22 +367,38 @@ async def ontology_create_page_tool(session, arguments: dict[str, Any]) -> dict[
     account_db = AccountSessionLocal()
     system_db = SystemSessionLocal()
     try:
-        _, _, role = _runtime_guard(account_db, system_db, session)
+        guard, _, _role = _runtime_guard(account_db, system_db, session)
         try:
+            if not catalog_name or not schema_name:
+                catalog_name, schema_name = default_placement(
+                    account_db, str(session.workspace_id)
+                )
+            if not guard.can(Privilege.CREATE, Securable.schema_(catalog_name, schema_name)):
+                return {"message": "You cannot create a page in this schema."}
             page = create_page(
                 account_db,
-                str(session.workspace_id),
-                domain_id=domain_id,
+                catalog_name=catalog_name,
+                schema_name=schema_name,
+                name=name,
                 title=title,
                 description=str(description) if description is not None else None,
                 body=str(body) if body is not None else None,
                 synonyms=synonyms,
-                actor=user_id,
+                owner=user_id,
             )
-        except (PageError, GrantError) as exc:
+            claim = getattr(guard, "claim_ownership", None)
+            if callable(claim):
+                claim(Securable.page(catalog_name, schema_name, page.name))
+        except PageError as exc:
             return {"message": str(exc)}
         account_db.commit()
-        return {"id": page.id, "status": page.status}
+        return {
+            "id": page.id,
+            "status": page.status,
+            "catalog_name": page.catalog_name,
+            "schema_name": page.schema_name,
+            "name": page.name,
+        }
     finally:
         account_db.close()
         system_db.close()
@@ -565,6 +616,15 @@ async def execute_platform_tool(request: Request, body: dict[str, Any]) -> dict[
         return await ontology_create_page_tool(session, arguments)
     if name == "ontology_submit_feedback":
         return await ontology_submit_feedback_tool(session, arguments)
+    if name in {
+        "list_metric_views",
+        "describe_metric_view",
+        "draft_metric_view",
+        "save_metric_view",
+        "query_metric_view",
+    }:
+        from app.agent_runtime.metric_view_tools import run_metric_view_tool
+        return await run_metric_view_tool(session, name, arguments)
     db = SystemSessionLocal()
     try:
         agent = ensure_nova_agent(db, session.workspace_id)

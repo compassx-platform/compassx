@@ -141,7 +141,7 @@ def _certification_map(account_db: Session, workspace_id: str) -> dict[tuple[str
     return {(row.asset_kind, row.asset_id): row.status for row in rows}
 
 
-def _visible_ask_pages(account_db: Session, guard: Guard) -> tuple[list[RankPage], dict[str, OntologyPage]]:
+def _visible_ask_pages(account_db: Session, guard: Guard) -> tuple[list[RankPage], dict[str, object]]:
     user_id = guard.principal.id
     role = guard.principal.workspace_role(guard.workspace_id) or "analyst"
     domains = list(
@@ -157,7 +157,27 @@ def _visible_ask_pages(account_db: Session, guard: Guard) -> tuple[list[RankPage
     )
     certs = _certification_map(account_db, guard.workspace_id)
     visible_pages: list[RankPage] = []
-    pages_by_id: dict[str, OntologyPage] = {}
+    pages_by_id: dict[str, object] = {}
+    catalog_page_ids: set[str] = set()
+    try:
+        from app.catalog.pages.service import page_visible_to, workspace_pages
+
+        for page in workspace_pages(account_db, guard.workspace_id):
+            catalog_page_ids.add(page.id)
+            securable = Securable.page(page.catalog_name, page.schema_name, page.name)
+            if not page_visible_to(
+                page,
+                user_id=user_id,
+                can_browse=guard.can(Privilege.BROWSE, securable),
+                can_edit=guard.can(Privilege.EDIT, securable) or guard.can(Privilege.MANAGE, securable),
+            ):
+                continue
+            certification = certs.get(("page", page.id))
+            visible_pages.append(RankPage(page=page, certification=certification))
+            pages_by_id[page.id] = page
+    except Exception:
+        logger.exception("Ask could not read catalog pages")
+
     page_rows = account_db.execute(
         select(OntologyPage)
         .where(OntologyPage.workspace_id == guard.workspace_id)
@@ -187,6 +207,8 @@ def _visible_ask_pages(account_db: Session, guard: Guard) -> tuple[list[RankPage
         except PageError:
             continue
         certification = certs.get(("page", page.id))
+        if page.id in catalog_page_ids:
+            continue
         visible_pages.append(RankPage(page=page, certification=certification))
         pages_by_id[page.id] = page
     return visible_pages, pages_by_id
@@ -609,13 +631,23 @@ async def send_message(
         ran: list[StatementResult] = []
         for sql in statements:
             try:
-                payload = await QueryExecutor(system_db, system_db).run(
-                    warehouse=warehouse,
-                    sql=sql,
-                    user_id=user_id,
-                    max_rows=200,
-                    source="ask",
-                )
+                from app.database import AccountSessionLocal
+                from app.sql_warehouse.metric_auth import executor_metric_kwargs
+
+                account_db = AccountSessionLocal()
+                try:
+                    payload = await QueryExecutor(system_db, system_db).run(
+                        warehouse=warehouse,
+                        sql=sql,
+                        user_id=user_id,
+                        max_rows=200,
+                        source="ask",
+                        **executor_metric_kwargs(
+                            account_db, system_db, user_id, guard.workspace_id
+                        ),
+                    )
+                finally:
+                    account_db.close()
             except Exception as exc:
                 logger.exception("Ask query failed")
                 return SqlBatch(ok=False, retryable=True, message=str(exc), statements=ran)

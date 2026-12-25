@@ -54,8 +54,13 @@ def securable_for(kind: str, catalog: str, schema: str, name: str) -> Securable:
         "notebook": Securable.notebook,
         "dashboard": Securable.dashboard,
         "query": Securable.query,
+        "page": Securable.page,
+        "metric_view": Securable.metric_view,
     }
-    return builders[kind](catalog, schema, name)
+    builder = builders.get(kind)
+    if builder is None:
+        raise KeyError(kind)
+    return builder(catalog, schema, name)
 
 
 def source_asset_key(properties: object) -> tuple[str, str, str, str] | None:

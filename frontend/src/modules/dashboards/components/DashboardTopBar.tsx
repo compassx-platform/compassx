@@ -1,11 +1,22 @@
 /**
- * DashboardTopBar — name, draft badge, publish/discard, share, settings.
- * Reference: Databricks dashboard editor top bar.
+ * DashboardTopBar — Databricks-style dashboard title row.
+ * Name on the left, clean actions on the right, no divider under the title.
  */
 
-import { useState } from 'react';
-import { useScopedNavigate } from '@/lib/appNavigation';
-import { ArrowLeft, Settings, Share2, CheckCircle, RotateCcw, Pencil, Plus, BarChart2, Filter, FileText } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import {
+  Settings,
+  Share2,
+  RotateCcw,
+  Pencil,
+  Plus,
+  BarChart2,
+  Filter,
+  FileText,
+  RefreshCw,
+  MoreVertical,
+} from 'lucide-react';
 import { useDashboardStore } from '@/modules/dashboards/stores/dashboardStore';
 import { usePublishDashboard, useDiscardDraft } from '@/modules/dashboards/hooks/useDashboard';
 import { useToast } from '@/lib/toast';
@@ -15,23 +26,35 @@ interface Props {
   onAddChart: () => void;
   onAddFilter: () => void;
   onAddHtmlReport: () => void;
+  onEnterEdit: () => void;
+  onExitEdit: () => void;
   saveStatus?: 'idle' | 'saving' | 'saved' | 'error';
-  hideBackButton?: boolean;
+  readOnly?: boolean;
 }
 
-export default function DashboardTopBar({ onOpenSettings, onAddChart, onAddFilter, onAddHtmlReport, saveStatus = 'idle', hideBackButton = false }: Props) {
-  const navigate = useScopedNavigate();
-
+export default function DashboardTopBar({
+  onOpenSettings,
+  onAddChart,
+  onAddFilter,
+  onAddHtmlReport,
+  onEnterEdit,
+  onExitEdit,
+  saveStatus = 'idle',
+  readOnly = false,
+}: Props) {
+  const cancelRenameRef = useRef(false);
   const toast = useToast();
-  const { activeDashboard, editMode, setEditMode } = useDashboardStore();
+  const queryClient = useQueryClient();
+  const { activeDashboard, editMode } = useDashboardStore();
   const publishMutation = usePublishDashboard();
   const discardMutation = useDiscardDraft();
   const [editingName, setEditingName] = useState(false);
   const [nameValue, setNameValue] = useState('');
   const [showAddMenu, setShowAddMenu] = useState(false);
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   if (!activeDashboard) return null;
-
 
   async function handlePublish() {
     try {
@@ -52,117 +75,99 @@ export default function DashboardTopBar({ onOpenSettings, onAddChart, onAddFilte
     }
   }
 
+  async function handleRefresh() {
+    setRefreshing(true);
+    try {
+      await queryClient.invalidateQueries({ queryKey: ['dataset-query'] });
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
   function startEditName() {
+    cancelRenameRef.current = false;
     setNameValue(activeDashboard!.name);
     setEditingName(true);
   }
 
-  return (
-    <div style={{
-      display: 'flex',
-      alignItems: 'center',
-      gap: 8,
-      padding: '0 16px',
-      height: 48,
-      borderBottom: '1px solid var(--color-border)',
-      background: 'var(--color-surface)',
-      flexShrink: 0,
-    }}>
-      {/* Back */}
-      {!hideBackButton && (
-        <>
-          <button className="btn-icon" onClick={() => navigate('/dashboards')} title="Back to dashboards">
-            <ArrowLeft size={16} />
-          </button>
-          <div style={{ width: 1, height: 20, background: 'var(--color-border)', margin: '0 4px' }} />
-        </>
-      )}
+  function commitName() {
+    if (cancelRenameRef.current) {
+      cancelRenameRef.current = false;
+      setEditingName(false);
+      return;
+    }
+    const next = nameValue.trim();
+    if (next && next !== activeDashboard!.name) {
+      useDashboardStore.setState((state) =>
+        state.activeDashboard
+          ? { activeDashboard: { ...state.activeDashboard, name: next } }
+          : state
+      );
+    }
+    setEditingName(false);
+  }
 
-      {/* Name */}
+  return (
+    <div className="dbx-dash-header">
       {editingName ? (
         <input
           autoFocus
+          className="dbx-dash-title-input"
           value={nameValue}
           onChange={(e) => setNameValue(e.target.value)}
-          onBlur={() => setEditingName(false)}
-          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'Escape') setEditingName(false); }}
-          style={{
-            fontSize: '0.9rem',
-            fontWeight: 600,
-            border: '1px solid var(--color-primary)',
-            borderRadius: 4,
-            padding: '2px 8px',
-            background: 'var(--color-surface)',
-            color: 'var(--color-text)',
-            width: 220,
+          onBlur={commitName}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') commitName();
+            if (e.key === 'Escape') {
+              cancelRenameRef.current = true;
+              setEditingName(false);
+            }
           }}
         />
       ) : (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span style={{ fontWeight: 600, fontSize: '0.9rem' }}>{activeDashboard.name}</span>
-          {editMode && (
-            <button className="btn-icon" style={{ opacity: 0.5 }} onClick={startEditName} title="Rename">
-              <Pencil size={12} />
-            </button>
-          )}
-        </div>
+        <h1 className="dbx-dash-title">{activeDashboard.name}</h1>
       )}
 
-      {/* Draft badge */}
+      {!readOnly && (editMode ? (
+        <button className="dbx-dash-edit-link" onClick={startEditName} title="Rename">
+          <Pencil size={13} />
+        </button>
+      ) : (
+        <button className="dbx-dash-edit-link" onClick={onEnterEdit} title={activeDashboard.isDraft ? 'Edit draft' : 'Edit'}>
+          <Pencil size={13} />
+          {activeDashboard.isDraft ? 'Edit draft' : 'Edit'}
+        </button>
+      ))}
+
       {activeDashboard.isDraft && (
-        <span style={{
-          fontSize: '0.68rem',
-          fontWeight: 600,
-          background: 'var(--color-warning-bg)',
-          color: 'var(--color-warning)',
-          padding: '2px 7px',
-          borderRadius: 4,
-        }}>
-          DRAFT
-        </span>
+        <span style={{ fontSize: '0.72rem', fontWeight: 600, color: '#6b7280' }}>Draft</span>
       )}
 
-      <div style={{ flex: 1 }} />
+      <div className="dbx-dash-actions">
+        {editMode && saveStatus !== 'idle' && (
+          <span
+            className="dbx-dash-status"
+            style={{
+              color:
+                saveStatus === 'error' ? 'var(--color-danger)' : saveStatus === 'saving' ? '#6b7280' : '#1f8f4c',
+            }}
+          >
+            {saveStatus === 'saving' ? 'Saving...' : saveStatus === 'saved' ? 'Saved' : 'Save failed'}
+          </span>
+        )}
 
-      {editMode && saveStatus !== 'idle' && (
-        <span style={{
-          fontSize: '0.72rem',
-          fontWeight: 600,
-          color:
-            saveStatus === 'error'
-              ? 'var(--color-danger)'
-              : saveStatus === 'saving'
-                ? 'var(--color-text-muted)'
-                : 'var(--color-success, #1f8f4c)',
-          minWidth: 64,
-          textAlign: 'right',
-        }}>
-          {saveStatus === 'saving' ? 'Saving...' : saveStatus === 'saved' ? 'Saved' : 'Save failed'}
-        </span>
-      )}
+        <button className="dbx-dash-icon-btn" title="Refresh" onClick={handleRefresh}>
+          <RefreshCw size={15} className={refreshing ? 'spin' : undefined} />
+        </button>
 
-      {/* Edit / View toggle */}
-      <button
-        className={editMode ? 'btn btn-secondary' : 'btn btn-secondary'}
-        style={{ fontSize: '0.78rem', padding: '4px 12px' }}
-        onClick={() => setEditMode(!editMode)}
-      >
-        {editMode ? 'View mode' : 'Edit'}
-      </button>
-
-      {editMode && (
-        <>
+        {editMode && !readOnly && (
           <div style={{ position: 'relative' }}>
-            <button
-              className="btn btn-secondary"
-              style={{ fontSize: '0.78rem', padding: '4px 12px' }}
-              onClick={() => setShowAddMenu((open) => !open)}
-            >
-              <Plus size={13} style={{ marginRight: 4 }} />
+            <button className="dbx-dash-text-btn" onClick={() => setShowAddMenu((open) => !open)}>
+              <Plus size={14} />
               Add
             </button>
             {showAddMenu && (
-              <div className="dropdown-menu" style={{ right: 0, top: 34, minWidth: 180, zIndex: 300 }}>
+              <div className="dropdown-menu" style={{ right: 0, top: 28, minWidth: 180, zIndex: 300 }}>
                 <button className="dropdown-item" onClick={() => { setShowAddMenu(false); onAddChart(); }}>
                   <BarChart2 size={13} style={{ marginRight: 6 }} /> Add chart
                 </button>
@@ -175,47 +180,58 @@ export default function DashboardTopBar({ onOpenSettings, onAddChart, onAddFilte
               </div>
             )}
           </div>
+        )}
+
+        {editMode && !readOnly && (
           <button
-            className="btn btn-secondary"
-            style={{ fontSize: '0.78rem', padding: '4px 12px' }}
-            onClick={onAddFilter}
-          >
-            <Filter size={13} style={{ marginRight: 4 }} />
-            Add filter
-          </button>
-          {activeDashboard.isDraft && (
-            <button
-              className="btn btn-secondary"
-              style={{ fontSize: '0.78rem', padding: '4px 10px' }}
-              onClick={handleDiscard}
-              disabled={discardMutation.isPending}
-              title="Discard draft"
-            >
-              <RotateCcw size={13} style={{ marginRight: 4 }} />
-              Discard
-            </button>
-          )}
-          <button
-            className="btn btn-primary"
-            style={{ fontSize: '0.78rem', padding: '4px 14px' }}
+            className="dbx-dash-outline-btn"
             onClick={handlePublish}
             disabled={publishMutation.isPending}
           >
-            <CheckCircle size={13} style={{ marginRight: 4 }} />
             Publish
           </button>
-        </>
-      )}
+        )}
 
-      <button className="btn-icon" title="Share" onClick={() => toast.info('Share coming soon')}>
-        <Share2 size={15} />
-      </button>
+        {!readOnly && (
+          <button className="dbx-dash-primary-btn" onClick={() => toast.info('Share coming soon')}>
+            <Share2 size={12} />
+            Share
+          </button>
+        )}
 
-      <button className="btn-icon" title="Settings" onClick={onOpenSettings}>
-        <Settings size={15} />
-      </button>
+        {!readOnly && (
+        <div style={{ position: 'relative' }}>
+          <button
+            className="dbx-dash-icon-btn"
+            title="More"
+            onClick={() => setShowMoreMenu((open) => !open)}
+          >
+            <MoreVertical size={16} />
+          </button>
+          {showMoreMenu && (
+            <div className="dropdown-menu" style={{ right: 0, top: 28, minWidth: 170, zIndex: 300 }}>
+              {editMode && (
+                <button className="dropdown-item" onClick={() => { setShowMoreMenu(false); onExitEdit(); }}>
+                  View dashboard
+                </button>
+              )}
+              <button className="dropdown-item" onClick={() => { setShowMoreMenu(false); onOpenSettings(); }}>
+                <Settings size={13} style={{ marginRight: 6 }} /> Settings
+              </button>
+              {editMode && activeDashboard.isDraft && (
+                <button
+                  className="dropdown-item"
+                  onClick={() => { setShowMoreMenu(false); handleDiscard(); }}
+                  disabled={discardMutation.isPending}
+                >
+                  <RotateCcw size={13} style={{ marginRight: 6 }} /> Discard draft
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+        )}
+      </div>
     </div>
   );
 }
-
-

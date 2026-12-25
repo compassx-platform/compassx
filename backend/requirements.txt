@@ -78,7 +78,7 @@ boto3>=1.39.0
 azure-storage-blob>=12.23.0
 
 # ── Catalog: Pluggable Blob Storage (Iceberg + Volumes) ─────────────────────
-# Async AWS S3 / MinIO client (compatible botocore pinned by aiobotocore)
+# Async AWS S3 / RustFS client (compatible botocore pinned by aiobotocore)
 aiobotocore>=2.13.0
 # Azure auth — service principal + managed identity support
 azure-identity>=1.16.0

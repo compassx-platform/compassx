@@ -17,6 +17,9 @@ import PivotWidget from './widgets/PivotWidget';
 import HtmlWidget from './widgets/HtmlWidget';
 import FilterWidget from './filters/FilterWidget';
 import type { Widget } from '@/types/dashboard';
+import { mergeDashboardTheme, themePaint } from '@/modules/dashboards/utils/dashboardTheme';
+import { getWidgetEmptyMessage } from '@/modules/dashboards/utils/widgetReady';
+import WidgetEmptyState from './WidgetEmptyState';
 
 import 'react-grid-layout/css/styles.css';
 import 'react-resizable/css/styles.css';
@@ -27,7 +30,7 @@ function useContainerWidth(ref: React.RefObject<HTMLDivElement | null>, editMode
   const [width, setWidth] = useState(1200);
   useEffect(() => {
     if (!ref.current) return;
-    const padding = editMode ? 24 : 32;
+    const padding = 8;
     const ro = new ResizeObserver((entries) => {
       const w = entries[0]?.contentRect.width;
       if (w) setWidth(w);
@@ -40,6 +43,10 @@ function useContainerWidth(ref: React.RefObject<HTMLDivElement | null>, editMode
 }
 
 function WidgetRenderer({ widget }: { widget: Widget }) {
+  const emptyMessage = getWidgetEmptyMessage(widget);
+  if (emptyMessage) {
+    return <WidgetEmptyState widgetId={widget.id} message={emptyMessage} />;
+  }
   if (widget.widgetType === 'filter') {
     return <FilterWidget widget={widget} />;
   }
@@ -115,28 +122,13 @@ export default function DashboardCanvas() {
     );
   }
 
-  const theme = activeDashboard?.settings?.theme;
-  const canvasBackground = theme?.canvasBg && theme.canvasBg !== 'Auto' ? theme.canvasBg : 'var(--color-bg)';
-  const showGrid = activeDashboard?.settings?.showGridLines ?? true;
+  const theme = mergeDashboardTheme(activeDashboard?.settings?.theme);
+  const canvasBackground = themePaint(theme.canvasBg, '#FAFAF8');
 
-  const marginX = theme?.margin !== undefined ? theme.margin : 8;
-  const marginY = theme?.margin !== undefined ? theme.margin : 8;
-  const containerPaddingX = editMode ? 12 : 16;
-  const containerPaddingY = editMode ? 12 : 16;
-
-  const netWidth = Math.max(0, containerWidth - (containerPaddingX * 2));
-  const colWidth = Math.max(1, (netWidth - (marginX * (gridCols - 1))) / gridCols);
-  const stepX = colWidth + marginX;
-  const stepY = gridRowHeight + marginY;
-
-  const gridOverlayStyle: React.CSSProperties = (showGrid && editMode) ? {
-    backgroundImage: `
-      linear-gradient(to right, rgba(0, 82, 204, 0.12) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(0, 82, 204, 0.12) 1px, transparent 1px)
-    `,
-    backgroundSize: `${stepX}px ${stepY}px`,
-    backgroundPosition: `${containerPaddingX}px ${containerPaddingY}px`,
-  } : {};
+  const marginX = theme.margin !== undefined ? theme.margin : 8;
+  const marginY = theme.margin !== undefined ? theme.margin : 8;
+  const containerPaddingX = 4;
+  const containerPaddingY = 4;
 
   return (
     <div
@@ -147,9 +139,9 @@ export default function DashboardCanvas() {
         width: '100%',
         overflowY: 'auto',
         background: canvasBackground,
-        padding: editMode ? 12 : '16px 16px 16px',
+        padding: '4px 8px 8px',
         transition: 'background-color 0.15s',
-        ...gridOverlayStyle,
+        ['--dbx-widget-radius' as string]: `${theme.cornerRadius ?? 4}px`,
       }}
     >
       <GridLayout

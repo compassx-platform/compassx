@@ -171,20 +171,42 @@ async def _run_dashboard_sql(
                 detail="No running SQL warehouse is available for dashboard queries.",
             )
 
+    from app.database import AccountSessionLocal
+    from app.governance.privileges import Privilege
+    from app.governance.resolver import Principal, load_permission_set
+    from app.governance.securable import Securable
+    from app.sql_warehouse.query.metric_gate import workspace_metric_view_refs
+
     executor = QueryExecutor(system_db)
     session_id = request.headers.get("x-session-id")
-    return await executor.run(
-        warehouse=warehouse,
-        sql=sql,
-        user_id=_principal_id(request),
-        session_id=session_id,
-        max_rows=max_rows,
-        source="dashboard",
-        dashboard_id=dashboard_id,
-        dataset_id=dataset_id,
-        run_by_user_id=run_by_user_id,
-        run_by_user_name=run_by_user_name,
-    )
+    account_db = AccountSessionLocal()
+    try:
+        metric_views = workspace_metric_view_refs(account_db, workspace_id or "")
+        from app.sql_warehouse.metric_auth import request_principal
+        principal = request_principal(request, account_db)
+        permissions = load_permission_set(system_db, principal, workspace_id or "")
+
+        def _can_select_metric(catalog: str, schema: str, name: str) -> bool:
+            return permissions.can(Privilege.SELECT, Securable.metric_view(catalog, schema, name))
+
+        return await executor.run(
+            warehouse=warehouse,
+            sql=sql,
+            user_id=_principal_id(request),
+            session_id=session_id,
+            max_rows=max_rows,
+            source="dashboard",
+            dashboard_id=dashboard_id,
+            dataset_id=dataset_id,
+            run_by_user_id=run_by_user_id,
+            run_by_user_name=run_by_user_name,
+            workspace_id=workspace_id,
+            metric_views=metric_views,
+            account_db=account_db,
+            can_select_metric=_can_select_metric,
+        )
+    finally:
+        account_db.close()
 
 
 def _default_schema(db: Session, guard: Guard, workspace_id: str):

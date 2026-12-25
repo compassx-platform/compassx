@@ -99,6 +99,8 @@ class QueryExecutor:
         run_by_user_name: str | None = None,
         workspace_id: str | None = None,
         metric_views: set[tuple[str, str, str]] | None = None,
+        account_db=None,
+        can_select_metric=None,
     ) -> dict:
         original_sql = sql
         views = metric_views or set()
@@ -154,15 +156,29 @@ class QueryExecutor:
             cache_hit=False,
         )
         self.records.register_active(query_id, warehouse.id, query_id)
+        cube_result = None
+        sql = original_sql
         try:
-            sql = gate_sql(
-                engine=warehouse.engine,
+            cube_result = self._maybe_run_catalog_metric_query(
                 sql=original_sql,
-                metric_views=views,
+                views=views,
                 catalog=catalog_value,
                 schema=schema_value,
                 workspace_id=workspace_id or "",
+                user_id=user_id,
+                warehouse=warehouse,
+                account_db=account_db,
+                can_select_metric=can_select_metric,
             )
+            if cube_result is None:
+                sql = gate_sql(
+                    engine=warehouse.engine,
+                    sql=original_sql,
+                    metric_views=views,
+                    catalog=catalog_value,
+                    schema=schema_value,
+                    workspace_id=workspace_id or "",
+                )
         except MetricGateError as exc:
             self.records.set_status(
                 query_id,
@@ -205,6 +221,25 @@ class QueryExecutor:
                     "warehouse_id": str(warehouse.id),
                     "cache_hit": True,
                 }
+
+        if cube_result is not None:
+            rows = to_json_value(cube_result.get("rows") or [])
+            payload = {
+                **cube_result,
+                "rows": rows[:max_rows],
+                "rows_returned": min(len(rows), max_rows),
+                "row_count": min(len(rows), max_rows),
+            }
+            self.records.set_status(
+                query_id,
+                "succeeded",
+                rows_returned=payload["rows_returned"],
+                duration_ms=payload.get("duration_ms", 0),
+                completed_at=datetime.now(timezone.utc),
+                result_payload=payload,
+            )
+            self.records.deregister_active(query_id)
+            return {**payload, "query_id": query_id, "warehouse_id": str(warehouse.id), "cache_hit": False}
 
         policy = warehouse.resource_policy or {}
         adapter = get_adapter(warehouse)
@@ -266,3 +301,72 @@ class QueryExecutor:
             extra={"query_id": query_id, "warehouse_id": warehouse.id, "user_id": user_id, "engine": warehouse.engine, "status": "succeeded", "duration_ms": result.duration_ms, "rows_returned": len(rows), "cache_hit": False},
         )
         return {**payload, "query_id": query_id, "warehouse_id": str(warehouse.id), "cache_hit": False}
+
+    def _maybe_run_catalog_metric_query(
+        self,
+        *,
+        sql: str,
+        views: set[tuple[str, str, str]],
+        catalog: str,
+        schema: str,
+        workspace_id: str,
+        user_id: str,
+        warehouse,
+        account_db,
+        can_select_metric,
+    ):
+        from app.catalog.metric_views.service import get_metric_view, workspace_metric_views
+        from app.sql_warehouse.cube_client import execute_cube_sql
+        from app.sql_warehouse.query.metric_gate import (
+            ENGINE_MESSAGE,
+            JOIN_MESSAGE,
+            MEASURE_REQUIRES_VIEW,
+            SELECT_VIEW_MESSAGE,
+            UNKNOWN_VIEW_MESSAGE,
+            catalog_views_in_sql,
+            mentions_metric_view,
+            prepare_cube_sql,
+        )
+
+        if account_db is None:
+            return None
+        catalog_views = {
+            (view.catalog_name, view.schema_name, view.name)
+            for view in workspace_metric_views(account_db, workspace_id)
+        }
+        found = catalog_views_in_sql(
+            sql, catalog_views=catalog_views, catalog=catalog, schema=schema
+        )
+        if not found:
+            if "measure(" in sql.lower():
+                ontology_only = views - catalog_views
+                if mentions_metric_view(
+                    sql, metric_views=ontology_only, catalog=catalog, schema=schema
+                ):
+                    return None
+                raise MetricGateError(MEASURE_REQUIRES_VIEW)
+            return None
+        if len(found) != 1:
+            raise MetricGateError(JOIN_MESSAGE)
+        view_ref = found[0]
+        if can_select_metric is None or not can_select_metric(*view_ref):
+            raise MetricGateError(SELECT_VIEW_MESSAGE)
+        view = get_metric_view(account_db, *view_ref)
+        if view is None:
+            raise MetricGateError(UNKNOWN_VIEW_MESSAGE)
+        if not view.compiled_ok:
+            raise MetricGateError(view.compile_error or ENGINE_MESSAGE)
+        cube_sql = prepare_cube_sql(
+            sql,
+            catalog=catalog,
+            schema=schema,
+            view_ref=view_ref,
+            yaml_definition=view.yaml_definition,
+        )
+        return execute_cube_sql(
+            cube_sql,
+            workspace_id=workspace_id,
+            user_id=user_id,
+            owner_id=view.owner,
+            warehouse_id=str(warehouse.id),
+        )

@@ -102,6 +102,22 @@ export default function AxisSettingsPopover({
           </FieldRow>
         </div>
 
+        {axisType === 'xAxis' && (
+          <FieldRow label="Date format">
+            <Select
+              value={axisConfig.tickFormat ?? ''}
+              onChange={(v) => onUpdate({ tickFormat: v || undefined })}
+              options={[
+                { value: '', label: 'Auto (Dec 18, 2026)' },
+                { value: '%Y-%m-%d', label: '2026-12-18' },
+                { value: '%b %d, %Y', label: 'Dec 18, 2026' },
+                { value: '%b %Y', label: 'Dec 2026' },
+                { value: '%d %b', label: '18 Dec' },
+              ]}
+            />
+          </FieldRow>
+        )}
+
         {/* Max Ticks */}
         <FieldRow label="Max ticks">
           <input

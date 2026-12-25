@@ -1632,25 +1632,11 @@ export default function SqlWarehousePage() {
                   queryName={activeTabObj?.name || 'query_result'}
                   toolbarActions={
                     <button
-                      className="btn btn-secondary btn-sm"
+                      className="swh-toolbar-outline-btn"
                       onClick={handleOpenSaveToCatalog}
                       title="Save and register query in Unified Data Catalog"
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 5,
-                        fontSize: 12,
-                        height: 30,
-                        padding: '0 12px',
-                        boxSizing: 'border-box',
-                        borderRadius: 6,
-                        background: 'var(--color-surface)',
-                        border: '1px solid var(--color-border)',
-                        color: 'var(--color-text)',
-                        cursor: 'pointer',
-                      }}
                     >
-                      <Bookmark size={13} style={{ color: 'var(--color-primary)' }} />
+                      <Bookmark size={12} />
                       <span>Save to Catalog</span>
                     </button>
                   }

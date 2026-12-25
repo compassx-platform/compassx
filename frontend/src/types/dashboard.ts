@@ -60,6 +60,12 @@ export interface Dataset {
   sql: string;
   params: DatasetParam[];
   schema: DatasetField[];
+  kind?: 'sql' | 'metric_view';
+  catalog?: string;
+  schemaName?: string;
+  metricView?: string;
+  fields?: string[];
+  measures?: string[];
 }
 
 // ── Axis + formatting config ──────────────────────────────────────────────────
@@ -81,6 +87,7 @@ export interface AxisConfig {
   sortByField?: string;
   sortByOrder?: 'asc' | 'desc';
   tickCount?: number;
+  tickFormat?: string;
 }
 
 export interface NumberFormat {
@@ -134,6 +141,10 @@ export interface ChartConfig {
   valueLabelField?: string;
   tooltipFields?: string[];
   lineThickness?: number;
+  lineShape?: 'linear' | 'spline' | 'hv' | 'vh' | 'hvh' | 'vhv';
+  markerMode?: 'auto' | 'always' | 'never';
+  markerSize?: number;
+  markerAutoLimit?: number;
   annotations?: Annotation[];
   aiForecast?: boolean;
   facetField?: string;

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   Play,
   Loader2,
@@ -8,6 +8,7 @@ import {
   ChevronDown,
   Check,
 } from 'lucide-react';
+import { SqlCodeEditor } from '@/components/common/SqlCodeEditor';
 
 export interface SqlQueryResult {
   id?: string;
@@ -99,11 +100,6 @@ export const ModularSqlEditor: React.FC<ModularSqlEditorProps> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const lineNumbers = useMemo(() => {
-    const lines = sql.split('\n').length;
-    return Array.from({ length: Math.max(lines, 1) }, (_, i) => i + 1);
-  }, [sql]);
-
   const defaultWarehouse = warehouses.find(w => w.is_default);
   const activeWarehouse = warehouses.find(w => w.id === activeWarehouseId) || defaultWarehouse || warehouses[0];
 
@@ -158,7 +154,7 @@ export const ModularSqlEditor: React.FC<ModularSqlEditorProps> = ({
               disabled={!canRun || isExecuting}
               title={`Execute Query (Ctrl + Enter) — ${runMode === '1000' ? 'Limit 1000' : 'Run All'}`}
             >
-              {isExecuting ? <Loader2 size={13} className="spin" /> : <Play size={13} fill="currentColor" />}
+              {isExecuting ? <Loader2 size={12} className="spin" /> : <Play size={12} fill="currentColor" />}
               <span>{runMode === '1000' ? 'Run 1000' : 'Run all'}</span>
             </button>
             <div className="swh-btn-run-divider" />
@@ -261,22 +257,14 @@ export const ModularSqlEditor: React.FC<ModularSqlEditorProps> = ({
         </div>
       </div>
 
-      {/* Code Textarea Area */}
+      {/* Code editor */}
       <div className="swh-ide-editor-container" style={{ flex: 1, minHeight: '140px' }}>
-        <div className="swh-line-numbers">
-          {lineNumbers.map(n => <div key={n}>{n}</div>)}
-        </div>
-        <textarea
-          className="swh-editor-textarea"
+        <SqlCodeEditor
           value={sql}
-          onChange={e => onSqlChange(e.target.value)}
-          spellCheck={false}
+          onChange={onSqlChange}
           readOnly={readOnly}
-          onKeyDown={e => {
-            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-              e.preventDefault();
-              if (canRun && !isExecuting) handleExecute();
-            }
+          onRun={() => {
+            if (canRun && !isExecuting) handleExecute();
           }}
         />
       </div>

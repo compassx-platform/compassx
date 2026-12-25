@@ -22,6 +22,11 @@ NOVA_TOOLS = (
     "catalog",
     "search_assets",
     "catalog_editor",
+    "list_metric_views",
+    "describe_metric_view",
+    "draft_metric_view",
+    "save_metric_view",
+    "query_metric_view",
     "mlflow",
     "invoke_agent",
 )

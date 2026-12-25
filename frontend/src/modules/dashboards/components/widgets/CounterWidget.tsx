@@ -11,6 +11,7 @@ import { useDatasetQuery } from '@/modules/dashboards/hooks/useDashboard';
 import { aggregateValues } from '@/modules/dashboards/utils/dataTransforms';
 import { filterRows } from '@/modules/dashboards/utils/filterUtils';
 import type { Widget, NumberFormat } from '@/types/dashboard';
+import { mergeDashboardTheme, themeMutedColor, themeTextColor } from '@/modules/dashboards/utils/dashboardTheme';
 
 function formatValue(val: number, format?: NumberFormat): string {
   if (val === null || val === undefined || isNaN(val)) return '—';
@@ -26,7 +27,7 @@ function formatValue(val: number, format?: NumberFormat): string {
 
   if (decimalMode === 'all') {
     minDecimals = 0;
-    maxDecimals = 20;
+    maxDecimals = abbreviation === 'compact' || type === 'currency' ? 2 : 20;
   } else if (decimalMode === 'exact') {
     minDecimals = decimals;
     maxDecimals = decimals;
@@ -85,6 +86,7 @@ interface Props {
 
 export default function CounterWidget({ widget }: Props) {
   const { activeDashboard, filterState, paramState } = useDashboardStore();
+  const theme = mergeDashboardTheme(activeDashboard?.settings?.theme);
   const cfg = widget.chartConfig;
   const dataset = activeDashboard?.datasets.find((d) => d.id === cfg?.datasetId);
 
@@ -101,7 +103,7 @@ export default function CounterWidget({ widget }: Props) {
       return { mainValue: null, compareValue: null, delta: null, deltaPercent: null, trend: null };
     }
     const rawRows = queryResult.rows;
-    const rows = filterRows(rawRows, activeDashboard?.widgets, filterState, cfg?.datasetId);
+    const rows = filterRows(rawRows, activeDashboard?.widgets, filterState, cfg?.datasetId, widget.pageId);
     if (!rows || rows.length === 0) {
       return { mainValue: null, compareValue: null, delta: null, deltaPercent: null, trend: null };
     }
@@ -129,7 +131,7 @@ export default function CounterWidget({ widget }: Props) {
     const t = d !== null ? (d >= 0 ? 'up' : 'down') : null;
 
     return { mainValue: main, compareValue: compare, delta: d, deltaPercent: dp, trend: t };
-  }, [queryResult, cfg, activeDashboard?.widgets, filterState]);
+  }, [queryResult, cfg, activeDashboard?.widgets, filterState, widget.pageId]);
 
   if (isLoading) {
     return (
@@ -149,7 +151,7 @@ export default function CounterWidget({ widget }: Props) {
   }
 
   // Conditional formatting
-  let valueColor = 'var(--color-text)';
+  let valueColor = themeTextColor(theme);
   if (cfg?.conditionalFormatting && mainValue !== null && !isNaN(mainValue)) {
     for (const rule of cfg.conditionalFormatting) {
       const inMin = rule.min === undefined || mainValue >= rule.min;
@@ -194,7 +196,7 @@ export default function CounterWidget({ widget }: Props) {
             style={{
               fontSize: '1.25rem',
               fontWeight: 600,
-              color: 'var(--color-text-muted)',
+              color: themeMutedColor(theme),
               letterSpacing: '0.2px',
             }}
           >
@@ -224,7 +226,7 @@ export default function CounterWidget({ widget }: Props) {
 
       {/* Label / Subtext */}
       {label && (
-        <div style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)', marginTop: 4 }}>
+        <div style={{ fontSize: '0.72rem', color: themeMutedColor(theme), marginTop: 4 }}>
           {label}
         </div>
       )}

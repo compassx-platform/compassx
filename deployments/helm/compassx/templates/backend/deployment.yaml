@@ -114,6 +114,14 @@ spec:
             - name: METRIC_SERVICE_TOKEN
               value: {{ .Values.metrics.token | default .Values.secrets.internalSecret | quote }}
             {{- end }}
+            {{- if .Values.cube.enabled }}
+            - name: CUBE_SERVICE_URL
+              value: {{ printf "http://%s:%v" (include "compassx.cubeFullname" .) (.Values.cube.service.port | default 4000) | quote }}
+            - name: CUBE_SERVICE_TOKEN
+              value: {{ .Values.cube.token | default .Values.secrets.internalSecret | quote }}
+            - name: CUBEJS_API_SECRET
+              value: {{ .Values.cube.token | default .Values.secrets.internalSecret | quote }}
+            {{- end }}
           {{- with .Values.backend.probes.liveness }}
           livenessProbe:
             {{- toYaml . | nindent 12 }}

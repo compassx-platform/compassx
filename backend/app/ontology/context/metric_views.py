@@ -495,7 +495,7 @@ def refresh_sql(view: OntologyMetricView) -> str:
     select_exprs = _refresh_select_expressions(view)
     query = exp.Select(expressions=select_exprs)
     query.set(
-        "from_",
+        "from",
         exp.From(
             this=_quoted_table_node(
                 view.source_catalog,

@@ -30,7 +30,7 @@ def execute_sql(
     try:
         cur = conn.cursor()
         # Wrap in a sub-query to enforce row limit safely
-        wrapped = f"SELECT * FROM ({sql.rstrip(';')}) __q LIMIT {limit + 1}"
+        wrapped = f"SELECT * FROM (\n{sql.rstrip().rstrip(';')}\n) __q LIMIT {limit + 1}"
         cur.execute(wrapped)
 
         col_names = [desc[0] for desc in cur.description] if cur.description else []

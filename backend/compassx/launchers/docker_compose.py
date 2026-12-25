@@ -62,6 +62,7 @@ def _compose_names_for_platform_service(
         names = ["backend"]
         if deployment_mode is None or deployment_mode.name != "app":
             names.append("metrics")
+            names.append("cube")
         return names
     return COMPOSE_SERVICE_MAP.get(service, [service])
 

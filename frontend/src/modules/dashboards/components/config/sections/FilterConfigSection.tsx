@@ -9,6 +9,8 @@ import FieldRow from '../common/FieldRow';
 import Select from '../common/Select';
 import ColumnPickerPopover from '../common/ColumnPickerPopover';
 import AxisConfigPopover from '../common/AxisConfigPopover';
+import TimeRangePicker from '../../filters/TimeRangePicker';
+import type { TimeRangeValue } from '@/modules/dashboards/utils/timeRange';
 
 interface FilterConfigSectionProps {
   widget: Widget;
@@ -370,27 +372,10 @@ export default function FilterConfigSection({
         {cfg.filterType === 'date_range' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <span style={{ fontSize: '0.72rem', color: '#475569', fontWeight: 500 }}>Default Date Range:</span>
-            <div style={{ display: 'flex', gap: 6 }}>
-              <input
-                type="date"
-                value={Array.isArray(cfg.defaultValue) ? (cfg.defaultValue[0] ?? '') : ''}
-                onChange={(e) => {
-                  const currentEnd = Array.isArray(cfg.defaultValue) ? (cfg.defaultValue[1] ?? '') : '';
-                  patchFilter({ defaultValue: [e.target.value, currentEnd] });
-                }}
-                style={{ flex: 1, padding: '4px 6px', fontSize: '0.72rem', border: '1px solid var(--color-border)', borderRadius: 4, background: 'var(--color-surface)', color: 'var(--color-text)' }}
-              />
-              <span style={{ fontSize: '0.75rem', alignSelf: 'center', color: '#94a3b8' }}>→</span>
-              <input
-                type="date"
-                value={Array.isArray(cfg.defaultValue) ? (cfg.defaultValue[1] ?? '') : ''}
-                onChange={(e) => {
-                  const currentStart = Array.isArray(cfg.defaultValue) ? (cfg.defaultValue[0] ?? '') : '';
-                  patchFilter({ defaultValue: [currentStart, e.target.value] });
-                }}
-                style={{ flex: 1, padding: '4px 6px', fontSize: '0.72rem', border: '1px solid var(--color-border)', borderRadius: 4, background: 'var(--color-surface)', color: 'var(--color-text)' }}
-              />
-            </div>
+            <TimeRangePicker
+              value={Array.isArray(cfg.defaultValue) ? (cfg.defaultValue as TimeRangeValue) : null}
+              onChange={(next) => patchFilter({ defaultValue: next ?? undefined })}
+            />
           </div>
         )}
 

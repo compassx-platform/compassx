@@ -1,0 +1,28 @@
+.sql-code-editor .sql-tok-keyword {
+  color: #0000ff;
+}
+
+.sql-code-editor .sql-tok-type {
+  color: #267f99;
+}
+
+.sql-code-editor .sql-tok-builtin {
+  color: #795e26;
+}
+
+.sql-code-editor .sql-tok-string {
+  color: #a31515;
+}
+
+.sql-code-editor .sql-tok-number {
+  color: #098658;
+}
+
+.sql-code-editor .sql-tok-comment {
+  color: #008000;
+  font-style: italic;
+}
+
+.sql-code-editor .sql-tok-operator {
+  color: #111827;
+}

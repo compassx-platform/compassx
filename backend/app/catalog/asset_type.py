@@ -188,6 +188,30 @@ class QueryAssetType:
         pass
 
 
+class MetricViewAssetType:
+    """Metric views are database-backed semantic objects under <schema>/metric_views/<name>."""
+
+    kind = "metric_view"
+
+    def storage_sub_path(self, asset_name: str) -> str:
+        return f"metric_views/{asset_name}"
+
+    async def on_delete(self, ctx: "StorageContext", asset_name: str) -> None:
+        pass
+
+
+class PageAssetType:
+    """Pages are database-backed markdown objects under <schema>/pages/<name>."""
+
+    kind = "page"
+
+    def storage_sub_path(self, asset_name: str) -> str:
+        return f"pages/{asset_name}"
+
+    async def on_delete(self, ctx: "StorageContext", asset_name: str) -> None:
+        pass
+
+
 class ModelAssetType:
     """Registered ML models under <schema>/models/<name>."""
 
@@ -209,4 +233,6 @@ register_asset_type(ToolAssetType())
 register_asset_type(ConnectionAssetType())
 register_asset_type(QueryAssetType())
 register_asset_type(ModelAssetType())
+register_asset_type(MetricViewAssetType())
+register_asset_type(PageAssetType())
 

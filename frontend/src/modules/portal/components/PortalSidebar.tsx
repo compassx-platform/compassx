@@ -319,7 +319,16 @@ export function PortalSidebar({ sections, canEdit, selectedItemId }: PortalSideb
                         <span className="app-sidebar-link-label">{item.title}</span>
                       </a>
                     ) : (
-                      <NavLink className={() => `app-sidebar-link ${selected ? 'is-active' : ''}`} to={appPath(portalItemTo(item))} title={item.title}>
+                      <NavLink
+                        className={() => `app-sidebar-link ${selected ? 'is-active' : ''}`}
+                        to={appPath(portalItemTo(item))}
+                        title={item.title}
+                        onClick={() => {
+                          if (selected) {
+                            window.dispatchEvent(new CustomEvent('compassx-portal-reselect', { detail: { itemId: item.id } }));
+                          }
+                        }}
+                      >
                         <Icon size={16} className="app-sidebar-link-icon" />
                         <span className="app-sidebar-link-label">{item.title}</span>
                       </NavLink>

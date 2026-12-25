@@ -58,16 +58,19 @@ PLATFORM_TOOL_SPECS = (
         "required": ["asset_kind", "asset_id"],
     }),
     ("ontology_list_domains", "List published ontology domains plus drafts the caller can manage.", {"type": "object", "properties": {}}),
-    ("ontology_create_page", "Save a draft ontology Page in a domain. Reuses a published title match instead of inserting again.", {
+    ("ontology_create_page", "Save a draft catalog Page. Uses the workspace default catalog and schema when those names are omitted.", {
         "type": "object",
         "properties": {
-            "domain_id": {"type": "string"},
             "title": {"type": "string"},
+            "name": {"type": "string"},
+            "catalog_name": {"type": "string"},
+            "schema_name": {"type": "string"},
             "description": {"type": "string"},
             "body": {"type": "string"},
             "synonyms": {"type": "array", "items": {"type": "string"}},
+            "domain_id": {"type": "string", "description": "Ignored. Pages now live in the catalog."},
         },
-        "required": ["domain_id", "title"],
+        "required": ["title"],
     }),
     ("ontology_submit_feedback", "Record which ontology hits were cited and whether the answer was useful for this turn.", {
         "type": "object",
@@ -91,6 +94,49 @@ PLATFORM_TOOL_SPECS = (
         "type": "object",
         "properties": {"query": {"type": "string"}},
         "required": ["query"],
+    }),
+    ("list_metric_views", "List catalog metric views the person can browse.", {
+        "type": "object",
+        "properties": {
+            "catalog": {"type": "string"},
+            "schema": {"type": "string"},
+        },
+        "required": ["catalog", "schema"],
+    }),
+    ("describe_metric_view", "Describe a catalog metric view, including YAML, fields, and measures.", {
+        "type": "object",
+        "properties": {
+            "catalog": {"type": "string"},
+            "schema": {"type": "string"},
+            "name": {"type": "string"},
+        },
+        "required": ["catalog", "schema", "name"],
+    }),
+    ("draft_metric_view", "Draft metric view YAML from a natural language request. Does not save.", {
+        "type": "object",
+        "properties": {
+            "request": {"type": "string"},
+            "yaml_definition": {"type": "string"},
+        },
+        "required": ["request"],
+    }),
+    ("save_metric_view", "Save metric view YAML after the person confirms.", {
+        "type": "object",
+        "properties": {
+            "catalog": {"type": "string"},
+            "schema": {"type": "string"},
+            "name": {"type": "string"},
+            "yaml_definition": {"type": "string"},
+            "confirm": {"type": "boolean"},
+        },
+        "required": ["catalog", "schema", "name", "yaml_definition", "confirm"],
+    }),
+    ("query_metric_view", "Query a metric view with MEASURE().", {
+        "type": "object",
+        "properties": {
+            "sql": {"type": "string"},
+        },
+        "required": ["sql"],
     }),
     ("catalog_editor", "Create or change catalog objects.", {
         "type": "object",

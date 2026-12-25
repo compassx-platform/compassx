@@ -143,8 +143,8 @@ export default function HtmlWidget({ widget }: Props) {
   const columns = queryResult?.columns ?? [];
   const rows = useMemo(() => {
     const rawRows = queryResult?.rows ?? [];
-    return filterRows(rawRows, activeDashboard?.widgets, filterState, cfg?.datasetId);
-  }, [queryResult?.rows, activeDashboard?.widgets, filterState, cfg?.datasetId]);
+    return filterRows(rawRows, activeDashboard?.widgets, filterState, cfg?.datasetId, widget.pageId);
+  }, [queryResult?.rows, activeDashboard?.widgets, filterState, cfg?.datasetId, widget.pageId]);
   const datasetName = dataset?.name;
 
   const html = useMemo(() => {

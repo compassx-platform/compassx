@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
-- **RustFS object storage**: Replaced the bundled MinIO and SeaweedFS servers with RustFS `1.0.7`. Compose, Helm, and the platform service are named `rustfs`. The S3 API stays on port 9000 and the console is on port 9001. Local credentials are `rustfsadmin` / `rustfsadmin`. Saved storage rows that still say `minio` or `seaweedfs` are read as RustFS.
+- **RustFS object storage**: The bundled object store is RustFS `1.0.7`. Compose, Helm, and the platform service are named `rustfs`. The S3 API stays on port 9000 and the console is on port 9001. Local credentials are `rustfsadmin` / `rustfsadmin`. Storage backends are `rustfs`, `s3`, `azure`, and `local`. Startup rewrites stored `minio` and `seaweedfs` provider names to `rustfs`.
 
 ## [0.18.2] - 2026-12-16
 

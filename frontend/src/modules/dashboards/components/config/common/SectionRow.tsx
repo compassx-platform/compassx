@@ -20,74 +20,39 @@ export default function SectionRow({
   actionText,
 }: SectionRowProps) {
   return (
-    <div style={{ padding: '12px 14px', borderBottom: '1px solid #f0f0f0' }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+    <div className="dbx-widget-section">
+      <div className="dbx-widget-section-head">
         <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-          <span style={{ fontSize: '0.78rem', fontWeight: 600, color: '#1a1a1a' }}>{title}</span>
+          <span className="dbx-widget-section-title">{title}</span>
           {tooltip && (
-            <span
-              title={tooltip}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                color: '#94a3b8',
-                cursor: 'help',
-              }}
-            >
+            <span title={tooltip} style={{ display: 'inline-flex', alignItems: 'center', color: '#9ca3af', cursor: 'help' }}>
               <HelpCircle size={12} />
             </span>
           )}
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div className="dbx-widget-section-actions">
           {actionText && (
             <button
+              type="button"
+              className="dbx-widget-link-btn"
               onClick={plusDisabled ? undefined : onPlus}
               disabled={plusDisabled}
-              style={{
-                background: 'none',
-                border: 'none',
-                color: plusDisabled ? '#a1a1aa' : 'var(--color-primary)',
-                fontSize: '0.72rem',
-                cursor: plusDisabled ? 'not-allowed' : 'pointer',
-                fontWeight: 500,
-                padding: 0,
-              }}
             >
               {actionText}
             </button>
           )}
           {onKebab && (
-            <button
-              onClick={onKebab}
-              style={{
-                background: 'none',
-                border: 'none',
-                cursor: 'pointer',
-                opacity: 0.6,
-                display: 'flex',
-                alignItems: 'center',
-                padding: 0,
-                color: '#334155',
-              }}
-            >
-              <MoreVertical size={13} />
+            <button type="button" className="dbx-widget-icon-btn" onClick={onKebab} aria-label="Section options">
+              <MoreVertical size={14} />
             </button>
           )}
           {onPlus && !actionText && (
             <button
+              type="button"
+              className="dbx-widget-icon-btn"
               onClick={plusDisabled ? undefined : onPlus}
               disabled={plusDisabled}
               title={plusDisabled ? 'Multiple series not supported for this chart type' : 'Add metric series'}
-              style={{
-                background: 'none',
-                border: 'none',
-                cursor: plusDisabled ? 'not-allowed' : 'pointer',
-                opacity: plusDisabled ? 0.3 : 0.75,
-                display: 'flex',
-                alignItems: 'center',
-                padding: 0,
-                color: plusDisabled ? '#94a3b8' : '#334155',
-              }}
             >
               <Plus size={14} strokeWidth={2} />
             </button>

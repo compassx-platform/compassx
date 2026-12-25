@@ -54,6 +54,10 @@ import { VolumeExplorer } from '../components/VolumeExplorer';
 import RegisteredModelDetail from '../components/RegisteredModelDetail';
 import { useCatalogConnections } from '@/modules/agents/hooks/useCatalogConnections';
 import { OwnerName, PermissionsPanel, useMyPrivileges } from '@/modules/governance';
+import { MetricViewDetail } from '../metricViews/MetricViewDetail';
+import { metricViewApi, type MetricView } from '../metricViews/metricViewApi';
+import { PageDetail } from '../pagesCatalog/PageDetail';
+import { catalogPageApi, type CatalogPage } from '../pagesCatalog/pageApi';
 import type { SecurableType } from '@/modules/governance';
 import { useWorkspaceContext } from '@/lib/workspaceContext';
 
@@ -71,6 +75,8 @@ type Selection =
   | { kind: 'tool'; catalog: string; schema: string; tool: string; tool_id?: string }
   | { kind: 'query'; catalog: string; schema: string; query: string }
   | { kind: 'model'; catalog: string; schema: string; model: string }
+  | { kind: 'metric_view'; catalog: string; schema: string; metricView: string }
+  | { kind: 'page'; catalog: string; schema: string; page: string }
   | null;
 
 type DBConnection = { 
@@ -417,6 +423,8 @@ export default function DataCatalog() {
     dashboard: urlDashboard,
     tool: urlTool,
     query: urlQuery,
+    metricView: urlMetricView,
+    page: urlPage,
   } = useParams<{
     catalog?: string;
     schema?: string;
@@ -427,6 +435,8 @@ export default function DataCatalog() {
     dashboard?: string;
     tool?: string;
     query?: string;
+    metricView?: string;
+    page?: string;
   }>();
   const [searchParams] = useSearchParams();
 
@@ -459,6 +469,12 @@ export default function DataCatalog() {
       if (urlQuery || searchParams.get('kind') === 'query') {
         const decoded = decodeURIComponent(urlQuery || searchParams.get('query') || '');
         return { kind: 'query', catalog: urlCatalog, schema: urlSchema, query: decoded };
+      }
+      if (urlMetricView) {
+        return { kind: 'metric_view', catalog: urlCatalog, schema: urlSchema, metricView: decodeURIComponent(urlMetricView) };
+      }
+      if (urlPage) {
+        return { kind: 'page', catalog: urlCatalog, schema: urlSchema, page: decodeURIComponent(urlPage) };
       }
       if (urlTable) {
         const decoded = decodeURIComponent(urlTable);
@@ -503,7 +519,7 @@ export default function DataCatalog() {
     if (urlCatalog && urlSchema) return { kind: 'schema', catalog: urlCatalog, schema: urlSchema };
     if (urlCatalog) return { kind: 'catalog', catalog: urlCatalog };
     return { kind: 'root' };
-  }, [urlCatalog, urlSchema, urlTable, urlVolume, urlNotebook, urlModel, urlDashboard, urlTool, urlQuery, searchParams]);
+  }, [urlCatalog, urlSchema, urlTable, urlVolume, urlNotebook, urlModel, urlDashboard, urlTool, urlQuery, urlMetricView, urlPage, searchParams]);
 
   // Selection and Search States
   const [selection, setSelection] = useState<Selection>(initialSelection);
@@ -534,6 +550,12 @@ export default function DataCatalog() {
     if (urlQuery || searchParams.get('kind') === 'query') {
       return { [`${base}.queries`]: true };
     }
+    if (urlMetricView) {
+      return { [`${base}.metric_views`]: true };
+    }
+    if (urlPage) {
+      return { [`${base}.pages`]: true };
+    }
     if (urlTable) {
       return { [`${base}.tables`]: true };
     }
@@ -560,6 +582,8 @@ export default function DataCatalog() {
 
   const [schemaQueriesCache, setSchemaQueriesCache] = useState<Record<string, CatalogQuery[]>>({});
   const [loadingSchemaQueries, setLoadingSchemaQueries] = useState<Record<string, boolean>>({});
+  const [schemaMetricViewsCache, setSchemaMetricViewsCache] = useState<Record<string, MetricView[]>>({});
+  const [schemaPagesCache, setSchemaPagesCache] = useState<Record<string, CatalogPage[]>>({});
   const [pendingCatalogAssets, setPendingCatalogAssets] = useState<PendingCatalogAsset[]>([]);
 
   // Governed Notebook editing / execution states
@@ -606,13 +630,15 @@ export default function DataCatalog() {
   const [secretDraft, setSecretDraft] = useState({ name: '', value: '', comment: '', expires_at: '' });
   const [rotateTarget, setRotateTarget] = useState<string | null>(null);
   const [rotateValue, setRotateValue] = useState('');
-  const [schemaSubTab, setSchemaSubTab] = useState<'tables' | 'volumes' | 'notebooks' | 'dashboards' | 'tools' | 'queries' | 'models' | 'secrets'>(() => {
+  const [schemaSubTab, setSchemaSubTab] = useState<'tables' | 'volumes' | 'notebooks' | 'dashboards' | 'tools' | 'queries' | 'models' | 'secrets' | 'metric_views' | 'pages'>(() => {
     if (urlModel) return 'models';
     if (urlNotebook || searchParams.get('kind') === 'notebook' || urlTable?.endsWith('.ipynb')) return 'notebooks';
     if (urlVolume || searchParams.get('kind') === 'volume') return 'volumes';
     if (urlDashboard || searchParams.get('kind') === 'dashboard') return 'dashboards';
     if (urlTool || searchParams.get('kind') === 'tool') return 'tools';
     if (urlQuery || searchParams.get('kind') === 'query') return 'queries';
+    if (urlMetricView) return 'metric_views';
+    if (urlPage) return 'pages';
     return 'tables';
   });
   const [selectedToolVersionId, setSelectedToolVersionId] = useState<string | null>(null);
@@ -822,6 +848,12 @@ export default function DataCatalog() {
         if (initialSelection.kind === 'query') {
           setExpandedGroups((prev) => ({ ...prev, [`${schemaKey}.queries`]: true, [`${schemaKey}-queries`]: true }));
         }
+        if (initialSelection.kind === 'metric_view') {
+          setExpandedGroups((prev) => ({ ...prev, [`${schemaKey}.metric_views`]: true, [`${schemaKey}-metric-views`]: true }));
+        }
+        if (initialSelection.kind === 'page') {
+          setExpandedGroups((prev) => ({ ...prev, [`${schemaKey}.pages`]: true, [`${schemaKey}-pages`]: true }));
+        }
       }
     }
   }, [initialSelection, getOpenPanelId, getOpenPanelLabel]);
@@ -885,6 +917,10 @@ export default function DataCatalog() {
         navigate(`/data-catalog/${encodeURIComponent(detailsSelection.catalog)}/${encodeURIComponent(detailsSelection.schema)}/tool/${encodeURIComponent((detailsSelection as any).tool)}${q}`);
       } else if (detailsSelection.kind === 'query') {
         navigate(`/data-catalog/${encodeURIComponent(detailsSelection.catalog)}/${encodeURIComponent(detailsSelection.schema)}?kind=query&query=${encodeURIComponent(detailsSelection.query)}`);
+      } else if (detailsSelection.kind === 'metric_view') {
+        navigate(`/data-catalog/${encodeURIComponent(detailsSelection.catalog)}/${encodeURIComponent(detailsSelection.schema)}/metric-view/${encodeURIComponent(detailsSelection.metricView)}`);
+      } else if (detailsSelection.kind === 'page') {
+        navigate(`/data-catalog/${encodeURIComponent(detailsSelection.catalog)}/${encodeURIComponent(detailsSelection.schema)}/page/${encodeURIComponent(detailsSelection.page)}`);
       } else {
         navigate('/data-catalog');
       }
@@ -928,6 +964,10 @@ export default function DataCatalog() {
     } else if (next.kind === 'tool') {
       const q = (next as any).tool_id ? `?tool_id=${encodeURIComponent((next as any).tool_id)}` : '';
       navigate(`/data-catalog/${encodeURIComponent(next.catalog)}/${encodeURIComponent(next.schema)}/tool/${encodeURIComponent((next as any).tool)}${q}`);
+    } else if (next.kind === 'metric_view') {
+      navigate(`/data-catalog/${encodeURIComponent(next.catalog)}/${encodeURIComponent(next.schema)}/metric-view/${encodeURIComponent(next.metricView)}`);
+    } else if (next.kind === 'page') {
+      navigate(`/data-catalog/${encodeURIComponent(next.catalog)}/${encodeURIComponent(next.schema)}/page/${encodeURIComponent(next.page)}`);
     }
   }, [navigate, setDetailsPanelSelection, syncOpenPanel]);
 
@@ -1041,6 +1081,18 @@ export default function DataCatalog() {
   const schemaNotebooksQuery = useQuery({
     queryKey: ['uc-schema-notebooks', activeCatalog, activeSchema],
     queryFn: () => catalogApi.listNotebooks(activeCatalog!, activeSchema!),
+    enabled: !!activeCatalog && !!activeSchema,
+  });
+
+  const schemaMetricViewsQuery = useQuery({
+    queryKey: ['uc-schema-metric-views', activeCatalog, activeSchema],
+    queryFn: () => metricViewApi.list(activeCatalog!, activeSchema!),
+    enabled: !!activeCatalog && !!activeSchema,
+  });
+
+  const schemaPagesQuery = useQuery({
+    queryKey: ['uc-schema-pages', activeCatalog, activeSchema],
+    queryFn: () => catalogPageApi.list(activeCatalog!, activeSchema!),
     enabled: !!activeCatalog && !!activeSchema,
   });
 
@@ -1485,6 +1537,26 @@ export default function DataCatalog() {
     }
   }, [schemaQueriesQuery.data, activeCatalog, activeSchema]);
 
+  useEffect(() => {
+    if (schemaMetricViewsQuery.data && activeCatalog && activeSchema) {
+      const key = `${activeCatalog}.${activeSchema}`;
+      setSchemaMetricViewsCache((prev) => ({
+        ...prev,
+        [key]: schemaMetricViewsQuery.data,
+      }));
+    }
+  }, [schemaMetricViewsQuery.data, activeCatalog, activeSchema]);
+
+  useEffect(() => {
+    if (schemaPagesQuery.data && activeCatalog && activeSchema) {
+      const key = `${activeCatalog}.${activeSchema}`;
+      setSchemaPagesCache((prev) => ({
+        ...prev,
+        [key]: schemaPagesQuery.data,
+      }));
+    }
+  }, [schemaPagesQuery.data, activeCatalog, activeSchema]);
+
   // Reset tab when selection changes
   useEffect(() => { 
     setActiveTab('overview'); 
@@ -1600,10 +1672,34 @@ export default function DataCatalog() {
                 setLoadingSchemaQueries(prev => ({ ...prev, [schemaKey]: false }));
               });
           }
+
+          if (!schemaMetricViewsCache[schemaKey] && !loadingSchemasRef.current[`${schemaKey}-metric-views`]) {
+            loadingSchemasRef.current[`${schemaKey}-metric-views`] = true;
+            metricViewApi.list(catalogName, schemaName)
+              .then((views) => {
+                setSchemaMetricViewsCache(prev => ({ ...prev, [schemaKey]: views }));
+              })
+              .catch((err) => console.error("Failed to load metric views for schema", schemaKey, err))
+              .finally(() => {
+                loadingSchemasRef.current[`${schemaKey}-metric-views`] = false;
+              });
+          }
+
+          if (!schemaPagesCache[schemaKey] && !loadingSchemasRef.current[`${schemaKey}-pages`]) {
+            loadingSchemasRef.current[`${schemaKey}-pages`] = true;
+            catalogPageApi.list(catalogName, schemaName)
+              .then((pageList) => {
+                setSchemaPagesCache(prev => ({ ...prev, [schemaKey]: pageList }));
+              })
+              .catch((err) => console.error("Failed to load pages for schema", schemaKey, err))
+              .finally(() => {
+                loadingSchemasRef.current[`${schemaKey}-pages`] = false;
+              });
+          }
         }
       }
     });
-  }, [expandedSchemas, schemaTablesCache, schemaVolumesCache, schemaNotebooksCache, schemaModelsCache, schemaDashboardsCache, schemaToolsCache, schemaQueriesCache]);
+  }, [expandedSchemas, schemaTablesCache, schemaVolumesCache, schemaNotebooksCache, schemaModelsCache, schemaDashboardsCache, schemaToolsCache, schemaQueriesCache, schemaMetricViewsCache, schemaPagesCache]);
 
   // Keep connection lists refetched whenever catalog modal opens
   useEffect(() => {
@@ -2209,6 +2305,8 @@ export default function DataCatalog() {
     if (sel.kind === 'tool') return `${sel.catalog}.${sel.schema}.${sel.tool}`;
     if (sel.kind === 'query') return `${sel.catalog}.${sel.schema}.${sel.query}`;
     if (sel.kind === 'model') return `${sel.catalog}.${sel.schema}.${sel.model}`;
+    if (sel.kind === 'metric_view') return `${sel.catalog}.${sel.schema}.${sel.metricView}`;
+    if (sel.kind === 'page') return `${sel.catalog}.${sel.schema}.${sel.page}`;
     return '';
   };
 
@@ -2305,7 +2403,7 @@ export default function DataCatalog() {
               </button>
             </>
           )}
-          {selection && (selection.kind === 'schema' || selection.kind === 'table' || selection.kind === 'volume' || selection.kind === 'notebook' || selection.kind === 'dashboard' || selection.kind === 'tool' || selection.kind === 'query' || selection.kind === 'model') && (
+          {selection && (selection.kind === 'schema' || selection.kind === 'table' || selection.kind === 'volume' || selection.kind === 'notebook' || selection.kind === 'dashboard' || selection.kind === 'tool' || selection.kind === 'query' || selection.kind === 'model' || selection.kind === 'metric_view' || selection.kind === 'page') && (
             <>
               <span style={{ color: 'var(--color-text-subtle)' }}>&gt;</span>
               <button 
@@ -2360,6 +2458,12 @@ export default function DataCatalog() {
               <span className="asset-breadcrumb-current">{selection.query}</span>
             </>
           )}
+          {selection && selection.kind === 'page' && (
+            <>
+              <span style={{ color: 'var(--color-text-subtle)' }}>&gt;</span>
+              <span className="asset-breadcrumb-current">{selection.page}</span>
+            </>
+          )}
         </div>
 
         {/* Title row with icon and interactive buttons */}
@@ -2404,6 +2508,36 @@ export default function DataCatalog() {
           {/* Action buttons (Create / Delete) */}
           <div className="uc-hero-actions" style={{ position: 'relative' }}>
             {/* Delete button for Iceberg tables. Dropping a table needs MANAGE. */}
+            {kind === 'table' && selection?.kind === 'table' && (
+              <button
+                type="button"
+                className="btn-outline"
+                onClick={async () => {
+                  const name = window.prompt('Metric view name', `${selection.table}_metrics`);
+                  if (!name) return;
+                  try {
+                    const created = await metricViewApi.create(selection.catalog, selection.schema, {
+                      name,
+                      source_catalog: selection.catalog,
+                      source_schema: selection.schema,
+                      source_table: selection.table,
+                    });
+                    queryClient.invalidateQueries({ queryKey: ['uc-schema-metric-views', selection.catalog, selection.schema] });
+                    setSchemaMetricViewsCache((current) => {
+                      const schemaKey = `${selection.catalog}.${selection.schema}`;
+                      if (!current[schemaKey]) return current;
+                      return { ...current, [schemaKey]: [...current[schemaKey].filter((item) => item.name !== created.name), created] };
+                    });
+                    selectAndNavigate({ kind: 'metric_view', catalog: created.catalog_name, schema: created.schema_name, metricView: created.name });
+                  } catch (err: any) {
+                    window.alert(err?.response?.data?.detail || 'Could not create the metric view.');
+                  }
+                }}
+              >
+                Create metric view
+              </button>
+            )}
+
             {kind === 'table' && tableQuery.data?.table_type === 'iceberg' && canManageSelection && (
               <button
                 type="button"
@@ -2545,6 +2679,61 @@ export default function DataCatalog() {
                           <strong>Create dashboard</strong>
                           <span>Create a new governed dashboard in this schema</span>
                         </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            setShowCreateDropdown(false);
+                            if (!selection || selection.kind !== 'schema') return;
+                            const name = window.prompt('Metric view name');
+                            if (!name) return;
+                            const source = window.prompt('Source table name in this schema');
+                            if (!source) return;
+                            try {
+                              const created = await metricViewApi.create(selection.catalog, selection.schema, {
+                                name,
+                                source_catalog: selection.catalog,
+                                source_schema: selection.schema,
+                                source_table: source,
+                              });
+                              queryClient.invalidateQueries({ queryKey: ['uc-schema-metric-views', selection.catalog, selection.schema] });
+                              setSchemaMetricViewsCache((current) => {
+                                const schemaKey = `${selection.catalog}.${selection.schema}`;
+                                if (!current[schemaKey]) return current;
+                                return { ...current, [schemaKey]: [...current[schemaKey].filter((item) => item.name !== created.name), created] };
+                              });
+                              selectAndNavigate({ kind: 'metric_view', catalog: created.catalog_name, schema: created.schema_name, metricView: created.name });
+                            } catch (err: any) {
+                              window.alert(err?.response?.data?.detail || 'Could not create the metric view.');
+                            }
+                          }}
+                        >
+                          <strong>Create metric view</strong>
+                          <span>Define measures and fields for this schema</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            setShowCreateDropdown(false);
+                            if (!selection || selection.kind !== 'schema') return;
+                            const title = window.prompt('Page title');
+                            if (!title) return;
+                            try {
+                              const created = await catalogPageApi.create(selection.catalog, selection.schema, { title });
+                              queryClient.invalidateQueries({ queryKey: ['uc-schema-pages', selection.catalog, selection.schema] });
+                              setSchemaPagesCache((current) => {
+                                const schemaKey = `${selection.catalog}.${selection.schema}`;
+                                if (!current[schemaKey]) return current;
+                                return { ...current, [schemaKey]: [...current[schemaKey].filter((item) => item.name !== created.name), created] };
+                              });
+                              selectAndNavigate({ kind: 'page', catalog: created.catalog_name, schema: created.schema_name, page: created.name });
+                            } catch (err: any) {
+                              window.alert(err?.response?.data?.detail || 'Could not create the page.');
+                            }
+                          }}
+                        >
+                          <strong>Create page</strong>
+                          <span>Write a governed markdown page for this schema</span>
+                        </button>
                       </>
                     )}
 
@@ -2583,6 +2772,8 @@ export default function DataCatalog() {
     const dashboards = schemaDashboardsCache[schemaKey] || [];
     const tools = schemaToolsCache[schemaKey] || [];
     const queries = schemaQueriesCache[schemaKey] || [];
+    const metricViews = schemaMetricViewsQuery.data || [];
+    const pages = schemaPagesQuery.data || [];
 
     let itemsToRender: any[] = [];
     if (schemaSubTab === 'tables') {
@@ -2601,6 +2792,10 @@ export default function DataCatalog() {
       itemsToRender = tools;
     } else if (schemaSubTab === 'queries') {
       itemsToRender = queries;
+    } else if (schemaSubTab === 'metric_views') {
+      itemsToRender = metricViews;
+    } else if (schemaSubTab === 'pages') {
+      itemsToRender = pages;
     }
 
     const filtered = itemsToRender.filter(item => 
@@ -2687,6 +2882,20 @@ export default function DataCatalog() {
             >
               Queries {queries.length}
             </button>
+            <button
+              type="button"
+              className={cx("uc-subtab-btn", schemaSubTab === 'metric_views' && "is-active")}
+              onClick={() => { setSchemaSubTab('metric_views'); setSchemaTableFilter(''); }}
+            >
+              Metric views {metricViews.length}
+            </button>
+            <button
+              type="button"
+              className={cx("uc-subtab-btn", schemaSubTab === 'pages' && "is-active")}
+              onClick={() => { setSchemaSubTab('pages'); setSchemaTableFilter(''); }}
+            >
+              Pages {pages.length}
+            </button>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -2756,6 +2965,22 @@ export default function DataCatalog() {
                   <th>Owner</th>
                   <th>Dashboard ID</th>
                   <th>Last Modified</th>
+                </tr>
+              )}
+              {schemaSubTab === 'metric_views' && (
+                <tr>
+                  <th>Name</th>
+                  <th>Owner</th>
+                  <th>Source</th>
+                  <th>Status</th>
+                </tr>
+              )}
+              {schemaSubTab === 'pages' && (
+                <tr>
+                  <th>Name</th>
+                  <th>Title</th>
+                  <th>Owner</th>
+                  <th>Status</th>
                 </tr>
               )}
               {schemaSubTab === 'tools' && (
@@ -2906,6 +3131,32 @@ export default function DataCatalog() {
                   </tr>
                 );
               })}
+
+              {schemaSubTab === 'metric_views' && sorted.map((view: MetricView) => (
+                <tr
+                  key={view.id}
+                  onClick={() => selectAndNavigate({ kind: 'metric_view', catalog: view.catalog_name, schema: view.schema_name, metricView: view.name })}
+                  style={{ cursor: 'pointer' }}
+                >
+                  <td><span style={{ fontWeight: 500, color: 'var(--color-primary)' }}>{view.name}</span></td>
+                  <td>{view.owner}</td>
+                  <td>{view.source || '—'}</td>
+                  <td>{view.compiled_ok ? 'Ready' : 'Compile error'}</td>
+                </tr>
+              ))}
+
+              {schemaSubTab === 'pages' && sorted.map((page: CatalogPage) => (
+                <tr
+                  key={page.id}
+                  onClick={() => selectAndNavigate({ kind: 'page', catalog: page.catalog_name, schema: page.schema_name, page: page.name })}
+                  style={{ cursor: 'pointer' }}
+                >
+                  <td><span style={{ fontWeight: 500, color: 'var(--color-primary)' }}>{page.name}</span></td>
+                  <td>{page.title}</td>
+                  <td>{page.owner}</td>
+                  <td>{page.status}</td>
+                </tr>
+              ))}
 
               {schemaSubTab === 'models' && sorted.map(modelItem => {
                 return (
@@ -3211,7 +3462,7 @@ export default function DataCatalog() {
         return <div className="uc-empty-state"><p>Dashboard editor is not initialized yet.</p></div>;
       }
       return (
-        <div style={{ height: '100%', overflow: 'hidden' }}>
+        <div style={{ height: '100%', overflow: 'hidden', background: '#fff' }}>
           <DashboardEditorPage dashboardId={dashboardId} embedded />
         </div>
       );
@@ -3231,6 +3482,27 @@ export default function DataCatalog() {
             }}
           />
         </div>
+      );
+    }
+
+    if (selection && selection.kind === 'metric_view') {
+      return (
+        <MetricViewDetail
+          catalog={selection.catalog}
+          schema={selection.schema}
+          name={selection.metricView}
+          onQuery={(sql) => navigate(`/sql-warehouse?sql=${encodeURIComponent(sql)}`)}
+        />
+      );
+    }
+
+    if (selection && selection.kind === 'page') {
+      return (
+        <PageDetail
+          catalog={selection.catalog}
+          schema={selection.schema}
+          name={selection.page}
+        />
       );
     }
 
@@ -5758,6 +6030,8 @@ export default function DataCatalog() {
                         const dashboards = schemaDashboardsCache[schemaKey] || [];
                         const tools = schemaToolsCache[schemaKey] || [];
                         const queries = schemaQueriesCache[schemaKey] || [];
+                        const metricViews = schemaMetricViewsCache[schemaKey] || [];
+                        const pages = schemaPagesCache[schemaKey] || [];
                         const schemaPendingAssets = pendingCatalogAssets.filter((asset) => asset.catalog === catalog.name && asset.schema === schema.name);
                         const pendingTables = schemaPendingAssets.filter((asset) => asset.kind === 'table');
                         const pendingVolumes = schemaPendingAssets.filter((asset) => asset.kind === 'volume');
@@ -5771,7 +6045,9 @@ export default function DataCatalog() {
                         const hasDashboards = dashboards.length + pendingDashboards.length > 0;
                         const hasTools = tools.length > 0;
                         const hasQueries = queries.length > 0;
-                        const typesCount = (hasTables ? 1 : 0) + (hasVolumes ? 1 : 0) + (hasNotebooks ? 1 : 0) + (hasModels ? 1 : 0) + (hasDashboards ? 1 : 0) + (hasTools ? 1 : 0) + (hasQueries ? 1 : 0);
+                        const hasMetricViews = metricViews.length > 0;
+                        const hasPages = pages.length > 0;
+                        const typesCount = (hasTables ? 1 : 0) + (hasVolumes ? 1 : 0) + (hasNotebooks ? 1 : 0) + (hasModels ? 1 : 0) + (hasDashboards ? 1 : 0) + (hasTools ? 1 : 0) + (hasQueries ? 1 : 0) + (hasMetricViews ? 1 : 0) + (hasPages ? 1 : 0);
                         const showGroups = typesCount > 1;
 
                         return (
@@ -6121,6 +6397,98 @@ export default function DataCatalog() {
                                         })()}
                                       </div>
                                     )}
+
+                                    {/* Metric views Group */}
+                                    {hasMetricViews && (
+                                      <div className="uc-tree-group">
+                                        {(() => {
+                                          const metricViewsGroupOpen = expandedGroups[`${schemaKey}-metric-views`] !== false;
+                                          return (
+                                            <>
+                                              <button
+                                                className="uc-tree-row"
+                                                onClick={() => {
+                                                  setExpandedGroups(prev => ({ ...prev, [`${schemaKey}-metric-views`]: !metricViewsGroupOpen }));
+                                                }}
+                                              >
+                                                <span className="uc-tree-row-chevron">
+                                                  {metricViewsGroupOpen ? <ChevronDown size={10} /> : <ChevronRight size={10} />}
+                                                </span>
+                                                <span className="uc-tree-row-label">Metric views ({metricViews.length})</span>
+                                              </button>
+                                              {metricViewsGroupOpen && (
+                                                <div className="uc-tree-indent">
+                                                  {metricViews.map((view) => {
+                                                    const isViewSelected = selection?.kind === 'metric_view' && selection.catalog === catalog.name && selection.schema === schema.name && selection.metricView === view.name;
+                                                    return (
+                                                      <button
+                                                        key={`mv-${view.id}`}
+                                                        className={cx('uc-tree-row', isViewSelected && 'is-selected')}
+                                                        onClick={() => {
+                                                          selectAndNavigate({ kind: 'metric_view', catalog: catalog.name, schema: schema.name, metricView: view.name });
+                                                        }}
+                                                      >
+                                                        <span style={{ width: '12px' }} />
+                                                        <span className="uc-tree-row-icon">
+                                                          <Layers size={10} />
+                                                        </span>
+                                                        <span className="uc-tree-row-label">{view.name}</span>
+                                                      </button>
+                                                    );
+                                                  })}
+                                                </div>
+                                              )}
+                                            </>
+                                          );
+                                        })()}
+                                      </div>
+                                    )}
+
+                                    {/* Pages Group */}
+                                    {hasPages && (
+                                      <div className="uc-tree-group">
+                                        {(() => {
+                                          const pagesGroupOpen = expandedGroups[`${schemaKey}-pages`] !== false;
+                                          return (
+                                            <>
+                                              <button
+                                                className="uc-tree-row"
+                                                onClick={() => {
+                                                  setExpandedGroups(prev => ({ ...prev, [`${schemaKey}-pages`]: !pagesGroupOpen }));
+                                                }}
+                                              >
+                                                <span className="uc-tree-row-chevron">
+                                                  {pagesGroupOpen ? <ChevronDown size={10} /> : <ChevronRight size={10} />}
+                                                </span>
+                                                <span className="uc-tree-row-label">Pages ({pages.length})</span>
+                                              </button>
+                                              {pagesGroupOpen && (
+                                                <div className="uc-tree-indent">
+                                                  {pages.map((pageItem) => {
+                                                    const isPageSelected = selection?.kind === 'page' && selection.catalog === catalog.name && selection.schema === schema.name && selection.page === pageItem.name;
+                                                    return (
+                                                      <button
+                                                        key={`page-${pageItem.id}`}
+                                                        className={cx('uc-tree-row', isPageSelected && 'is-selected')}
+                                                        onClick={() => {
+                                                          selectAndNavigate({ kind: 'page', catalog: catalog.name, schema: schema.name, page: pageItem.name });
+                                                        }}
+                                                      >
+                                                        <span style={{ width: '12px' }} />
+                                                        <span className="uc-tree-row-icon">
+                                                          <BookOpen size={10} />
+                                                        </span>
+                                                        <span className="uc-tree-row-label">{pageItem.name}</span>
+                                                      </button>
+                                                    );
+                                                  })}
+                                                </div>
+                                              )}
+                                            </>
+                                          );
+                                        })()}
+                                      </div>
+                                    )}
                                   </>
                                 ) : (
                                   <>
@@ -6220,7 +6588,43 @@ export default function DataCatalog() {
                                          </button>
                                        );
                                      })}
-                                     {tables.length === 0 && volumes.length === 0 && notebooks.length === 0 && dashboards.length === 0 && tools.length === 0 && queries.length === 0 && schemaPendingAssets.length === 0 && (
+                                     {metricViews.map((view) => {
+                                       const isViewSelected = selection?.kind === 'metric_view' && selection.catalog === catalog.name && selection.schema === schema.name && selection.metricView === view.name;
+                                       return (
+                                         <button
+                                           key={`mv-${view.id}`}
+                                           className={cx('uc-tree-row', isViewSelected && 'is-selected')}
+                                           onClick={() => {
+                                             selectAndNavigate({ kind: 'metric_view', catalog: catalog.name, schema: schema.name, metricView: view.name });
+                                           }}
+                                         >
+                                           <span style={{ width: '12px' }} />
+                                           <span className="uc-tree-row-icon">
+                                             <Layers size={10} style={{ color: 'var(--color-primary)' }} />
+                                           </span>
+                                           <span className="uc-tree-row-label">{view.name}</span>
+                                         </button>
+                                       );
+                                     })}
+                                     {pages.map((pageItem) => {
+                                       const isPageSelected = selection?.kind === 'page' && selection.catalog === catalog.name && selection.schema === schema.name && selection.page === pageItem.name;
+                                       return (
+                                         <button
+                                           key={`page-${pageItem.id}`}
+                                           className={cx('uc-tree-row', isPageSelected && 'is-selected')}
+                                           onClick={() => {
+                                             selectAndNavigate({ kind: 'page', catalog: catalog.name, schema: schema.name, page: pageItem.name });
+                                           }}
+                                         >
+                                           <span style={{ width: '12px' }} />
+                                           <span className="uc-tree-row-icon">
+                                             <BookOpen size={10} style={{ color: 'var(--color-primary)' }} />
+                                           </span>
+                                           <span className="uc-tree-row-label">{pageItem.name}</span>
+                                         </button>
+                                       );
+                                     })}
+                                     {tables.length === 0 && volumes.length === 0 && notebooks.length === 0 && dashboards.length === 0 && tools.length === 0 && queries.length === 0 && metricViews.length === 0 && pages.length === 0 && schemaPendingAssets.length === 0 && (
                                        <div style={{ fontSize: '10px', color: 'var(--color-text-subtle)', padding: '2px 8px 2px 28px' }}>
                                          {loadingSchemaTables[schemaKey] || loadingSchemaNotebooks[schemaKey] || loadingSchemaDashboards[schemaKey] || loadingSchemaQueries[schemaKey] ? 'Loading...' : 'No assets registered'}
                                        </div>
@@ -6281,6 +6685,10 @@ export default function DataCatalog() {
                   navigate(`/data-catalog/${encodeURIComponent(detailsSelection.catalog)}/${encodeURIComponent(detailsSelection.schema)}/tool/${encodeURIComponent((detailsSelection as any).tool)}${q}`);
                 } else if (detailsSelection.kind === 'query') {
                   navigate(`/data-catalog/${encodeURIComponent(detailsSelection.catalog)}/${encodeURIComponent(detailsSelection.schema)}?kind=query&query=${encodeURIComponent(detailsSelection.query)}`);
+                } else if (detailsSelection.kind === 'metric_view') {
+                  navigate(`/data-catalog/${encodeURIComponent(detailsSelection.catalog)}/${encodeURIComponent(detailsSelection.schema)}/metric-view/${encodeURIComponent(detailsSelection.metricView)}`);
+                } else if (detailsSelection.kind === 'page') {
+                  navigate(`/data-catalog/${encodeURIComponent(detailsSelection.catalog)}/${encodeURIComponent(detailsSelection.schema)}/page/${encodeURIComponent(detailsSelection.page)}`);
                 } else {
                   navigate('/data-catalog');
                 }

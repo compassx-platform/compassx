@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ArrowUpDown } from 'lucide-react';
 import type { VisualizationConfigProps } from '../types';
+import type { ChartConfig } from '@/types/dashboard';
 import SectionRow from '../common/SectionRow';
 import FieldPill from '../common/FieldPill';
 import Select from '../common/Select';
@@ -100,34 +101,10 @@ export default function StandardChartConfigSection({
       </div>
 
       {/* Swap Axes Divider Button */}
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'center',
-          alignItems: 'center',
-          margin: '4px 0',
-          position: 'relative',
-        }}
-      >
-        <button
-          type="button"
-          onClick={handleSwapAxes}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 4,
-            fontSize: '0.72rem',
-            color: 'var(--color-primary)',
-            background: 'var(--color-surface)',
-            border: '1px solid var(--color-border)',
-            borderRadius: 12,
-            padding: '2px 10px',
-            cursor: 'pointer',
-            boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
-          }}
-        >
-          <ArrowUpDown size={12} />
-          Swap axes
+      <div className="dbx-widget-swap">
+        <button type="button" onClick={handleSwapAxes} title="Swap axes" aria-label="Swap axes">
+          <ArrowUpDown size={11} />
+          Swap
         </button>
       </div>
 
@@ -407,15 +384,14 @@ export default function StandardChartConfigSection({
 
       {/* Labels Section */}
       <div
+        className="dbx-widget-section"
         style={{
-          padding: '12px 14px',
-          borderBottom: '1px solid #f0f0f0',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
         }}
       >
-        <span style={{ fontSize: '0.78rem', fontWeight: 600, color: '#1a1a1a' }}>Labels</span>
+        <span className="dbx-widget-section-title">Labels</span>
         <label style={{ position: 'relative', display: 'inline-block', width: 34, height: 20 }}>
           <input
             type="checkbox"
@@ -479,6 +455,63 @@ export default function StandardChartConfigSection({
               />
             </FieldRow>
           </div>
+          {['line', 'area', 'combo'].includes(config.chartType ?? '') && (
+            <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <FieldRow label="Line shape">
+                <Select
+                  value={config.lineShape ?? 'spline'}
+                  onChange={(v) => patch({ lineShape: v as ChartConfig['lineShape'] })}
+                  options={[
+                    { value: 'spline', label: 'Smooth' },
+                    { value: 'linear', label: 'Straight' },
+                    { value: 'hv', label: 'Step' },
+                  ]}
+                />
+              </FieldRow>
+              <FieldRow label="Line thickness">
+                <input
+                  type="number"
+                  min={1}
+                  max={8}
+                  step={0.5}
+                  value={config.lineThickness ?? 2.5}
+                  onChange={(e) => patch({ lineThickness: e.target.value !== '' ? Number(e.target.value) : undefined })}
+                  style={{ width: '100%', padding: '4px 6px', fontSize: '0.76rem', border: '1px solid #cbd5e1', borderRadius: 4 }}
+                />
+              </FieldRow>
+              <FieldRow label="Markers">
+                <Select
+                  value={config.markerMode ?? 'auto'}
+                  onChange={(v) => patch({ markerMode: v as ChartConfig['markerMode'] })}
+                  options={[
+                    { value: 'auto', label: 'Auto (hide when dense)' },
+                    { value: 'always', label: 'Always show' },
+                    { value: 'never', label: 'Hide' },
+                  ]}
+                />
+              </FieldRow>
+              <FieldRow label="Marker size">
+                <input
+                  type="number"
+                  min={2}
+                  max={16}
+                  value={config.markerSize ?? 6}
+                  onChange={(e) => patch({ markerSize: e.target.value !== '' ? Number(e.target.value) : undefined })}
+                  style={{ width: '100%', padding: '4px 6px', fontSize: '0.76rem', border: '1px solid #cbd5e1', borderRadius: 4 }}
+                />
+              </FieldRow>
+              <FieldRow label="Marker auto limit">
+                <input
+                  type="number"
+                  min={4}
+                  max={200}
+                  value={config.markerAutoLimit ?? 36}
+                  onChange={(e) => patch({ markerAutoLimit: e.target.value !== '' ? Number(e.target.value) : undefined })}
+                  style={{ width: '100%', padding: '4px 6px', fontSize: '0.76rem', border: '1px solid #cbd5e1', borderRadius: 4 }}
+                />
+              </FieldRow>
+            </div>
+          )}
         </CollapsibleSection>
 
         <NumberFormatSection

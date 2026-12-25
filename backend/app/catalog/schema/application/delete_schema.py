@@ -88,6 +88,16 @@ class DeleteSchema:
             names = ", ".join([db_item.name for db_item in blocking_dashboards])
             raise ValueError(f"Cannot delete schema '{schema_name}' because it contains registered dashboards: {names}.")
 
+        from app.catalog.models import UnifiedCatalogPage
+
+        blocking_pages = db.query(UnifiedCatalogPage).filter(
+            UnifiedCatalogPage.catalog_name == catalog_name,
+            UnifiedCatalogPage.schema_name == schema_name,
+        ).all()
+        if blocking_pages:
+            names = ", ".join([page.name for page in blocking_pages])
+            raise ValueError(f"Cannot delete schema '{schema_name}' because it contains pages: {names}.")
+
         if catalog.catalog_type == "managed_postgres":
             from app.catalog.managed_postgres.store import ManagedPostgres
             ManagedPostgres().drop_schema(catalog.database_name or "", schema.name)

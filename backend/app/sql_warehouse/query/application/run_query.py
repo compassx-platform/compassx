@@ -35,6 +35,13 @@ class RunQuery:
 
         try:
             metric_views = workspace_metric_view_refs(account_db, workspace_id)
+            from app.governance.resolver import load_permission_set
+            from app.sql_warehouse.metric_auth import metric_select_checker, request_principal
+
+            principal = request_principal(request, account_db)
+            permissions = load_permission_set(db, principal, workspace_id)
+            _can_select_metric = metric_select_checker(permissions)
+
             result = await QueryExecutor(db, data_db).run(
                 warehouse=warehouse,
                 sql=req.sql,
@@ -46,6 +53,8 @@ class RunQuery:
                 source=req.source,
                 workspace_id=workspace_id,
                 metric_views=metric_views,
+                account_db=account_db,
+                can_select_metric=_can_select_metric,
             )
             return result
         except HTTPException:

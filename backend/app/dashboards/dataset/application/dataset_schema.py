@@ -13,11 +13,13 @@ class DatasetSchema:
         if dataset.get("schema"):
             return dataset["schema"]
 
-        sql = dataset.get("sql", "").strip()
+        sql = dataset.get("sql", "").strip().rstrip(";")
         if not sql:
             return []
 
-        limit_sql = f"SELECT * FROM ({sql}) _q LIMIT 0"
+        # Keep the closing parenthesis on its own line so a trailing `--` comment
+        # in the dataset SQL cannot swallow `) _q LIMIT 0`.
+        limit_sql = f"SELECT * FROM (\n{sql}\n) _q LIMIT 0"
         try:
             result = await _run_dashboard_sql(
                 request, system_db, limit_sql, max_rows=1,

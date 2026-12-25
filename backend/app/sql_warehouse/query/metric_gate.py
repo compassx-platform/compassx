@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from sqlglot import exp, parse
 
+from app.catalog.metric_views.service import workspace_metric_views
 from app.ontology.context.models import OntologyMetricView
 
 MAT_TABLE_MESSAGE = "That table is a metric materialization."
@@ -49,6 +50,10 @@ def visible_table_name(name: str) -> bool:
 def workspace_metric_view_refs(
     account_db: Session, workspace_id: str
 ) -> set[tuple[str, str, str]]:
+    refs = {
+        (view.catalog_name, view.schema_name, view.name)
+        for view in workspace_metric_views(account_db, workspace_id)
+    }
     rows = account_db.execute(
         select(
             OntologyMetricView.catalog_name,
@@ -56,7 +61,8 @@ def workspace_metric_view_refs(
             OntologyMetricView.name,
         ).where(OntologyMetricView.workspace_id == workspace_id)
     ).all()
-    return {(catalog, schema, name) for catalog, schema, name in rows}
+    refs.update((catalog, schema, name) for catalog, schema, name in rows)
+    return refs
 
 
 def _identifier_value(node: exp.Expression | None) -> str | None:
@@ -280,3 +286,98 @@ def gate_sql(
     if not isinstance(response, Mapping) or not response.get("sql"):
         raise MetricGateError(METRIC_REWRITE_FAIL_MESSAGE)
     return str(response["sql"])
+
+
+STAR_MESSAGE = "Metric view queries cannot use SELECT *."
+SELECT_VIEW_MESSAGE = "You need SELECT on this metric view."
+UNKNOWN_VIEW_MESSAGE = "That metric view is not in this workspace."
+MEASURE_REQUIRES_VIEW = "MEASURE() requires a metric view."
+JOIN_MESSAGE = "This query uses more than one metric view or a join."
+ENGINE_MESSAGE = "The metric engine could not run this query."
+
+
+def catalog_views_in_sql(
+    sql: str,
+    *,
+    catalog_views: set[tuple[str, str, str]],
+    catalog: str,
+    schema: str,
+) -> list[tuple[str, str, str]]:
+    statements = _parse_statements_strict(sql)
+    found: list[tuple[str, str, str]] = []
+    for statement in statements:
+        for table in statement.find_all(exp.Table):
+            ref = _table_reference(table, catalog=catalog, schema=schema)
+            if ref in catalog_views and ref not in found:
+                found.append(ref)
+    return found
+
+
+def prepare_cube_sql(
+    sql: str,
+    *,
+    catalog: str,
+    schema: str,
+    view_ref: tuple[str, str, str],
+    yaml_definition: str,
+) -> str:
+    from app.catalog.metric_views.compile import cube_name, rewrite_sql_members
+    from app.catalog.metric_views.yaml_validate import parse_metric_view_yaml
+
+    statements = _parse_statements_strict(sql)
+    if len(statements) != 1:
+        raise MetricGateError(JOIN_MESSAGE)
+    statement = statements[0]
+    if not isinstance(statement, exp.Select):
+        # allow WITH whose body is a select of the metric view
+        select = statement.find(exp.Select)
+        if select is None:
+            raise MetricGateError(JOIN_MESSAGE)
+    else:
+        select = statement
+
+    if any(isinstance(expr, exp.Star) for expr in select.expressions):
+        raise MetricGateError(STAR_MESSAGE)
+
+    joins = list(select.args.get("joins") or [])
+    tables = list(statement.find_all(exp.Table))
+    metric_tables = [
+        t for t in tables
+        if _table_reference(t, catalog=catalog, schema=schema) == view_ref
+    ]
+    other_tables = [
+        t for t in tables
+        if _table_reference(t, catalog=catalog, schema=schema) != view_ref
+        and not (_identifier_value(t.this) or "").endswith("__mat")
+    ]
+    # CTE outer queries may mention other tables after the metric view is aggregated.
+    has_cte = statement.find(exp.With) is not None
+    if (joins or other_tables) and not has_cte:
+        raise MetricGateError(JOIN_MESSAGE)
+    if len(metric_tables) != 1 and not has_cte:
+        raise MetricGateError(JOIN_MESSAGE)
+
+    doc = parse_metric_view_yaml(yaml_definition)
+    rewritten = rewrite_sql_members(sql, doc)
+    cube = cube_name(*view_ref)
+    catalog_name, schema_name, name = view_ref
+    for pattern in (
+        f"{catalog_name}.{schema_name}.{name}",
+        f'"{catalog_name}"."{schema_name}"."{name}"',
+        f"{schema_name}.{name}",
+        name,
+    ):
+        rewritten = rewritten.replace(pattern, cube)
+
+    if "GROUP BY ALL" in rewritten.upper():
+        fields = []
+        for expr in select.expressions:
+            if isinstance(expr, exp.Alias):
+                expr = expr.this
+            if isinstance(expr, (exp.Anonymous, exp.Func)) and (expr.name or "").upper() == "MEASURE":
+                continue
+            fields.append(expr.sql(dialect="duckdb"))
+        if fields:
+            rewritten = rewritten.replace("GROUP BY ALL", "GROUP BY " + ", ".join(fields))
+            rewritten = rewritten.replace("group by all", "GROUP BY " + ", ".join(fields))
+    return rewritten

@@ -7,6 +7,7 @@ import FieldRow from '../common/FieldRow';
 import AxisConfigPopover from '../common/AxisConfigPopover';
 import ColumnPickerPopover from '../common/ColumnPickerPopover';
 import TableHeaderStylePopover from '../common/TableHeaderStylePopover';
+import CollapsibleSection from '../common/CollapsibleSection';
 
 export default function TableConfigSection({
   config,
@@ -17,95 +18,43 @@ export default function TableConfigSection({
 }: VisualizationConfigProps) {
   const [showColumnPicker, setShowColumnPicker] = useState(false);
   const [showHeaderStylePopover, setShowHeaderStylePopover] = useState(false);
+  const [showSortPicker, setShowSortPicker] = useState(false);
   const [openSeriesPopover, setOpenSeriesPopover] = useState<string | null>(null);
+
+  const selectedColumns = (config.yFields && config.yFields.length > 0)
+    ? config.yFields
+    : fieldOptions.map((o) => o.value);
+
+  function setColumns(cols: string[]) {
+    patch({ yFields: cols });
+  }
 
   return (
     <>
-      {/* Columns Section for Table */}
       <div style={{ position: 'relative' }}>
         <SectionRow
           title="Columns"
           onPlus={() => setShowColumnPicker(!showColumnPicker)}
           onKebab={() => setShowHeaderStylePopover(!showHeaderStylePopover)}
         >
-          <div style={{ display: 'flex', gap: 6, marginBottom: 8, flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              onClick={() => patch({ yFields: fieldOptions.map((o) => o.value) })}
-              style={{
-                padding: '3px 8px',
-                fontSize: '0.7rem',
-                fontWeight: 600,
-                background: '#eff6ff',
-                color: '#0052cc',
-                border: '1px solid #bfdbfe',
-                borderRadius: 4,
-                cursor: 'pointer',
-              }}
-            >
-              Select All ({fieldOptions.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowColumnPicker(true)}
-              style={{
-                padding: '3px 8px',
-                fontSize: '0.7rem',
-                fontWeight: 500,
-                background: '#f8fafc',
-                color: '#334155',
-                border: '1px solid #cbd5e1',
-                borderRadius: 4,
-                cursor: 'pointer',
-              }}
-            >
-              Column Manager 🔍
-            </button>
-            {(config.yFields ?? []).length > 0 && (
-              <button
-                type="button"
-                onClick={() => patch({ yFields: [] })}
-                style={{
-                  padding: '3px 8px',
-                  fontSize: '0.7rem',
-                  fontWeight: 500,
-                  background: '#fff1f2',
-                  color: '#e11d48',
-                  border: '1px solid #fecdd3',
-                  borderRadius: 4,
-                  cursor: 'pointer',
+          {selectedColumns.map((col, idx) => {
+            const seriesTitleVal = config.seriesTitles?.find((st) => st.field === col)?.title;
+            return (
+              <FieldPill
+                key={`${col}-${idx}`}
+                name={col}
+                type={getFieldType(col)}
+                displayName={seriesTitleVal ?? col}
+                onClick={() =>
+                  setOpenSeriesPopover(openSeriesPopover === `table_${col}` ? null : `table_${col}`)
+                }
+                onRemove={() => {
+                  setColumns(selectedColumns.filter((c) => c !== col));
+                  if (openSeriesPopover === `table_${col}`) setOpenSeriesPopover(null);
                 }}
-              >
-                Clear
-              </button>
-            )}
-          </div>
-
-          {(config.yFields ?? []).length > 0 ? (
-            (config.yFields ?? []).map((col, idx) => {
-              const seriesTitleVal = config.seriesTitles?.find((st) => st.field === col)?.title;
-              return (
-                <FieldPill
-                  key={`${col}-${idx}`}
-                  name={col}
-                  type={getFieldType(col)}
-                  displayName={seriesTitleVal ?? col}
-                  onClick={() =>
-                    setOpenSeriesPopover(openSeriesPopover === `table_${col}` ? null : `table_${col}`)
-                  }
-                  onRemove={() => {
-                    const updated = (config.yFields ?? []).filter((_, i) => i !== idx);
-                    patch({ yFields: updated });
-                    if (openSeriesPopover === `table_${col}`) setOpenSeriesPopover(null);
-                  }}
-                />
-              );
-            })
-          ) : (
-            <div style={{ fontSize: '0.72rem', color: '#64748b', fontStyle: 'italic', marginBottom: 6 }}>
-              All dataset columns showing by default. Use Column Manager or Select All to pick specific columns.
-            </div>
-          )}
+              />
+            );
+          })}
         </SectionRow>
 
         {showHeaderStylePopover && (
@@ -119,13 +68,13 @@ export default function TableConfigSection({
         {showColumnPicker && (
           <ColumnPickerPopover
             allColumns={fieldOptions.map((o) => ({ value: o.value, label: o.label, type: getFieldType(o.value) }))}
-            selectedColumns={config.yFields ?? []}
-            onChange={(updatedCols) => patch({ yFields: updatedCols })}
+            selectedColumns={selectedColumns}
+            onChange={setColumns}
             onClose={() => setShowColumnPicker(false)}
           />
         )}
 
-        {(config.yFields ?? []).map((col) => {
+        {selectedColumns.map((col) => {
           const seriesTitleVal = config.seriesTitles?.find((st) => st.field === col)?.title;
           return openSeriesPopover === `table_${col}` ? (
             <AxisConfigPopover
@@ -151,10 +100,38 @@ export default function TableConfigSection({
         })}
       </div>
 
-      {/* Table Settings & Formatting Section */}
-      <div style={{ padding: '12px 14px', borderBottom: '1px solid #f0f0f0', display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <span style={{ fontSize: '0.78rem', fontWeight: 600, color: '#1a1a1a' }}>Table Settings</span>
+      <SectionRow
+        title="Row order"
+        onPlus={() => setShowSortPicker(!showSortPicker)}
+      >
+        {config.xAxis?.sortByField ? (
+          <FieldPill
+            name={config.xAxis.sortByField}
+            type={getFieldType(config.xAxis.sortByField)}
+            sortOrder={config.xAxis.sortByOrder ?? 'asc'}
+            onSortToggle={() =>
+              patchAxis('xAxis', {
+                sortByOrder: (config.xAxis?.sortByOrder ?? 'asc') === 'asc' ? 'desc' : 'asc',
+              })
+            }
+            onRemove={() => patchAxis('xAxis', { sortByField: '', sortByOrder: 'asc' })}
+          />
+        ) : showSortPicker ? (
+          <Select
+            value=""
+            onChange={(v) => {
+              if (v) {
+                patchAxis('xAxis', { sortByField: v, sortByOrder: 'asc' });
+                setShowSortPicker(false);
+              }
+            }}
+            options={fieldOptions}
+            placeholder="Add field..."
+          />
+        ) : null}
+      </SectionRow>
 
+      <CollapsibleSection title="Table settings">
         <FieldRow label="Rows per page">
           <Select
             value={String(config.pageSize ?? 25)}
@@ -168,59 +145,33 @@ export default function TableConfigSection({
             ]}
           />
         </FieldRow>
-
-        <FieldRow label="Sort column">
-          <Select
-            value={config.xAxis?.sortByField ?? ''}
-            onChange={(v) => patchAxis('xAxis', { sortByField: v })}
-            options={fieldOptions}
-            placeholder="Default dataset order"
-          />
-        </FieldRow>
-
-        {config.xAxis?.sortByField && (
-          <FieldRow label="Sort direction">
-            <Select
-              value={config.xAxis?.sortByOrder ?? 'asc'}
-              onChange={(v) => patchAxis('xAxis', { sortByOrder: v as any })}
-              options={[
-                { value: 'asc', label: 'Ascending (A-Z / 0-9)' },
-                { value: 'desc', label: 'Descending (Z-A / 9-0)' },
-              ]}
-            />
-          </FieldRow>
-        )}
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
-          <label style={{ fontSize: '0.74rem', display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', color: '#344054' }}>
+        <div className="dbx-widget-table-toggles">
+          <label className="dbx-widget-check">
             <input
               type="checkbox"
               checked={config.showSearch ?? true}
               onChange={(e) => patch({ showSearch: e.target.checked })}
-              style={{ accentColor: '#0052cc' }}
             />
             Show search bar
           </label>
-          <label style={{ fontSize: '0.74rem', display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', color: '#344054' }}>
+          <label className="dbx-widget-check">
             <input
               type="checkbox"
               checked={config.wrapText ?? false}
               onChange={(e) => patch({ wrapText: e.target.checked })}
-              style={{ accentColor: '#0052cc' }}
             />
             Wrap cell text
           </label>
-          <label style={{ fontSize: '0.74rem', display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', color: '#344054' }}>
+          <label className="dbx-widget-check">
             <input
               type="checkbox"
               checked={config.showRowNumbers ?? false}
               onChange={(e) => patch({ showRowNumbers: e.target.checked })}
-              style={{ accentColor: '#0052cc' }}
             />
             Show row numbers
           </label>
         </div>
-      </div>
+      </CollapsibleSection>
     </>
   );
 }

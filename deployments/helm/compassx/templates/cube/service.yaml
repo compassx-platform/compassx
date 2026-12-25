@@ -1,0 +1,19 @@
+{{- if .Values.cube.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "compassx.cubeFullname" . }}
+  labels:
+    {{- include "compassx.labels" . | nindent 4 }}
+    app.kubernetes.io/component: cube
+spec:
+  type: {{ .Values.cube.service.type | default "ClusterIP" }}
+  ports:
+    - port: {{ .Values.cube.service.port | default 4000 }}
+      targetPort: 4000
+      protocol: TCP
+      name: http
+  selector:
+    {{- include "compassx.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: cube
+{{- end }}

@@ -572,8 +572,8 @@ function OntologyManagerBody() {
           <span>
             Write a Page for snippet <code>{item.snippet_id}</code>
           </span>
-          <button type="button" className="btn btn-secondary" onClick={() => openNewPageEditor()}>
-            Open Page editor
+          <button type="button" className="btn btn-secondary" onClick={() => navigate(scopedPath('/data-catalog'))}>
+            Open catalog
           </button>
         </div>
       );
@@ -628,7 +628,7 @@ function OntologyManagerBody() {
             </h1>
           </div>
           <p className="page-subtitle" style={{ marginTop: 2 }}>
-            Domains, Pages, metric views, and the review queue for this workspace.
+            Domains, metric views, and the review queue for this workspace. Pages live in the catalog.
           </p>
         </div>
         <button type="button" className="btn btn-secondary" onClick={() => navigate(scopedPath('/ontology'))}>
@@ -769,16 +769,7 @@ function OntologyManagerBody() {
               <section style={{ marginBottom: 28 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
                   <h2 style={{ fontSize: '1rem', margin: 0 }}>Metric views</h2>
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() => {
-                      setMetricFormOpen(true);
-                      loadMetricIntoForm(null);
-                    }}
-                  >
-                    <Plus size={14} /> New metric view
-                  </button>
+                  <a className="btn btn-secondary" href="../data-catalog">Open Catalog Explorer</a>
                 </div>
                 {metricViewsQuery.isError ? (
                   <InlineError message={extractApiError(metricViewsQuery.error)} />
@@ -860,11 +851,6 @@ function OntologyManagerBody() {
                       </button>
                     )}
                     {!selectedDomain.is_general && (
-                      <button type="button" className="btn btn-secondary" onClick={() => openNewPageEditor(selectedDomain.id)}>
-                        <Plus size={14} /> Create Page
-                      </button>
-                    )}
-                    {!selectedDomain.is_general && (
                       <button
                         type="button"
                         className="btn btn-secondary"
@@ -906,29 +892,17 @@ function OntologyManagerBody() {
 
               <section>
                 <h3 style={{ fontSize: '0.95rem', marginBottom: 8 }}>Pages</h3>
-                {pagesQuery.isError ? (
-                  <InlineError message={extractApiError(pagesQuery.error)} />
-                ) : domainPages.length === 0 ? (
-                  <div style={{ color: 'var(--color-text-muted)' }}>No Pages in this domain yet.</div>
-                ) : (
-                  <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                    {domainPages.map((page) => (
-                      <li key={page.id}>
-                        <button
-                          type="button"
-                          className="btn btn-ghost"
-                          style={{ width: '100%', justifyContent: 'flex-start', textAlign: 'left' }}
-                          onClick={() => openExistingPage(page)}
-                        >
-                          <span style={{ fontWeight: 600 }}>{page.title}</span>
-                          <span style={{ marginLeft: 8 }}>
-                            <StatusBadge status={page.status} />
-                          </span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
+                <div style={{ color: 'var(--color-text-muted)' }}>
+                  Pages are catalog objects. Create and publish them from Catalog Explorer.
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  style={{ marginTop: 8 }}
+                  onClick={() => navigate(scopedPath('/data-catalog'))}
+                >
+                  Open catalog
+                </button>
               </section>
             </>
           ) : null}
@@ -988,54 +962,7 @@ function OntologyManagerBody() {
             </section>
           )}
 
-          {pageEditorOpen && (
-            <section
-              style={{
-                marginTop: 24,
-                padding: 16,
-                border: '1px solid var(--color-border)',
-                borderRadius: 12,
-              }}
-            >
-              <h2 style={{ marginTop: 0, fontSize: '1rem' }}>Page editor</h2>
-              <PageEditorForm
-                readOnly={pageEditorReadOnly}
-                pageDomainId={pageDomainId}
-                setPageDomainId={setPageDomainId}
-                domains={domains}
-                pageTitle={pageTitle}
-                setPageTitle={setPageTitle}
-                pageDescription={pageDescription}
-                setPageDescription={setPageDescription}
-                pageBody={pageBody}
-                setPageBody={setPageBody}
-                pageSynonymsRaw={pageSynonymsRaw}
-                setPageSynonymsRaw={setPageSynonymsRaw}
-                pageRelatedKind={pageRelatedKind}
-                setPageRelatedKind={setPageRelatedKind}
-                pageRelatedId={pageRelatedId}
-                setPageRelatedId={setPageRelatedId}
-                pageSourceKind={pageSourceKind}
-                setPageSourceKind={setPageSourceKind}
-                pageSourceId={pageSourceId}
-                setPageSourceId={setPageSourceId}
-                pageSourceUrl={pageSourceUrl}
-                setPageSourceUrl={setPageSourceUrl}
-                pageCert={pageCert}
-                setPageCert={setPageCert}
-                editingPage={editingPage}
-                onClose={() => setPageEditorOpen(false)}
-                onCreate={saveNewPage}
-                onSaveAssets={savePageAssetsAndCert}
-                busy={pageBusy}
-                onPublish={
-                  editingPage
-                    ? () => runMutation(() => ontologyApi.publishPage(editingPage.id))
-                    : undefined
-                }
-              />
-            </section>
-          )}
+          {null}
         </main>
       </div>
     </div>

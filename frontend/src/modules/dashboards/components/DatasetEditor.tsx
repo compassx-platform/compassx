@@ -5,33 +5,10 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Play, Table2, AlignLeft, Loader2 } from 'lucide-react';
-// CodeMirror imports — optional, fallback to textarea if unavailable
+import { Play, Table2, AlignLeft, Loader2 } from 'lucide-react';
+import { SqlCodeEditor } from '@/components/common/SqlCodeEditor';
 import { useDatasetQuery, useDatasetSchema } from '@/modules/dashboards/hooks/useDashboard';
 import type { Dataset, DatasetField } from '@/types/dashboard';
-
-function SqlEditor({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  return (
-    <textarea
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      style={{
-        flex: 1,
-        resize: 'none',
-        fontFamily: 'monospace',
-        fontSize: '0.8rem',
-        border: 'none',
-        padding: 12,
-        background: 'var(--color-bg)',
-        color: 'var(--color-text)',
-        outline: 'none',
-        width: '100%',
-        height: '100%',
-      }}
-      spellCheck={false}
-    />
-  );
-}
 
 const TYPE_ICON: Record<string, string> = {
   string: 'T',
@@ -51,13 +28,12 @@ const TYPE_ICON: Record<string, string> = {
 
 interface Props {
   dataset: Dataset;
-  onClose: () => void;
   onSave: (patch: Partial<Dataset>) => void | Promise<void>;
   onDraftChange?: (patch: Partial<Dataset>) => void;
   onSchemaChange?: (schema: DatasetField[]) => void;
 }
 
-export default function DatasetEditor({ dataset, onClose, onSave, onDraftChange, onSchemaChange }: Props) {
+export default function DatasetEditor({ dataset, onSave, onDraftChange, onSchemaChange }: Props) {
   const [sql_, setSql] = useState(dataset.sql);
   const [name, setName] = useState(dataset.name);
   const [activeTab, setActiveTab] = useState<'results' | 'schema'>('results');
@@ -155,9 +131,6 @@ export default function DatasetEditor({ dataset, onClose, onSave, onDraftChange,
         borderBottom: '1px solid var(--color-border)',
         flexShrink: 0,
       }}>
-        <button className="btn-icon" onClick={onClose} title="Back">
-          <ArrowLeft size={14} />
-        </button>
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
@@ -175,12 +148,11 @@ export default function DatasetEditor({ dataset, onClose, onSave, onDraftChange,
           onBlur={(e) => (e.currentTarget.style.borderColor = 'transparent')}
         />
         <div style={{ flex: 1 }} />
-        <button className="btn btn-primary" style={{ fontSize: '0.75rem', padding: '4px 12px' }} onClick={handleRun}>
-          <Play size={12} style={{ marginRight: 4 }} /> Run
+        <button className="dbx-dash-primary-btn" onClick={handleRun}>
+          <Play size={12} /> Run
         </button>
         <button
-          className="btn btn-secondary"
-          style={{ fontSize: '0.75rem', padding: '4px 12px' }}
+          className="dbx-dash-outline-btn"
           onClick={handleSave}
           disabled={isSaving}
         >
@@ -189,8 +161,8 @@ export default function DatasetEditor({ dataset, onClose, onSave, onDraftChange,
       </div>
 
       {/* SQL editor */}
-      <div style={{ flex: '0 0 200px', display: 'flex', borderBottom: '1px solid var(--color-border)', overflow: 'hidden' }}>
-        <SqlEditor value={sql_} onChange={setSql} />
+      <div style={{ flex: '0 0 200px', display: 'flex', borderBottom: '1px solid var(--color-border)', overflow: 'hidden', background: 'var(--color-bg)' }}>
+        <SqlCodeEditor value={sql_} onChange={setSql} onRun={handleRun} fontSize="12.5px" />
       </div>
 
       {/* Result tabs */}

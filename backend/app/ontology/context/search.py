@@ -31,7 +31,7 @@ from app.ontology.models.ontology import OntologySnippet
 class RankPage:
     """Page plus workspace certification status for ranking."""
 
-    page: OntologyPage
+    page: Any
     certification: str | None = None
 
 
@@ -46,12 +46,12 @@ class RankSnippet:
 _SNIPPET_CAP = 20
 
 
-def _page_fields(page: OntologyPage) -> list[str]:
+def _page_fields(page: Any) -> list[str]:
     synonyms = page.synonyms if page.synonyms is not None else []
     return [page.title, page.description or "", *synonyms]
 
 
-def _page_band(page: OntologyPage, certification: str | None) -> int:
+def _page_band(page: Any, certification: str | None) -> int:
     if certification == "deprecated":
         return 6
     if page.status == "published":
@@ -69,7 +69,7 @@ def _snippet_band(certification: str | None) -> int:
     return 5
 
 
-def _unwrap_page(item: RankPage | OntologyPage) -> tuple[OntologyPage, str | None]:
+def _unwrap_page(item: RankPage | Any) -> tuple[Any, str | None]:
     if isinstance(item, RankPage):
         return item.page, item.certification
     return item, None
@@ -83,7 +83,7 @@ def _unwrap_snippet(item: RankSnippet | OntologySnippet) -> tuple[OntologySnippe
 
 def rank_context(
     question: str,
-    pages: list[RankPage | OntologyPage],
+    pages: list[RankPage | Any],
     snippets: list[RankSnippet | OntologySnippet],
 ) -> list[dict[str, Any]]:
     if not tokens(question):
@@ -162,6 +162,7 @@ def search_context(
     *,
     can: Callable[..., bool],
     visible_catalogs: set[str] | None = None,
+    can_edit_page: Callable[[Any], bool] | None = None,
 ) -> list[dict[str, Any]]:
     certs = _certification_map(account_db, workspace_id)
 
@@ -178,6 +179,38 @@ def search_context(
     )
 
     visible_pages: list[RankPage] = []
+    seen_page_ids: set[str] = set()
+    try:
+        from app.catalog.pages.service import page_visible_to, workspace_pages
+
+        for page in workspace_pages(account_db, workspace_id):
+            seen_page_ids.add(page.id)
+            if visible_catalogs is not None and page.catalog_name not in visible_catalogs:
+                continue
+            can_browse = bool(
+                can(
+                    "USE_CATALOG",
+                    page.catalog_name,
+                    page.schema_name,
+                    page.name,
+                    "page",
+                )
+            )
+            can_edit = bool(can_edit_page(page)) if can_edit_page is not None else False
+            if not page_visible_to(
+                page,
+                user_id=user_id,
+                can_browse=can_browse,
+                can_edit=can_edit,
+            ):
+                continue
+            certification = certs.get(("page", page.id))
+            visible_pages.append(RankPage(page=page, certification=certification))
+    except Exception:
+        import logging
+
+        logging.getLogger(__name__).exception("Could not read catalog pages for search")
+
     page_rows = account_db.execute(
         select(OntologyPage)
         .where(OntologyPage.workspace_id == workspace_id)
@@ -196,6 +229,8 @@ def search_context(
         )
     ).scalars()
     for page in page_rows:
+        if page.id in seen_page_ids:
+            continue
         try:
             visible_page(
                 account_db,

@@ -329,6 +329,8 @@ export default function App() {
                   <Route path="data-catalog/:catalog/:schema/notebook/:notebook" element={<DataCatalog />} />
                   <Route path="data-catalog/:catalog/:schema/dashboard/:dashboard" element={<DataCatalog />} />
                   <Route path="data-catalog/:catalog/:schema/tool/:tool" element={<DataCatalog />} />
+                  <Route path="data-catalog/:catalog/:schema/metric-view/:metricView" element={<DataCatalog />} />
+                  <Route path="data-catalog/:catalog/:schema/page/:page" element={<DataCatalog />} />
                   <Route path="data-catalog/:catalog/:schema/:table" element={<DataCatalog />} />
                   <Route path="sql-warehouse" element={<Navigate to="editor" replace />} />
                   <Route path="sql-warehouse/:tab" element={<UMSuspense><SqlWarehousePage /></UMSuspense>} />

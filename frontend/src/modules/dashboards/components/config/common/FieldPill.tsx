@@ -1,87 +1,89 @@
+import { Calendar, Hash, Type } from 'lucide-react';
+
 interface FieldPillProps {
   name: string;
   type?: string;
   transform?: string;
   displayName?: string;
+  sortOrder?: 'asc' | 'desc';
+  onSortToggle?: () => void;
   onClick?: () => void;
   onRemove: () => void;
+}
+
+function FieldTypeIcon({ type, name }: { type?: string; name?: string }) {
+  const normalized = (type || '').toLowerCase();
+  const fieldName = (name || '').toLowerCase();
+  if (
+    ['date', 'datetime', 'timestamp'].includes(normalized) ||
+    normalized.includes('time') ||
+    fieldName.includes('date') ||
+    fieldName.includes('time')
+  ) {
+    return <Calendar size={13} />;
+  }
+  if (['integer', 'int', 'long', 'bigint'].includes(normalized)) {
+    return <Hash size={13} />;
+  }
+  if (['float', 'number', 'double', 'decimal'].includes(normalized)) {
+    return <span className="dbx-widget-pill-type">1.2</span>;
+  }
+  if (['string', 'text', 'varchar'].includes(normalized) || !normalized) {
+    return <span className="dbx-widget-pill-type">Abc</span>;
+  }
+  return <Type size={13} />;
 }
 
 export default function FieldPill({
   name,
   type = 'string',
   displayName,
+  sortOrder,
+  onSortToggle,
   onClick,
   onRemove,
 }: FieldPillProps) {
-  const isNumeric = ['integer', 'float', 'number', 'double', 'decimal'].includes((type || '').toLowerCase());
   const displayLabel = displayName || name;
 
   return (
     <div
+      className="dbx-widget-pill"
       onClick={onClick}
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        background: '#f8fafc',
-        border: '1px solid #e2e8f0',
-        borderRadius: 5,
-        padding: '6px 8px',
-        marginTop: 4,
-        cursor: onClick ? 'pointer' : 'default',
-        transition: 'all 0.15s ease',
-        userSelect: 'none',
-      }}
       title={onClick ? 'Click to configure options' : undefined}
+      style={{ cursor: onClick ? 'pointer' : 'default' }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-        <span
-          style={{
-            fontSize: '0.6rem',
-            fontWeight: 'bold',
-            color: '#475569',
-            background: '#e2e8f0',
-            padding: '1px 4px',
-            borderRadius: 3,
-            letterSpacing: '0.3px',
-          }}
-        >
-          {isNumeric ? '1.2' : 'Abc'}
+      <div className="dbx-widget-pill-main">
+        <span className="dbx-widget-pill-icon">
+          <FieldTypeIcon type={type} name={name} />
         </span>
-        <span
-          style={{
-            fontSize: '0.77rem',
-            fontWeight: 500,
-            color: '#0f172a',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          {displayLabel}
-        </span>
+        <span className="dbx-widget-pill-label">{displayLabel}</span>
       </div>
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          onRemove();
-        }}
-        style={{
-          background: 'none',
-          border: 'none',
-          cursor: 'pointer',
-          padding: '0 2px',
-          color: '#64748b',
-          fontSize: '0.8rem',
-          display: 'flex',
-          alignItems: 'center',
-        }}
-        title="Remove field"
-      >
-        —
-      </button>
+      <div className="dbx-widget-pill-actions">
+        {onSortToggle && (
+          <button
+            type="button"
+            className="dbx-widget-pill-sort"
+            onClick={(e) => {
+              e.stopPropagation();
+              onSortToggle();
+            }}
+            title={sortOrder === 'desc' ? 'Sort descending' : 'Sort ascending'}
+          >
+            {sortOrder === 'desc' ? '↓' : '↑'}
+          </button>
+        )}
+        <button
+          type="button"
+          className="dbx-widget-pill-remove"
+          onClick={(e) => {
+            e.stopPropagation();
+            onRemove();
+          }}
+          title="Remove field"
+        >
+          —
+        </button>
+      </div>
     </div>
   );
 }

@@ -138,21 +138,30 @@ def execute_sql_query(
         run_by_user_id = str(agent.created_by if agent and agent.created_by else user_id)
         run_by_user_name = getattr(agent, "name", "AI Agent")
 
+        from app.database import AccountSessionLocal
+        from app.sql_warehouse.metric_auth import executor_metric_kwargs
+
         executor = QueryExecutor(system_db, system_db)
-        result = _run_async(
-            executor.run(
-                warehouse=warehouse,
-                sql=sql,
-                user_id=user_id,
-                session_id=None,
-                max_rows=max_rows,
-                catalog=catalog,
-                schema_name=schema_name,
-                source="agent",
-                run_by_user_id=run_by_user_id,
-                run_by_user_name=run_by_user_name,
+        account_db = AccountSessionLocal()
+        try:
+            workspace_id = getattr(warehouse, "workspace_id", None)
+            result = _run_async(
+                executor.run(
+                    warehouse=warehouse,
+                    sql=sql,
+                    user_id=user_id,
+                    session_id=None,
+                    max_rows=max_rows,
+                    catalog=catalog,
+                    schema_name=schema_name,
+                    source="agent",
+                    run_by_user_id=run_by_user_id,
+                    run_by_user_name=run_by_user_name,
+                    **executor_metric_kwargs(account_db, system_db, user_id, workspace_id),
+                )
             )
-        )
+        finally:
+            account_db.close()
 
         rows = result.get("rows", [])
         return {

@@ -10,7 +10,14 @@ import { useDashboardStore } from '@/modules/dashboards/stores/dashboardStore';
 import { useDatasetQuery } from '@/modules/dashboards/hooks/useDashboard';
 import { aggregateValues } from '@/modules/dashboards/utils/dataTransforms';
 import { filterRows } from '@/modules/dashboards/utils/filterUtils';
-import type { AxisConfig, Widget, ChartConfig } from '@/types/dashboard';
+import type { AxisConfig, DashboardTheme, Widget, ChartConfig } from '@/types/dashboard';
+import {
+  DEFAULT_CHART_PALETTE,
+  mergeDashboardTheme,
+  themeMutedColor,
+  themePaint,
+  themePalette,
+} from '@/modules/dashboards/utils/dashboardTheme';
 
 // Lazy-load Plotly to keep initial bundle lighter
 let Plotly: typeof import('plotly.js') | null = null;
@@ -47,6 +54,7 @@ function applyDataTransforms(rows: Record<string, unknown>[], cfg: ChartConfig):
 
   for (const group of groupMap.values()) {
     const newRow: Record<string, unknown> = {
+      ...group.rawRows[0],
       [xField]: group.xVal,
     };
     if (colorField && group.colorVal !== undefined) {
@@ -58,8 +66,10 @@ function applyDataTransforms(rows: Record<string, unknown>[], cfg: ChartConfig):
       ...(cfg.y2Fields ?? []),
     ]));
     for (const yf of allYFields.length > 0 ? allYFields : ['value']) {
-      const numericVals = group.rawRows.map((r) => Number(r[yf])).filter((v) => !isNaN(v));
-      newRow[yf] = aggregateValues(numericVals, transform);
+      const op = (transform || 'NONE').toUpperCase();
+      const rawVals = group.rawRows.map((r) => r[yf] as string | number | null | undefined);
+      const numericVals = rawVals.map((v) => Number(v)).filter((v) => !isNaN(v));
+      newRow[yf] = aggregateValues(op === 'COUNT' || op === 'COUNT DISTINCT' ? rawVals : numericVals, transform);
     }
 
     aggregatedRows.push(newRow);
@@ -168,12 +178,7 @@ function buildTooltipHtml(
   return html;
 }
 
-const PRESET_COLORS = [
-  '#1B6EF3', '#10B981', '#8B5CF6', '#F59E0B', '#EF4444',
-  '#06B6D4', '#EC4899', '#64748B', '#F97316', '#14B8A6'
-];
-
-function getSeriesColor(field: string, index: number, cfg: ChartConfig): string {
+function getSeriesColor(field: string, index: number, cfg: ChartConfig, palette: string[] = DEFAULT_CHART_PALETTE): string {
   if (cfg.seriesColors && cfg.seriesColors.length > 0) {
     const found = cfg.seriesColors.find(
       (sc) => sc.field === field || sc.field.toLowerCase() === field.toLowerCase()
@@ -182,7 +187,7 @@ function getSeriesColor(field: string, index: number, cfg: ChartConfig): string 
     if (cfg.seriesColors[index]?.color) return cfg.seriesColors[index].color;
     if (cfg.seriesColors[0]?.color) return cfg.seriesColors[0].color;
   }
-  return PRESET_COLORS[index % PRESET_COLORS.length];
+  return palette[index % palette.length];
 }
 
 function getSeriesTitle(field: string, cfg: ChartConfig): string {
@@ -191,7 +196,41 @@ function getSeriesTitle(field: string, cfg: ChartConfig): string {
   return field;
 }
 
-function buildTraces(rows: Record<string, unknown>[], cfg: ChartConfig): Partial<Plotly.Data>[] {
+const DEFAULT_LINE_WIDTH = 2.5;
+const DEFAULT_MARKER_SIZE = 6;
+const DEFAULT_MARKER_AUTO_LIMIT = 36;
+const DEFAULT_DATE_TICK_FORMAT = '%b %d, %Y';
+
+function shouldShowMarkers(cfg: ChartConfig, pointCount: number): boolean {
+  const mode = cfg.markerMode ?? 'auto';
+  if (mode === 'always') return true;
+  if (mode === 'never') return false;
+  return pointCount <= (cfg.markerAutoLimit ?? DEFAULT_MARKER_AUTO_LIMIT);
+}
+
+function lineTraceMode(cfg: ChartConfig, pointCount: number): string {
+  const markers = shouldShowMarkers(cfg, pointCount);
+  if (cfg.showValueLabels) return markers ? 'lines+markers+text' : 'lines+text';
+  return markers ? 'lines+markers' : 'lines';
+}
+
+function lineTraceStyle(cfg: ChartConfig, color: string, pointCount: number) {
+  return {
+    mode: lineTraceMode(cfg, pointCount),
+    line: {
+      color,
+      width: cfg.lineThickness ?? DEFAULT_LINE_WIDTH,
+      shape: cfg.lineShape ?? 'spline',
+      smoothing: 1.1,
+    },
+    marker: {
+      color,
+      size: cfg.markerSize ?? DEFAULT_MARKER_SIZE,
+    },
+  };
+}
+
+function buildTraces(rows: Record<string, unknown>[], cfg: ChartConfig, palette: string[] = DEFAULT_CHART_PALETTE): Partial<Plotly.Data>[] {
   const { chartType, xField, yFields = [], colorField, sizeField, y2Fields = [] } = cfg;
 
   if (!xField && chartType !== 'sankey' && chartType !== 'funnel') return [];
@@ -206,7 +245,7 @@ function buildTraces(rows: Record<string, unknown>[], cfg: ChartConfig): Partial
         y: rows.map((r) => r[yf]),
         name: getSeriesTitle(yf, cfg),
         hoverinfo: 'none',
-        marker: { color: getSeriesColor(yf, idx, cfg) },
+        marker: { color: getSeriesColor(yf, idx, cfg, palette) },
         ...(cfg.layout === 'stack' ? { stackgroup: 'one' } : {}),
         ...(cfg.showValueLabels ? { texttemplate: '%{y}', textposition: 'auto' } : {}),
       } as any));
@@ -230,19 +269,20 @@ function buildTraces(rows: Record<string, unknown>[], cfg: ChartConfig): Partial
             }));
           })
         : measures.map((yf) => ({ name: yf, yField: yf, rows }));
-      return lineSeries.map((series, idx) => ({
-        type: 'scatter',
-        mode: cfg.showValueLabels ? 'lines+markers+text' : 'lines+markers',
-        x: series.rows.map((row) => row[xField!]),
-        y: series.rows.map((row) => row[series.yField]),
-        name: getSeriesTitle(series.name, cfg),
-        hoverinfo: 'none',
-        line: { color: getSeriesColor(series.name, idx, cfg), width: cfg.lineThickness || 2 },
-        marker: { color: getSeriesColor(series.name, idx, cfg) },
-        ...(cfg.showValueLabels ? { texttemplate: '%{y}', textposition: 'top center' } : {}),
-        ...(chartType === 'area' ? { fill: 'tozeroy' } : {}),
-        ...(cfg.layout === 'stack' ? { stackgroup: 'one' } : {}),
-      } as any));
+      return lineSeries.map((series, idx) => {
+        const color = getSeriesColor(series.name, idx, cfg, palette);
+        return {
+          type: 'scatter',
+          x: series.rows.map((row) => row[xField!]),
+          y: series.rows.map((row) => row[series.yField]),
+          name: getSeriesTitle(series.name, cfg),
+          hoverinfo: 'none',
+          ...lineTraceStyle(cfg, color, series.rows.length),
+          ...(cfg.showValueLabels ? { texttemplate: '%{y}', textposition: 'top center' } : {}),
+          ...(chartType === 'area' ? { fill: 'tozeroy' } : {}),
+          ...(cfg.layout === 'stack' ? { stackgroup: 'one' } : {}),
+        } as any;
+      });
     }
 
     case 'scatter':
@@ -252,7 +292,7 @@ function buildTraces(rows: Record<string, unknown>[], cfg: ChartConfig): Partial
         x: xValues,
         y: rows.map((r) => r[yFields[0] ?? 'y']),
         marker: {
-          color: colorField ? rows.map((r) => String(r[colorField])) : getSeriesColor(yFields[0] ?? 'y', 0, cfg),
+          color: colorField ? rows.map((r) => String(r[colorField])) : getSeriesColor(yFields[0] ?? 'y', 0, cfg, palette),
           size: sizeField ? rows.map((r) => Number(r[sizeField]) / 5) : 8,
         },
       } as any];
@@ -265,7 +305,7 @@ function buildTraces(rows: Record<string, unknown>[], cfg: ChartConfig): Partial
         y: rows.map((r) => r[yFields[0] ?? 'y']),
         marker: {
           size: sizeField ? rows.map((r) => Number(r[sizeField]) / 5) : 12,
-          color: colorField ? rows.map((r) => String(r[colorField])) : getSeriesColor(yFields[0] ?? 'y', 0, cfg),
+          color: colorField ? rows.map((r) => String(r[colorField])) : getSeriesColor(yFields[0] ?? 'y', 0, cfg, palette),
           sizemode: 'area',
         },
       } as any];
@@ -275,6 +315,17 @@ function buildTraces(rows: Record<string, unknown>[], cfg: ChartConfig): Partial
         type: 'pie',
         labels: xValues,
         values: rows.map((r) => r[yFields[0] ?? 'value']),
+        hole: 0.58,
+        sort: false,
+        direction: 'clockwise',
+        textinfo: 'percent',
+        textposition: 'inside',
+        insidetextorientation: 'horizontal',
+        textfont: { size: 11, color: '#ffffff' },
+        marker: {
+          colors: xValues.map((label, idx) => getSeriesColor(String(label ?? ''), idx, cfg, palette)),
+          line: { color: '#ffffff', width: 1.5 },
+        },
       } as any];
 
     case 'heatmap':
@@ -314,6 +365,9 @@ function buildTraces(rows: Record<string, unknown>[], cfg: ChartConfig): Partial
         type: 'waterfall',
         x: xValues,
         y: rows.map((r) => r[yFields[0] ?? 'value']),
+        ...(rows.some((r) => r.measure != null && r.measure !== '')
+          ? { measure: rows.map((r) => String(r.measure ?? 'relative')) }
+          : {}),
         connector: { line: { color: 'var(--color-border)' } },
       } as any];
 
@@ -345,21 +399,22 @@ function buildTraces(rows: Record<string, unknown>[], cfg: ChartConfig): Partial
           y: rows.map((r) => r[yf]),
           name: getSeriesTitle(yf, cfg),
           hoverinfo: 'none',
-          marker: { color: getSeriesColor(yf, idx, cfg) },
+          marker: { color: getSeriesColor(yf, idx, cfg, palette) },
           ...(cfg.showValueLabels ? { texttemplate: '%{y}', textposition: 'auto' } : {}),
         } as any)),
-        ...y2Fields.map((yf, idx) => ({
-          type: 'scatter',
-          mode: cfg.showValueLabels ? 'lines+markers+text' : 'lines+markers',
-          x: xValues,
-          y: rows.map((r) => r[yf]),
-          name: getSeriesTitle(yf, cfg),
-          hoverinfo: 'none',
-          yaxis: 'y2',
-          line: { color: getSeriesColor(yf, idx + yFields.length, cfg), width: cfg.lineThickness || 2 },
-          marker: { color: getSeriesColor(yf, idx + yFields.length, cfg) },
-          ...(cfg.showValueLabels ? { texttemplate: '%{y}', textposition: 'top center' } : {}),
-        } as any)),
+        ...y2Fields.map((yf, idx) => {
+          const color = getSeriesColor(yf, idx + yFields.length, cfg, palette);
+          return {
+            type: 'scatter',
+            x: xValues,
+            y: rows.map((r) => r[yf]),
+            name: getSeriesTitle(yf, cfg),
+            hoverinfo: 'none',
+            yaxis: 'y2',
+            ...lineTraceStyle(cfg, color, rows.length),
+            ...(cfg.showValueLabels ? { texttemplate: '%{y}', textposition: 'top center' } : {}),
+          } as any;
+        }),
       ];
 
     case 'choropleth':
@@ -447,7 +502,7 @@ function isDateLike(value: unknown): boolean {
   return !Number.isNaN(Date.parse(text));
 }
 
-function buildLayout(cfg: ChartConfig, rows?: Record<string, unknown>[]): Partial<Plotly.Layout> {
+function buildLayout(cfg: ChartConfig, rows?: Record<string, unknown>[], theme?: DashboardTheme): Partial<Plotly.Layout> {
   const legendPos = cfg.legend?.position ?? 'bottom';
   const legendLayout = {
     showlegend: cfg.legend?.show !== false,
@@ -497,7 +552,7 @@ function buildLayout(cfg: ChartConfig, rows?: Record<string, unknown>[]): Partia
     },
     paper_bgcolor: 'transparent',
     plot_bgcolor: 'transparent',
-    font: { family: 'Segoe UI, Inter, system-ui, sans-serif', size: 11 },
+    font: { family: 'Segoe UI, Inter, system-ui, sans-serif', size: 11, color: themeMutedColor(theme) },
     hovermode: 'closest',
     hoverlabel: {
       bgcolor: '#ffffff',
@@ -517,8 +572,10 @@ function buildLayout(cfg: ChartConfig, rows?: Record<string, unknown>[]): Partia
         ? { dtick: xCategoryStep ?? 1, tickmode: 'linear' as const }
         : (cfg.xAxis?.tickCount ? { nticks: cfg.xAxis.tickCount } : {})),
       type: isXDate ? 'date' : (isXCategory ? 'category' : (scaleType === 'continuous' ? 'linear' : (cfg.xAxis?.logScale ? 'log' : undefined))),
+      ...(isXDate ? { tickformat: cfg.xAxis?.tickFormat || DEFAULT_DATE_TICK_FORMAT } : {}),
       showgrid: cfg.showGridlines !== false,
-      gridcolor: '#E0E0E0',
+      gridcolor: themePaint(theme?.gridColor, '#E0E0E0'),
+      tickfont: { color: themeMutedColor(theme) },
       zeroline: false,
     },
     yaxis: {
@@ -530,7 +587,8 @@ function buildLayout(cfg: ChartConfig, rows?: Record<string, unknown>[]): Partia
       ...(cfg.yAxis?.tickCount ? { nticks: cfg.yAxis.tickCount } : {}),
       type: cfg.yAxis?.scaleType === 'categorical' ? 'category' : (cfg.yAxis?.scaleType === 'continuous' ? 'linear' : (cfg.yAxis?.logScale ? 'log' : undefined)),
       showgrid: cfg.showGridlines !== false,
-      gridcolor: '#E0E0E0',
+      gridcolor: themePaint(theme?.gridColor, '#E0E0E0'),
+      tickfont: { color: themeMutedColor(theme) },
       zeroline: false,
       tickformat: yTickFormat,
       tickprefix: yTickPrefix,
@@ -597,7 +655,52 @@ function buildLayout(cfg: ChartConfig, rows?: Record<string, unknown>[]): Partia
     )) as any;
   }
 
+  if (cfg.chartType === 'pie') {
+    base.showlegend = false;
+    base.margin = { t: 8, b: 8, l: 8, r: 8 };
+    (base as any).uniformtext = { minsize: 10, mode: 'hide' };
+  }
+
   return base;
+}
+
+interface ChartLegendItem {
+  label: string;
+  color: string;
+}
+
+function pieRowsForChart(rows: Record<string, unknown>[], cfg: ChartConfig): Record<string, unknown>[] {
+  const yField = cfg.yFields?.[0] ?? 'value';
+  return rows
+    .filter((row) => Number(row[yField]) > 0)
+    .sort((a, b) => Number(b[yField]) - Number(a[yField]));
+}
+
+function legendItemsFromTraces(
+  traces: Partial<Plotly.Data>[],
+  cfg: ChartConfig,
+  palette: string[],
+): ChartLegendItem[] {
+  if (cfg.chartType === 'pie') {
+    const pie = traces[0] as { labels?: unknown[]; marker?: { colors?: string[] } } | undefined;
+    const labels = pie?.labels ?? [];
+    const colors = pie?.marker?.colors ?? [];
+    return labels.map((label, idx) => ({
+      label: String(label ?? ''),
+      color: colors[idx] ?? palette[idx % palette.length],
+    }));
+  }
+
+  return traces
+    .map((trace, idx) => {
+      const typed = trace as { name?: string; marker?: { color?: string }; line?: { color?: string } };
+      const color = typed.marker?.color ?? typed.line?.color ?? palette[idx % palette.length];
+      return {
+        label: typed.name ? getSeriesTitle(typed.name, cfg) : '',
+        color: Array.isArray(color) ? String(color[0] ?? palette[idx % palette.length]) : String(color),
+      };
+    })
+    .filter((item) => item.label);
 }
 
 interface Props {
@@ -615,8 +718,14 @@ export default function PlotlyWidget({ widget }: Props) {
   const plotRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const { activeDashboard, filterState, paramState, setFilterValue } = useDashboardStore();
+  const theme = useMemo(
+    () => mergeDashboardTheme(activeDashboard?.settings?.theme),
+    [activeDashboard?.settings?.theme]
+  );
+  const palette = useMemo(() => themePalette(theme), [theme]);
   const [tooltipState, setTooltipState] = useState<CustomTooltipState | null>(null);
   const [selectedSwitcherField, setSelectedSwitcherField] = useState<string | null>(null);
+  const [chartLegend, setChartLegend] = useState<{ title?: string; items: ChartLegendItem[] } | null>(null);
 
   const cfg = useMemo(() => {
     if (!widget.chartConfig) return undefined;
@@ -679,12 +788,40 @@ export default function PlotlyWidget({ widget }: Props) {
 
     getPlotly().then((P) => {
       if (cancelled || !plotRef.current) return;
-      const filtered = filterRows(queryResult.rows, activeDashboard?.widgets, filterState, effectiveCfg.datasetId);
+      const filtered = filterRows(queryResult.rows, activeDashboard?.widgets, filterState, effectiveCfg.datasetId, widget.pageId);
       const transformedRows = applyDataTransforms(filtered, effectiveCfg);
-      const processedRows = applySorting(transformedRows, effectiveCfg);
-      const rawTraces = buildTraces(processedRows, effectiveCfg);
+      const sortedRows = applySorting(transformedRows, effectiveCfg);
+      const processedRows = effectiveCfg.chartType === 'pie'
+        ? pieRowsForChart(sortedRows, effectiveCfg)
+        : sortedRows;
+      const rawTraces = buildTraces(processedRows, effectiveCfg, palette);
       const traces = rawTraces.map((t) => ({ ...t, hoverinfo: 'none', hovertemplate: '' }));
-      const layout = buildLayout(effectiveCfg, processedRows);
+      const layout = buildLayout(effectiveCfg, processedRows, theme);
+      const legendItems = legendItemsFromTraces(rawTraces, effectiveCfg, palette);
+      const legendEnabled = effectiveCfg.legend?.show !== false;
+      const useScrollLegend = legendEnabled && (
+        effectiveCfg.chartType === 'pie' || legendItems.length > 1
+      );
+      if (useScrollLegend) {
+        layout.showlegend = false;
+        if (effectiveCfg.chartType !== 'pie') {
+          layout.margin = {
+            ...layout.margin,
+            b: Math.min(Number(layout.margin?.b ?? 22), 28),
+            t: Math.min(Number(layout.margin?.t ?? 16), 16),
+          };
+        }
+      } else if (legendItems.length <= 1) {
+        layout.showlegend = false;
+      }
+      setChartLegend(
+        useScrollLegend && legendItems.length > 0
+          ? {
+              title: effectiveCfg.legend?.title,
+              items: legendItems,
+            }
+          : null,
+      );
       P.react(plotRef.current, traces as any, layout as any, {
         responsive: true,
         displaylogo: false,
@@ -757,7 +894,7 @@ export default function PlotlyWidget({ widget }: Props) {
     });
 
     return () => { cancelled = true; };
-  }, [effectiveCfg, queryResult]);
+  }, [effectiveCfg, queryResult, palette, theme, filterState, activeDashboard?.widgets, widget.pageId]);
 
   // The plot node does not exist on the loading render, so the observer has to
   // attach from the ref callback. Otherwise a page resize leaves the drawing
@@ -848,7 +985,7 @@ export default function PlotlyWidget({ widget }: Props) {
         >
           {(cfg.yFields ?? []).map((field, idx) => {
             const isActive = (activeSwitcherField ?? cfg.yFields![0]) === field;
-            const seriesColor = getSeriesColor(field, idx, cfg);
+            const seriesColor = getSeriesColor(field, idx, cfg, palette);
             return (
               <button
                 key={field}
@@ -878,13 +1015,30 @@ export default function PlotlyWidget({ widget }: Props) {
         </div>
       )}
 
-      <div style={{ flex: 1, position: 'relative', width: '100%', height: '100%', minHeight: 0 }}>
+      <div style={{ flex: 1, position: 'relative', width: '100%', minHeight: 0 }}>
         <div
           ref={setPlotNode}
           className="widget-content-interactive"
           style={{ width: '100%', height: '100%', overflow: 'hidden', minWidth: 0, minHeight: 0 }}
         />
       </div>
+      {chartLegend && chartLegend.items.length > 0 && (
+        <div
+          className="dbx-chart-legend widget-content-interactive"
+          onMouseDown={stopDragPropagation}
+          onTouchStart={stopDragPropagation}
+        >
+          {chartLegend.title && (
+            <span className="dbx-chart-legend-title">{chartLegend.title}:</span>
+          )}
+          {chartLegend.items.map((item) => (
+            <span key={`${item.label}-${item.color}`} className="dbx-chart-legend-item" title={item.label}>
+              <span className="dbx-chart-legend-swatch" style={{ background: item.color }} />
+              <span className="dbx-chart-legend-label">{item.label}</span>
+            </span>
+          ))}
+        </div>
+      )}
       {tooltipState && (
         <div
           style={{

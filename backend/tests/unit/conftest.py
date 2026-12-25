@@ -18,6 +18,7 @@ from app.ontology.context.models import (
     OntologyPageAsset,
 )
 from app.ontology.models.ontology import OntologyAssetOpen, OntologySnippet
+from app.catalog.models import UnifiedCatalogPage, UnifiedCatalogPageAsset
 
 CONTEXT_TABLES = [
     OntologyDomain.__table__,
@@ -28,6 +29,8 @@ CONTEXT_TABLES = [
     OntologyCertification.__table__,
     OntologyMetricView.__table__,
     OntologyFeedback.__table__,
+    UnifiedCatalogPage.__table__,
+    UnifiedCatalogPageAsset.__table__,
 ]
 
 SNIPPET_TABLES = [

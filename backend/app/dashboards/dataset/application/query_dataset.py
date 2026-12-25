@@ -37,7 +37,8 @@ class QueryDataset:
             guard.require(Privilege.EDIT, _securable(db, dashboard_id))
             sql = override
         else:
-            sql = (dataset.get("sql") or "").strip()
+            from app.dashboards.metric_dataset import dataset_sql
+            sql = dataset_sql(dataset)
         if not sql:
             raise HTTPException(status_code=400, detail="Dataset has no SQL defined")
 

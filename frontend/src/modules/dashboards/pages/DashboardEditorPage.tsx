@@ -6,7 +6,7 @@
  */
 
 import { useEffect, useState, useRef } from 'react';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { useDashboard, useSaveDashboard } from '@/modules/dashboards/hooks/useDashboard';
 import { useDashboardStore } from '@/modules/dashboards/stores/dashboardStore';
@@ -25,15 +25,32 @@ type EditorTab = 'data' | 'page';
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 const AUTOSAVE_DELAY_MS = 1200;
 
+const DEFAULT_WIDGET_SIZE = {
+  chart: { w: 6, h: 6, minW: 3, minH: 4 },
+  filter: { w: 3, h: 2, minW: 2, minH: 2 },
+  html: { w: 6, h: 6, minW: 3, minH: 4 },
+} as const;
+
+function nextWidgetPosition(widgets: Widget[], pageId: string) {
+  return widgets
+    .filter((widget) => widget.pageId === pageId)
+    .reduce((maxY, widget) => Math.max(maxY, widget.gridItem.y + widget.gridItem.h), 0);
+}
+
 interface Props {
   dashboardId?: string;
   embedded?: boolean;
+  readOnly?: boolean;
 }
 
-export default function DashboardEditorPage({ dashboardId: dashboardIdProp, embedded = false }: Props) {
+export default function DashboardEditorPage({ dashboardId: dashboardIdProp, embedded = false, readOnly = false }: Props) {
   const { dashboardId: routeDashboardId } = useParams<{ dashboardId: string }>();
   const dashboardId = dashboardIdProp ?? routeDashboardId;
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const toast = useToast();
+  const isEditRoute = !readOnly && location.pathname.endsWith('/edit');
 
   const { data: dashboard, isLoading, error, refetch: refetchDashboard } = useDashboard(dashboardId);
   const saveDashboardMutation = useSaveDashboard();
@@ -49,9 +66,12 @@ export default function DashboardEditorPage({ dashboardId: dashboardIdProp, embe
     activePageId,
     deleteWidget,
   } = useDashboardStore();
+  const canUseDataTab = !readOnly && (editMode || isEditRoute);
 
 
-  const [activeTab, setActiveTab] = useState<EditorTab>('page');
+  const [activeTab, setActiveTab] = useState<EditorTab>(
+    () => (isEditRoute && searchParams.get('tab') === 'data' ? 'data' : 'page')
+  );
   const [showSettings, setShowSettings] = useState(false);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
   const copiedWidget = useRef<Widget | null>(null);
@@ -103,11 +123,9 @@ export default function DashboardEditorPage({ dashboardId: dashboardIdProp, embe
     }
   }
 
-  const isEditRoute = embedded || window.location.pathname.endsWith('/edit');
-
   useEffect(() => {
     setEditMode(isEditRoute);
-  }, [isEditRoute, setEditMode]);
+  }, [dashboardId, isEditRoute, setEditMode]);
 
   // Listen for the signal emitted by AppNovaSidebar after a mutating
   // dashboard_manager tool call. Explicitly refetches the dashboard from the server
@@ -129,8 +147,6 @@ export default function DashboardEditorPage({ dashboardId: dashboardIdProp, embe
     return () => window.removeEventListener('dashboard:agent-mutation', handleAgentMutation);
   }, [dashboardId, refetchDashboard, setActiveDashboard]);
 
-  const [searchParams, setSearchParams] = useSearchParams();
-
   useEffect(() => {
     if (dashboard) {
       const serverSnapshot = JSON.stringify(dashboard);
@@ -144,8 +160,10 @@ export default function DashboardEditorPage({ dashboardId: dashboardIdProp, embe
 
       initializedDashboardIdRef.current = dashboard.id;
       setActiveDashboard(dashboard);
-      setEditMode(isEditRoute);
-      setActiveTab('page');
+      if (isDifferentDashboard) {
+        setEditMode(isEditRoute);
+      }
+      setActiveTab((isEditRoute || useDashboardStore.getState().editMode) && searchParams.get('tab') === 'data' ? 'data' : 'page');
 
       // Sync active page from URL query parameter on page load / refresh
       const urlPageParam = searchParams.get('page');
@@ -163,24 +181,54 @@ export default function DashboardEditorPage({ dashboardId: dashboardIdProp, embe
       isHydratedRef.current = true;
       setSaveStatus('idle');
     }
-  }, [dashboard, setActiveDashboard, setEditMode, isEditRoute, searchParams]);
+  }, [dashboard, setActiveDashboard, setEditMode, isEditRoute]);
 
 
-  // Keep URL query parameter ?page= in sync when activePageId changes
+  // Restore Data tab / page from the URL after refresh or browser navigation
+  useEffect(() => {
+    if (!dashboard || !isHydratedRef.current) return;
+
+    const urlPageParam = searchParams.get('page');
+    if (urlPageParam && dashboard.pages.length > 0) {
+      const targetPage = dashboard.pages.find(
+        (p) => p.id === urlPageParam || p.name.toLowerCase() === urlPageParam.toLowerCase()
+      );
+      if (targetPage && targetPage.id !== useDashboardStore.getState().activePageId) {
+        useDashboardStore.getState().setActivePageId(targetPage.id);
+      }
+    }
+
+    const nextTab: EditorTab = canUseDataTab && searchParams.get('tab') === 'data' ? 'data' : 'page';
+    setActiveTab((current) => (current === nextTab ? current : nextTab));
+  }, [dashboard, canUseDataTab, searchParams]);
+
+
+  // Keep URL query parameters in sync with the current dashboard location
   useEffect(() => {
     if (!activePageId || !isHydratedRef.current) return;
+
+    const nextTab = canUseDataTab && activeTab === 'data' ? 'data' : null;
     const currentUrlPage = searchParams.get('page');
-    if (currentUrlPage !== activePageId) {
-      setSearchParams(
-        (prev) => {
-          const next = new URLSearchParams(prev);
-          next.set('page', activePageId);
-          return next;
-        },
-        { replace: true }
-      );
-    }
-  }, [activePageId, searchParams, setSearchParams]);
+    const currentUrlTab = searchParams.get('tab');
+    const shouldClearDataset = nextTab !== 'data' && searchParams.has('dataset');
+
+    if (currentUrlPage === activePageId && currentUrlTab === nextTab && !shouldClearDataset) return;
+
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.set('page', activePageId);
+        if (nextTab) {
+          next.set('tab', nextTab);
+        } else {
+          next.delete('tab');
+          next.delete('dataset');
+        }
+        return next;
+      },
+      { replace: true }
+    );
+  }, [activePageId, activeTab, canUseDataTab, searchParams, setSearchParams]);
 
 
   useEffect(() => {
@@ -188,10 +236,10 @@ export default function DashboardEditorPage({ dashboardId: dashboardIdProp, embe
   }, [activeDashboard]);
 
   useEffect(() => {
-    if (!editMode && activeTab === 'data') {
+    if (!canUseDataTab && activeTab === 'data') {
       setActiveTab('page');
     }
-  }, [editMode, activeTab]);
+  }, [canUseDataTab, activeTab]);
 
   useEffect(() => {
     if (!activeDashboard || !isHydratedRef.current) return;
@@ -278,12 +326,13 @@ export default function DashboardEditorPage({ dashboardId: dashboardIdProp, embe
   function handleAddChart() {
     if (!activePageId || !activeDashboard) return;
     const id = randomUUID();
+    const size = DEFAULT_WIDGET_SIZE.chart;
     const widget: Widget = {
       id,
       pageId: activePageId,
       widgetType: 'chart',
       title: 'New chart',
-      gridItem: { i: id, x: 0, y: 0, w: 4, h: 2, minW: 2, minH: 2 },
+      gridItem: { i: id, x: 0, y: nextWidgetPosition(activeDashboard.widgets, activePageId), ...size },
       chartConfig: {
         chartType: 'bar',
         datasetId: activeDashboard.datasets[0]?.id,
@@ -292,6 +341,8 @@ export default function DashboardEditorPage({ dashboardId: dashboardIdProp, embe
       },
     };
     addWidget(widget);
+    useDashboardStore.getState().setSelectedWidget(id);
+    setActiveTab('page');
   }
 
   function handleAddFilter() {
@@ -304,7 +355,7 @@ export default function DashboardEditorPage({ dashboardId: dashboardIdProp, embe
       pageId: activePageId,
       widgetType: 'filter',
       title: 'Filter',
-      gridItem: { i: id, x: 0, y: 0, w: 3, h: 2, minW: 2, minH: 1 },
+      gridItem: { i: id, x: 0, y: nextWidgetPosition(activeDashboard.widgets, activePageId), ...DEFAULT_WIDGET_SIZE.filter },
       filterConfig: {
         scope: 'page',
         filterType: 'single_value',
@@ -328,7 +379,7 @@ export default function DashboardEditorPage({ dashboardId: dashboardIdProp, embe
       pageId: activePageId,
       widgetType: 'html',
       title: 'HTML widget',
-      gridItem: { i: id, x: 0, y: 0, w: 4, h: 2, minW: 2, minH: 2 },
+      gridItem: { i: id, x: 0, y: nextWidgetPosition(activeDashboard.widgets, activePageId), ...DEFAULT_WIDGET_SIZE.html },
       content: '',
       htmlConfig: {
         title: 'Custom HTML widget',
@@ -359,24 +410,54 @@ export default function DashboardEditorPage({ dashboardId: dashboardIdProp, embe
   const effectiveTab: EditorTab = editMode ? activeTab : 'page';
 
   function handleToggleSettings() {
+    if (readOnly) return;
+    if (!editMode) {
+      setEditMode(true);
+    }
     if (!showSettings) {
       useDashboardStore.getState().setSelectedWidget(null);
     }
     setShowSettings((prev) => !prev);
   }
 
+  function editorPath(edit: boolean) {
+    const base = location.pathname.replace(/\/edit$/, '');
+    return edit ? `${base}/edit` : base;
+  }
+
+  function handleEnterEdit() {
+    if (readOnly) return;
+    setEditMode(true);
+    if (!embedded && !isEditRoute) {
+      navigate({ pathname: editorPath(true), search: location.search }, { replace: true });
+    }
+  }
+
+  function handleExitEdit() {
+    setEditMode(false);
+    setShowSettings(false);
+    setActiveTab('page');
+    useDashboardStore.getState().setSelectedWidget(null);
+    if (!embedded && isEditRoute) {
+      const next = new URLSearchParams(location.search);
+      next.delete('tab');
+      next.delete('dataset');
+      navigate({ pathname: editorPath(false), search: next.toString() ? `?${next.toString()}` : '' }, { replace: true });
+    }
+  }
+
   return (
-    <div className="dashboard-editor-page" style={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
-      {editMode && (
-        <DashboardTopBar
-          onOpenSettings={handleToggleSettings}
-          onAddChart={handleAddChart}
-          onAddFilter={handleAddFilter}
-          onAddHtmlReport={handleAddHtmlWidget}
-          saveStatus={saveStatus}
-          hideBackButton={embedded}
-        />
-      )}
+    <div className="dashboard-editor-page" style={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden', background: '#fff' }}>
+      <DashboardTopBar
+        onOpenSettings={handleToggleSettings}
+        onAddChart={handleAddChart}
+        onAddFilter={handleAddFilter}
+        onAddHtmlReport={handleAddHtmlWidget}
+        onEnterEdit={handleEnterEdit}
+        onExitEdit={handleExitEdit}
+        saveStatus={saveStatus}
+        readOnly={readOnly}
+      />
 
       <PageTabBar
         activeTab={effectiveTab}
@@ -388,7 +469,7 @@ export default function DashboardEditorPage({ dashboardId: dashboardIdProp, embe
 
       <div style={{ flex: 1, minHeight: 0, display: 'flex', alignItems: 'stretch', overflow: 'hidden' }}>
         {effectiveTab === 'data' ? (
-          <DataPanel onBackToPages={() => setActiveTab('page')} />
+          <DataPanel />
         ) : (
           <DashboardCanvas />
         )}

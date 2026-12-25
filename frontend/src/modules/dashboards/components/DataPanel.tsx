@@ -3,6 +3,7 @@
  */
 
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Database, Plus, MoreVertical, Copy, Trash2, Download, Pencil, ChevronRight, ArrowLeft } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useDashboardStore } from '@/modules/dashboards/stores/dashboardStore';
@@ -12,21 +13,37 @@ import { randomUUID } from '@/lib/utils';
 import DatasetEditor from './DatasetEditor';
 import type { Dataset } from '@/types/dashboard';
 
-interface Props {
-  onBackToPages?: () => void;
-}
-
-export default function DataPanel({ onBackToPages }: Props) {
+export default function DataPanel() {
   const toast = useToast();
   const queryClient = useQueryClient();
   const { activeDashboard, addDataset, updateDataset, deleteDataset, cloneDataset } = useDashboardStore();
   const exportMutation = useExportDataset();
   const saveDashboardMutation = useSaveDashboard();
 
+  const [searchParams, setSearchParams] = useSearchParams();
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [editingDataset, setEditingDataset] = useState<Dataset | null>(null);
 
   const datasets = activeDashboard?.datasets ?? [];
+  const datasetParam = searchParams.get('dataset');
+
+  function syncDatasetUrl(datasetId: string | null) {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.set('tab', 'data');
+        if (datasetId) next.set('dataset', datasetId);
+        else next.delete('dataset');
+        return next;
+      },
+      { replace: true }
+    );
+  }
+
+  function selectDataset(dataset: Dataset | null) {
+    setEditingDataset(dataset);
+    syncDatasetUrl(dataset?.id ?? null);
+  }
 
   useEffect(() => {
     setOpenMenuId(null);
@@ -37,6 +54,14 @@ export default function DataPanel({ onBackToPages }: Props) {
     });
   }, [activeDashboard?.id, datasets]);
 
+  useEffect(() => {
+    if (!datasetParam) return;
+    const match = datasets.find((dataset) => dataset.id === datasetParam);
+    if (match && editingDataset?.id !== match.id) {
+      setEditingDataset(match);
+    }
+  }, [datasetParam, datasets, editingDataset?.id]);
+
   function handleNew() {
     const newDs: Dataset = {
       id: randomUUID(),
@@ -45,9 +70,10 @@ export default function DataPanel({ onBackToPages }: Props) {
       sql: 'SELECT * FROM ',
       params: [],
       schema: [],
+      kind: 'sql',
     };
     addDataset(newDs);
-    setEditingDataset(newDs);
+    selectDataset(newDs);
   }
 
   async function handleExport(id: string, format: 'csv' | 'tsv' | 'excel') {
@@ -67,6 +93,9 @@ export default function DataPanel({ onBackToPages }: Props) {
       return;
     }
     deleteDataset(id);
+    if (editingDataset?.id === id) {
+      selectDataset(null);
+    }
     queryClient.invalidateQueries({ queryKey: ['dataset-query', id] });
     queryClient.invalidateQueries({ queryKey: ['dataset-schema', id] });
   }
@@ -94,44 +123,21 @@ export default function DataPanel({ onBackToPages }: Props) {
   }
 
   return (
-    <div style={{ flex: 1, minWidth: 0, minHeight: 0, height: '100%', background: 'var(--color-bg)', display: 'flex', alignSelf: 'stretch', overflow: 'hidden' }}>
-      <div style={{ display: 'flex', flex: 1, minWidth: 0, minHeight: 0, height: '100%', alignItems: 'stretch' }}>
-        <div style={{
-          width: 290,
-          minHeight: 0,
-          flexShrink: 0,
-          borderRight: '1px solid var(--color-border)',
-          background: 'var(--color-surface)',
-          display: 'flex',
-          flexDirection: 'column',
-        }}>
-          <div style={{ padding: '14px 14px 10px', display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              {onBackToPages && (
-                <button className="btn-icon" title="Back to pages" onClick={onBackToPages}>
-                  <ArrowLeft size={16} />
-                </button>
-              )}
-              <span style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--color-text)' }}>Datasets</span>
-            </div>
-
-            <button
-              className="btn btn-secondary"
-              style={{ justifyContent: 'flex-start', padding: '8px 12px', fontSize: '0.8rem' }}
-              onClick={handleNew}
-            >
-              <Plus size={14} style={{ marginRight: 6 }} /> Add dataset
+    <div style={{ flex: 1, minWidth: 0, minHeight: 0, height: '100%', background: '#fff', display: 'flex', alignSelf: 'stretch', overflow: 'hidden' }}>
+      <div style={{ display: 'flex', flex: 1, minWidth: 0, minHeight: 0, height: '100%', padding: 8 }}>
+        <div className="dbx-data-shell">
+        <div className="dbx-data-panel">
+          <div className="dbx-data-actions">
+            <div className="dbx-data-actions-title">Datasets</div>
+            <button type="button" className="dbx-data-action" onClick={handleNew}>
+              <Plus size={14} /> Add dataset
             </button>
-            <button
-              className="btn btn-secondary"
-              style={{ justifyContent: 'flex-start', padding: '8px 12px', fontSize: '0.8rem' }}
-              onClick={handleNew}
-            >
-              <Plus size={14} style={{ marginRight: 6 }} /> Add SQL dataset
+            <button type="button" className="dbx-data-action" onClick={handleNew}>
+              <Plus size={14} /> Add SQL dataset
             </button>
           </div>
 
-          <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', borderTop: '1px solid var(--color-border)' }}>
+          <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
             {datasets.length === 0 ? (
               <div style={{ padding: '24px 16px', textAlign: 'center' }}>
                 <Database size={24} style={{ opacity: 0.2, marginBottom: 8 }} />
@@ -141,27 +147,8 @@ export default function DataPanel({ onBackToPages }: Props) {
               datasets.map((ds) => (
                 <div
                   key={ds.id}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    padding: '9px 12px',
-                    cursor: 'pointer',
-                    borderBottom: '1px solid var(--color-border)',
-                    position: 'relative',
-                    background: editingDataset?.id === ds.id ? 'var(--color-primary-bg)' : undefined,
-                  }}
-                  onMouseEnter={(e) => {
-                    if (editingDataset?.id !== ds.id) {
-                      e.currentTarget.style.background = 'var(--color-surface-hover)';
-                    }
-                  }}
-                  onMouseLeave={(e) => {
-                    if (editingDataset?.id !== ds.id) {
-                      e.currentTarget.style.background = '';
-                    }
-                  }}
-                  onClick={() => setEditingDataset(ds)}
+                  className={`dbx-data-item${editingDataset?.id === ds.id ? ' is-active' : ''}`}
+                  onClick={() => selectDataset(ds)}
                 >
                   <Database
                     size={13}
@@ -189,7 +176,7 @@ export default function DataPanel({ onBackToPages }: Props) {
                     </button>
                     {openMenuId === ds.id && (
                       <div className="dropdown-menu" style={{ right: 0, top: 26, minWidth: 160, zIndex: 300 }}>
-                        <button className="dropdown-item" onClick={() => { setOpenMenuId(null); setEditingDataset(ds); }}>
+                        <button className="dropdown-item" onClick={() => { setOpenMenuId(null); selectDataset(ds); }}>
                           <Pencil size={12} style={{ marginRight: 6 }} /> Edit query
                         </button>
                         <button className="dropdown-item" onClick={() => { setOpenMenuId(null); cloneDataset(ds.id); }}>
@@ -223,12 +210,11 @@ export default function DataPanel({ onBackToPages }: Props) {
           </div>
         </div>
 
-        <div style={{ flex: 1, minWidth: 0, minHeight: 0, height: '100%', padding: 8, display: 'flex', alignItems: 'stretch' }}>
+        <div style={{ flex: 1, minWidth: 0, minHeight: 0, height: '100%', display: 'flex', alignItems: 'stretch' }}>
           {editingDataset ? (
-            <div style={{ flex: 1, minHeight: 0, height: '100%', border: '1px solid var(--color-border)', borderRadius: 8, overflow: 'hidden', display: 'flex', alignSelf: 'stretch' }}>
+            <div style={{ flex: 1, minHeight: 0, height: '100%', overflow: 'hidden', display: 'flex', alignSelf: 'stretch' }}>
               <DatasetEditor
                 dataset={editingDataset}
-                onClose={() => setEditingDataset(null)}
                 onDraftChange={(patch) => {
                   updateDataset(editingDataset.id, patch);
                   setEditingDataset((current) => current ? { ...current, ...patch } : current);
@@ -248,8 +234,6 @@ export default function DataPanel({ onBackToPages }: Props) {
               flex: 1,
               minHeight: 0,
               height: '100%',
-              border: '1px solid var(--color-border)',
-              borderRadius: 8,
               background: 'var(--color-surface)',
               display: 'flex',
               alignItems: 'flex-start',
@@ -268,6 +252,7 @@ export default function DataPanel({ onBackToPages }: Props) {
               </div>
             </div>
           )}
+        </div>
         </div>
       </div>
     </div>

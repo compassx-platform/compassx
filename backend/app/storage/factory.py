@@ -32,7 +32,7 @@ def build_backend(row: dict) -> BlobStorageBackend:
             secret_key=decrypt_field(row["encrypted_secret_key"]),
         )
 
-    if provider in {"rustfs", "minio", "seaweedfs"}:
+    if provider == "rustfs":
         return RustFSStorageBackend(
             bucket=row["s3_bucket"],
             base_path=row.get("s3_base_path") or "compassx/",

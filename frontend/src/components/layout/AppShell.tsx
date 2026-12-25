@@ -282,29 +282,14 @@ export default function AppShell() {
             {workspaces.length > 1 || isAccountAdmin ? (
               <div ref={workspaceMenuRef} style={{ position: 'relative' }}>
                 <button
-                  className="workspace-switcher-btn glass"
+                  className="workspace-switcher-btn app-topbar-context-btn"
                   type="button"
                   title="Switch workspace"
                   aria-expanded={workspaceMenuOpen}
                   onClick={() => setWorkspaceMenuOpen((open) => !open)}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    padding: '4px 10px',
-                    height: 32,
-                    borderRadius: 8,
-                    fontSize: '0.82rem',
-                    fontWeight: 500,
-                    color: 'var(--color-text)',
-                    border: '1px solid var(--color-border)',
-                    background: 'var(--color-surface)',
-                    cursor: 'pointer',
-                    transition: 'background 0.12s ease',
-                  }}
                 >
                   <span>{workspaceCtx?.name || 'Loading...'}</span>
-                  <ChevronDown size={14} style={{ opacity: 0.7 }} />
+                  <ChevronDown size={12} style={{ opacity: 0.7 }} />
                 </button>
                 {workspaceMenuOpen && (
                   <div 
@@ -378,21 +363,7 @@ export default function AppShell() {
               </div>
             ) : (
               /* Single workspace & no creation permission — render static workspace label without dropdown */
-              <div
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  padding: '4px 10px',
-                  height: 32,
-                  borderRadius: 8,
-                  fontSize: '0.82rem',
-                  fontWeight: 500,
-                  color: 'var(--color-text-muted)',
-                  border: '1px solid var(--color-border)',
-                  background: 'var(--color-surface)',
-                  userSelect: 'none',
-                }}
-              >
+              <div className="app-topbar-context-btn" style={{ userSelect: 'none', cursor: 'default' }}>
                 <span>{workspaceCtx?.name || ''}</span>
               </div>
             )}

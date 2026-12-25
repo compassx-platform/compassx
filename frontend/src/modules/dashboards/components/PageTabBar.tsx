@@ -1,10 +1,9 @@
 /**
- * PageTabBar — page tabs with add/rename/clone/delete.
- * Reference: Databricks dashboard page tabs UI.
+ * PageTabBar — Databricks-style page tabs with add/rename/clone/delete.
  */
 
 import { useState, useRef, useEffect } from 'react';
-import { Plus, MoreVertical, Copy, Trash2, Database, Funnel } from 'lucide-react';
+import { Plus, MoreVertical, Copy, Trash2, Database } from 'lucide-react';
 import { useDashboardStore } from '@/modules/dashboards/stores/dashboardStore';
 
 interface Props {
@@ -42,57 +41,19 @@ export default function PageTabBar({ activeTab, onSelectDataTab, onSelectPageTab
   }
 
   return (
-    <div style={{
-      display: 'flex',
-      alignItems: 'center',
-      borderBottom: '1px solid var(--color-border)',
-      background: 'var(--color-surface)',
-      paddingLeft: editMode ? 12 : 16,
-      paddingRight: editMode ? 12 : 16,
-      overflow: 'visible',
-      flexShrink: 0,
-      zIndex: 100,
-    }}>
+    <div className="dbx-dash-tabs">
       {editMode && (
-        <>
-          <button
-            type="button"
-            onClick={onSelectDataTab}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              height: 38,
-              padding: '0 12px',
-              border: 'none',
-              borderBottom: activeTab === 'data' ? '2px solid var(--color-primary)' : '2px solid transparent',
-              background: 'transparent',
-              color: activeTab === 'data' ? 'var(--color-text)' : 'var(--color-text-muted)',
-              fontSize: '0.82rem',
-              fontWeight: activeTab === 'data' ? 600 : 500,
-              cursor: 'pointer',
-              flexShrink: 0,
-            }}
-          >
-            <Database size={14} />
-            <span>Data</span>
-          </button>
-          <div style={{ width: 1, height: 18, background: 'var(--color-border)', margin: '0 10px 0 2px', flexShrink: 0 }} />
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              height: 38,
-              paddingRight: 10,
-              color: 'var(--color-text-muted)',
-              flexShrink: 0,
-            }}
-          >
-            <Funnel size={14} />
-          </div>
-        </>
+        <button
+          type="button"
+          className={`dbx-dash-tab${activeTab === 'data' ? ' is-active' : ''}`}
+          onClick={onSelectDataTab}
+        >
+          <Database size={14} />
+          <span>Data</span>
+        </button>
       )}
+
+      {editMode && <div className="dbx-dash-tab-divider" aria-hidden="true" />}
 
       {activeDashboard.pages
         .slice()
@@ -102,17 +63,7 @@ export default function PageTabBar({ activeTab, onSelectDataTab, onSelectPageTab
           return (
             <div
               key={page.id}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 4,
-                padding: '0 4px 0 12px',
-                height: 38,
-                borderBottom: isActive ? '2px solid var(--color-primary)' : '2px solid transparent',
-                cursor: 'pointer',
-                flexShrink: 0,
-                position: 'relative',
-              }}
+              className={`dbx-dash-tab${isActive ? ' is-active' : ''}`}
               onClick={() => {
                 if (!renamingId) {
                   onSelectPageTab();
@@ -134,24 +85,18 @@ export default function PageTabBar({ activeTab, onSelectDataTab, onSelectPageTab
                   style={{
                     fontSize: '0.82rem',
                     fontWeight: 500,
-                    border: '1px solid var(--color-primary)',
+                    border: '1px solid #93c5fd',
                     borderRadius: 3,
                     padding: '2px 6px',
                     width: 100,
-                    background: 'var(--color-surface)',
-                    color: 'var(--color-text)',
+                    background: '#fff',
+                    color: '#111827',
                   }}
                 />
               ) : (
                 <span
-                  style={{
-                    fontSize: '0.82rem',
-                    fontWeight: isActive ? 600 : 400,
-                    color: isActive ? 'var(--color-text)' : 'var(--color-text-muted)',
-                    whiteSpace: 'nowrap',
-                    userSelect: 'none',
-                  }}
                   onDoubleClick={() => editMode && startRename(page.id, page.name)}
+                  style={{ whiteSpace: 'nowrap', userSelect: 'none' }}
                 >
                   {page.name}
                 </span>
@@ -160,8 +105,8 @@ export default function PageTabBar({ activeTab, onSelectDataTab, onSelectPageTab
               {editMode && (
                 <div onClick={(e) => e.stopPropagation()} style={{ position: 'relative' }}>
                   <button
-                    className="btn-icon"
-                    style={{ opacity: 0.5, padding: '2px 3px' }}
+                    className="dbx-dash-icon-btn"
+                    style={{ width: 22, height: 22, opacity: 0.55 }}
                     onClick={() => setOpenMenuId(openMenuId === page.id ? null : page.id)}
                   >
                     <MoreVertical size={12} />
@@ -192,8 +137,8 @@ export default function PageTabBar({ activeTab, onSelectDataTab, onSelectPageTab
 
       {editMode && (
         <button
-          className="btn-icon"
-          style={{ marginLeft: 4, flexShrink: 0 }}
+          className="dbx-dash-icon-btn"
+          style={{ marginLeft: 2 }}
           onClick={() => {
             onSelectPageTab();
             addPage();
@@ -206,4 +151,3 @@ export default function PageTabBar({ activeTab, onSelectDataTab, onSelectPageTab
     </div>
   );
 }
-

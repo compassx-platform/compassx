@@ -133,7 +133,7 @@ class RustFSManager(BaseServiceManager):
         logger.info("rustfs: buckets ready: %s", ", ".join(bucket_names()))
 
     def _retire_legacy(self, namespace: str) -> None:
-        """Remove a previously deployed RustFS server when the names have changed."""
+        """Remove object-store workloads left from earlier bundled servers."""
         current = {
             rustfs_settings.RUSTFS_DEPLOYMENT_NAME,
             rustfs_settings.RUSTFS_SERVICE_NAME,

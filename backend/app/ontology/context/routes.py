@@ -416,6 +416,9 @@ def get_pages(
         raise _map_context_error(exc) from exc
 
 
+_PAGES_MOVED = "Pages now live in the catalog. Create them under a catalog schema."
+
+
 @router.post("/pages", status_code=status.HTTP_201_CREATED)
 def post_page(
     body: CreatePageBody,
@@ -423,33 +426,7 @@ def post_page(
     workspace_id: str = Depends(current_workspace_id),
     account_db: Session = Depends(get_account_db),
 ):
-    user_id = _principal_id(request)
-    role = _role(request)
-    try:
-        existing_page_ids = set(
-            account_db.execute(
-                select(OntologyPage.id).where(
-                    OntologyPage.workspace_id == workspace_id
-                )
-            ).scalars()
-        )
-        page = create_page(
-            account_db,
-            workspace_id,
-            domain_id=body.domain_id,
-            title=body.title,
-            description=body.description,
-            body=body.body,
-            synonyms=body.synonyms,
-            actor=user_id,
-        )
-        if page.id in existing_page_ids:
-            visible_page(account_db, page, user_id=user_id, role=role)
-        payload = _page_payload(page)
-        account_db.commit()
-        return payload
-    except Exception as exc:
-        raise _map_context_error(exc) from exc
+    raise HTTPException(status_code=status.HTTP_410_GONE, detail=_PAGES_MOVED)
 
 
 def _require_page_asset_grant(
@@ -472,6 +449,7 @@ def add_page_asset(
     workspace_id: str = Depends(current_workspace_id),
     account_db: Session = Depends(get_account_db),
 ):
+    raise HTTPException(status_code=status.HTTP_410_GONE, detail=_PAGES_MOVED)
     user_id = _principal_id(request)
     role = _role(request)
     try:
@@ -538,6 +516,7 @@ def publish_page_route(
     workspace_id: str = Depends(current_workspace_id),
     account_db: Session = Depends(get_account_db),
 ):
+    raise HTTPException(status_code=status.HTTP_410_GONE, detail=_PAGES_MOVED)
     user_id = _principal_id(request)
     role = _role(request)
     try:

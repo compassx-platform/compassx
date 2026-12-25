@@ -80,7 +80,7 @@ def _table_reference_from_sql(
             "Filters and grouping on a metric view use its dimensions."
         )
     select = statements[0]
-    from_ = select.args.get("from_")
+    from_ = select.args.get("from_") or select.args.get("from")
     if from_ is None:
         raise MetricError(
             "Filters and grouping on a metric view use its dimensions."
@@ -114,7 +114,7 @@ def _qualify_rewrite_sql(
             "Filters and grouping on a metric view use its dimensions."
         )
     select = statements[0]
-    from_ = select.args.get("from_")
+    from_ = select.args.get("from_") or select.args.get("from")
     if from_ is None:
         raise MetricError(
             "Filters and grouping on a metric view use its dimensions."

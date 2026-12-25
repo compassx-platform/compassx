@@ -43,28 +43,11 @@ export const RoleSwitcherDropdown: React.FC = () => {
     <div ref={dropdownRef} style={{ position: "relative" }}>
       <button
         type="button"
+        className={`app-topbar-context-btn${activeRole ? " is-active" : ""}`}
         onClick={() => setIsOpen((prev) => !prev)}
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 6,
-          padding: "5px 10px",
-          borderRadius: 6,
-          border: activeRole
-            ? "1px solid var(--color-primary, #1B6EF3)"
-            : "1px solid var(--color-border)",
-          background: activeRole
-            ? "var(--color-primary-bg, rgba(27, 110, 243, 0.08))"
-            : "transparent",
-          color: activeRole ? "var(--color-primary, #1B6EF3)" : "var(--color-text)",
-          cursor: "pointer",
-          fontSize: "0.82rem",
-          fontWeight: 500,
-          transition: "all 0.15s ease",
-        }}
         title="Switch active execution role"
       >
-        {activeRole ? <Shield size={13} /> : <User size={13} style={{ opacity: 0.7 }} />}
+        {activeRole ? <Shield size={12} /> : <User size={12} style={{ opacity: 0.7 }} />}
         <span style={{ maxWidth: 140, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {displayText}
         </span>

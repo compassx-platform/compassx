@@ -18,6 +18,8 @@ export type SecurableType =
   | 'tool'
   | 'model'
   | 'secret'
+  | 'metric_view'
+  | 'page'
   | 'job'
   | 'agent'
   | 'compute'

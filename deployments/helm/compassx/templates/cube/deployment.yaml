@@ -1,0 +1,45 @@
+{{- if .Values.cube.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "compassx.cubeFullname" . }}
+  labels:
+    {{- include "compassx.labels" . | nindent 4 }}
+    app.kubernetes.io/component: cube
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "compassx.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: cube
+  template:
+    metadata:
+      labels:
+        {{- include "compassx.labels" . | nindent 8 }}
+        app.kubernetes.io/component: cube
+    spec:
+      containers:
+        - name: cube
+          image: {{ .Values.cube.image | quote }}
+          ports:
+            - name: http
+              containerPort: 4000
+          env:
+            - name: CUBEJS_DEV_MODE
+              value: "true"
+            - name: CUBEJS_API_SECRET
+              value: {{ .Values.cube.token | default .Values.secrets.internalSecret | quote }}
+            - name: COMPASSX_CUBE_TOKEN
+              value: {{ .Values.cube.token | default .Values.secrets.internalSecret | quote }}
+            - name: COMPASSX_API_INTERNAL_URL
+              value: {{ printf "http://%s:8000" (include "compassx.backendFullname" .) | quote }}
+            - name: CUBEJS_DB_TYPE
+              value: custom
+          volumeMounts:
+            - name: cube-conf
+              mountPath: /cube/conf
+      volumes:
+        - name: cube-conf
+          configMap:
+            name: {{ include "compassx.cubeFullname" . }}-conf
+{{- end }}

@@ -105,6 +105,7 @@ export default defineConfig({
       "@codemirror/language",
       "@codemirror/commands",
       "@codemirror/lang-python",
+      "@codemirror/lang-sql",
       "@lezer/highlight"
     ],
   },
@@ -115,6 +116,7 @@ export default defineConfig({
       "@codemirror/language",
       "@codemirror/commands",
       "@codemirror/lang-python",
+      "@codemirror/lang-sql",
       "@lezer/highlight"
     ],
   },

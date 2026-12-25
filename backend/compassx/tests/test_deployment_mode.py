@@ -108,7 +108,7 @@ async def test_platform_manager_rejects_service_outside_mode():
 
 def test_backend_compose_mapping_full_mode_includes_metrics():
     mode = load_deployment_mode("full")
-    assert _to_compose_services(["backend"], mode) == ["backend", "metrics"]
+    assert _to_compose_services(["backend"], mode) == ["backend", "metrics", "cube"]
 
 
 def test_backend_compose_mapping_app_mode_excludes_metrics():
@@ -118,7 +118,7 @@ def test_backend_compose_mapping_app_mode_excludes_metrics():
 
 
 def test_backend_compose_mapping_without_mode_includes_metrics():
-    assert _to_compose_services(["backend"]) == ["backend", "metrics"]
+    assert _to_compose_services(["backend"]) == ["backend", "metrics", "cube"]
 
 
 def test_compose_mapping_includes_airflow_and_mlflow_helpers():

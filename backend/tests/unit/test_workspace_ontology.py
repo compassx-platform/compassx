@@ -2455,8 +2455,8 @@ def test_route_post_page_analyst_draft(context_api, account_db):
         "/api/v1/ontology/pages",
         json={"domain_id": domain.id, "title": "Revenue"},
     )
-    assert response.status_code == 201
-    assert response.json()["status"] == "draft"
+    assert response.status_code == 410
+    assert "catalog" in response.json()["detail"].lower()
 
 
 def test_route_publish_page_analyst_forbidden(context_api, account_db):
@@ -2469,10 +2469,10 @@ def test_route_publish_page_analyst_forbidden(context_api, account_db):
     created = client.post(
         "/api/v1/ontology/pages",
         json={"domain_id": domain.id, "title": "Revenue"},
-    ).json()
-    response = client.post(f"/api/v1/ontology/pages/{created['id']}/publish")
-    assert response.status_code == 403
-    assert response.json()["detail"] == "You cannot change this domain."
+    )
+    assert created.status_code == 410
+    response = client.post("/api/v1/ontology/pages/missing/publish")
+    assert response.status_code == 410
 
 
 def test_route_put_certification_without_grant_forbidden(context_api, account_db):
@@ -2563,8 +2563,7 @@ def test_route_post_page_hides_existing_published_body(context_api, account_db):
         "/api/v1/ontology/pages",
         json={"domain_id": domain.id, "title": "revenue"},
     )
-    assert response.status_code == 400
-    assert response.json()["detail"] == "That page is not available."
+    assert response.status_code == 410
     assert "SECRET" not in response.text
 
 
@@ -2595,8 +2594,7 @@ def test_route_post_page_asset_owner_published_without_grant_forbidden(
         f"/api/v1/ontology/pages/{page.id}/assets",
         json={"role": "related", "asset_kind": "table", "asset_id": "tbl-1"},
     )
-    assert response.status_code == 403
-    assert response.json()["detail"] == "You cannot change this domain."
+    assert response.status_code == 410
 
 
 def test_route_post_domain_asset_twice_keeps_session_usable(context_api, account_db):
@@ -2801,9 +2799,18 @@ def test_sandbox_ontology_create_page_returns_draft_id(account_db, system_db, mo
 
     from app.agent_runtime import sandbox_tools
     from app.agent_runtime.sandbox_tools import execute_platform_tool
+    from app.catalog.models import UnifiedCatalog, UnifiedCatalogPage, UnifiedCatalogSchema
+    from app.database import AccountBase
     from app.ontology.context.domains import create_domain
-    from app.ontology.context.models import OntologyPage
 
+    AccountBase.metadata.create_all(
+        account_db.get_bind(),
+        tables=[UnifiedCatalog.__table__, UnifiedCatalogSchema.__table__],
+    )
+    catalog = UnifiedCatalog(name="main", created_by="u", all_workspaces=True)
+    account_db.add(catalog)
+    account_db.flush()
+    account_db.add(UnifiedCatalogSchema(catalog_id=catalog.id, name="default", created_by="u"))
     domain = create_domain(account_db, "ws", name="Finance", parent_id=None, actor="u")
     account_db.commit()
 
@@ -2849,13 +2856,15 @@ def test_sandbox_ontology_create_page_returns_draft_id(account_db, system_db, mo
                     "domain_id": domain.id,
                     "title": "Revenue rule",
                     "body": "Define net revenue.",
+                    "catalog_name": "main",
+                    "schema_name": "default",
                 },
             },
         )
     )
     assert result["status"] == "draft"
     assert result["id"]
-    saved = account_db.get(OntologyPage, result["id"])
+    saved = account_db.get(UnifiedCatalogPage, result["id"])
     assert saved is not None
     assert saved.title == "Revenue rule"
 

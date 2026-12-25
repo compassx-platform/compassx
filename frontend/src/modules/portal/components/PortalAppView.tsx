@@ -18,6 +18,7 @@ export function PortalAppView({ appId, moduleTitle, modulePath }: PortalAppViewP
   const startAppMutation = useStartApp();
   const workspace = useWorkspaceContext();
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const [frameNonce, setFrameNonce] = useState(0);
 
   const postUserContext = useCallback((frame: HTMLIFrameElement) => {
     const accessToken = getAccessToken();
@@ -67,7 +68,15 @@ export function PortalAppView({ appId, moduleTitle, modulePath }: PortalAppViewP
     setIframeLoading(true);
     setOpenError(null);
     attemptedStart.current = null;
-  }, [appId, modulePath]);
+  }, [appId, modulePath, frameNonce]);
+
+  useEffect(() => {
+    const onReselect = () => {
+      setFrameNonce((value) => value + 1);
+    };
+    window.addEventListener('compassx-portal-reselect', onReselect);
+    return () => window.removeEventListener('compassx-portal-reselect', onReselect);
+  }, []);
 
   const isStarting = runtimeStatus?.status === 'starting' || runtimeStatus?.status === 'provisioning' || startAppMutation.isPending;
   const isStopped = Boolean(
@@ -185,7 +194,7 @@ export function PortalAppView({ appId, moduleTitle, modulePath }: PortalAppViewP
 
       <iframe
         ref={iframeRef}
-        key={`${app.id}-${modulePath || ''}`}
+        key={`${app.id}-${modulePath || ''}-${frameNonce}`}
         src={resolvedTargetUrl}
         title={screenTitle || app.name}
         onLoad={(event) => {

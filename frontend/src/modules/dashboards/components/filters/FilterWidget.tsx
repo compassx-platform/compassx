@@ -13,6 +13,8 @@ import { useState } from 'react';
 import { useDashboardStore } from '@/modules/dashboards/stores/dashboardStore';
 import { useFieldValues } from '@/modules/dashboards/hooks/useDashboard';
 import type { Widget, FilterValue } from '@/types/dashboard';
+import TimeRangePicker from '@/modules/dashboards/components/filters/TimeRangePicker';
+import type { TimeRangeValue } from '@/modules/dashboards/utils/timeRange';
 
 interface Props {
   widget: Widget;
@@ -23,7 +25,9 @@ export default function FilterWidget({ widget }: Props) {
   const cfg = widget.filterConfig;
 
   const filterId = widget.id;
-  const currentValue = filterState[filterId] ?? null;
+  const currentValue = Object.prototype.hasOwnProperty.call(filterState, filterId)
+    ? filterState[filterId]
+    : ((cfg?.defaultValue as typeof filterState[string] | undefined) ?? null);
 
   // Dynamic field values for dropdowns
   const dynamicDatasetId = cfg?.dynamicDatasetId ?? cfg?.datasetIds?.[0];
@@ -54,7 +58,11 @@ export default function FilterWidget({ widget }: Props) {
         <DatePickerFilter value={currentValue as string} onChange={setValue} />
       )}
       {cfg.filterType === 'date_range' && (
-        <DateRangeFilter value={currentValue as [string, string]} onChange={setValue} />
+        <TimeRangePicker
+          value={currentValue as [string, string] | null}
+          onChange={setValue}
+          defaultValue={(cfg.defaultValue as TimeRangeValue | undefined) ?? null}
+        />
       )}
       {cfg.filterType === 'text_entry' && (
         <TextEntryFilter value={currentValue as string} onChange={setValue} matchMode={cfg.matchMode} />
@@ -172,68 +180,6 @@ function DatePickerFilter({ value, onChange }: {
         width: '100%',
       }}
     />
-  );
-}
-
-// ── Date range ────────────────────────────────────────────────────────────────
-
-const DATE_PRESETS = [
-  { label: 'Last 7 days', value: '7d' },
-  { label: 'Last 30 days', value: '30d' },
-  { label: 'Last 90 days', value: '90d' },
-  { label: 'This year', value: 'ytd' },
-];
-
-function DateRangeFilter({ value, onChange }: {
-  value: [string, string] | null;
-  onChange: (v: FilterValue) => void;
-}) {
-  const [start, end] = value ?? ['', ''];
-  const [preset, setPreset] = useState('');
-
-  function applyPreset(p: string) {
-    setPreset(p);
-    const now = new Date();
-    const fmt = (d: Date) => d.toISOString().split('T')[0];
-    const days = p === '7d' ? 7 : p === '30d' ? 30 : p === '90d' ? 90 : 0;
-    if (days) {
-      const from = new Date(now);
-      from.setDate(from.getDate() - days);
-      onChange([fmt(from), fmt(now)]);
-    } else if (p === 'ytd') {
-      onChange([`${now.getFullYear()}-01-01`, fmt(now)]);
-    }
-  }
-
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-      <div style={{ display: 'flex', gap: 4 }}>
-        <input type="date" value={start} onChange={(e) => onChange([e.target.value, end])}
-          style={{ flex: 1, padding: '3px 5px', fontSize: '0.72rem', border: '1px solid var(--color-border)', borderRadius: 4, background: 'var(--color-surface)', color: 'var(--color-text)' }} />
-        <span style={{ fontSize: '0.72rem', alignSelf: 'center', color: 'var(--color-text-muted)' }}>→</span>
-        <input type="date" value={end} onChange={(e) => onChange([start, e.target.value])}
-          style={{ flex: 1, padding: '3px 5px', fontSize: '0.72rem', border: '1px solid var(--color-border)', borderRadius: 4, background: 'var(--color-surface)', color: 'var(--color-text)' }} />
-      </div>
-      <div style={{ display: 'flex', gap: 3, flexWrap: 'wrap' }}>
-        {DATE_PRESETS.map((p) => (
-          <button
-            key={p.value}
-            onClick={() => applyPreset(p.value)}
-            style={{
-              fontSize: '0.65rem',
-              padding: '2px 6px',
-              borderRadius: 10,
-              border: '1px solid var(--color-border)',
-              background: preset === p.value ? 'var(--color-primary-bg)' : 'var(--color-surface)',
-              color: preset === p.value ? 'var(--color-primary)' : 'var(--color-text-muted)',
-              cursor: 'pointer',
-            }}
-          >
-            {p.label}
-          </button>
-        ))}
-      </div>
-    </div>
   );
 }
 

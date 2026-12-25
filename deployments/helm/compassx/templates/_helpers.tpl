@@ -94,6 +94,10 @@ Component fullname helpers
 {{- printf "%s-metrics" (include "compassx.fullname" .) | trunc 63 | trimSuffix "-" }}
 {{- end }}
 
+{{- define "compassx.cubeFullname" -}}
+{{- printf "%s-cube" (include "compassx.fullname" .) | trunc 63 | trimSuffix "-" }}
+{{- end }}
+
 {{/*
 Service Account names
 */}}
