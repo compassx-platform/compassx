@@ -67,7 +67,7 @@ def create_session(
             spec = SandboxSpec(
                 name=f"{clean_title} ({clean_agent.capitalize()})",
                 consumer_module="agent",
-                image=os.environ.get("COMPASSX_SANDBOX_IMAGE") or "ghcr.io/compassx-platform/compassx-sandbox-host:latest",
+                image=os.environ.get("COMPASSX_SANDBOX_IMAGE") or "ghcr.io/compassx-platform/compassx-sandbox-host:v0.17.0",
                 ports=[8080],
                 working_dir="/workspace",
                 workspace_id=workspace_id,

@@ -96,7 +96,7 @@ services:
     restart: "no"
 
   jobs-runner-image:
-    image: ghcr.io/compassx-platform/airflow-notebook-runner:v0.18.2
+    image: ghcr.io/compassx-platform/airflow-notebook-runner:v0.18.4
     command: ["python", "-c", "print('CompassX notebook runner image ready')"]
     restart: "no"
 
@@ -160,7 +160,7 @@ services:
       - ../../data/airflow/logs:/opt/airflow/logs
 
   enterprise-gateway:
-    image: ghcr.io/compassx-platform/enterprise-gateway:v0.18.2
+    image: ghcr.io/compassx-platform/enterprise-gateway:v0.18.4
     user: root
     ports:
       - "8888:8888"
@@ -177,7 +177,7 @@ services:
       start_period: 30s
 
   backend:
-    image: ghcr.io/compassx-platform/backend:v0.18.2
+    image: ghcr.io/compassx-platform/backend:v0.18.4
     depends_on:
       postgres:
         condition: service_healthy
@@ -222,7 +222,7 @@ services:
       interval: 15s
       timeout: 10s
       retries: 12
-      start_period: 30s
+      start_period: 240s
 
   metrics:
     image: ghcr.io/compassx-platform/backend:v0.18.2
@@ -259,10 +259,7 @@ services:
       - cube-store-data:/cube/data
 
   frontend:
-    build:
-      context: ../../frontend
-      dockerfile: Dockerfile
-    image: compassx-frontend:local
+    image: ghcr.io/compassx-platform/frontend:v0.18.4
     depends_on:
       backend:
         condition: service_started

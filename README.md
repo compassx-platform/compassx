@@ -43,28 +43,29 @@ Open a [GitHub Issue](#) for bugs or specific breakage, or start a [Discussion](
 
 ---
 
-## ⚡ Quick Start with Docker (Recommended)
+## Quick Start
 
-The fastest way to test and explore CompassX. No Python, Node.js, or virtual environments required — just Docker.
+Install [Docker Desktop](https://www.docker.com/products/docker-desktop/), then run one command. No git clone is required.
 
-**Before you start:** first startup can take a few minutes depending on your machine while images pull and services come up. Recommended: 8GB+ RAM free, ~5GB disk.
-
-### 1. Start Platform
-```bash
-git clone https://github.com/compassx-platform/compassx.git
-cd compassx
-docker compose -f deployments/docker-compose/docker-compose.yml up -d
+**Windows PowerShell**
+```powershell
+irm https://github.com/compassx-platform/compassx/releases/download/v0.18.4/install.ps1 | iex
 ```
 
-### 2. Open the UI
-Once the containers are up, open your browser:
-
-👉 http://localhost:5173
-
-### 3. Stop Platform
+**macOS / Linux**
 ```bash
-docker compose -f deployments/docker-compose/docker-compose.yml down
+curl -fsSL https://github.com/compassx-platform/compassx/releases/download/v0.18.4/install.sh | bash
 ```
+
+When the installer finishes, open http://localhost:5173.
+
+The installer unpacks the starter pack into the `compassx` folder in your home directory and prints the stop command. To stop later:
+
+```bash
+docker compose -f <install-dir>/docker-compose.yml down
+```
+
+First startup can take several minutes while images pull. Recommended: 8GB+ RAM free, about 5GB disk.
 
 ---
 

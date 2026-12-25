@@ -53,7 +53,7 @@ jobs:
           TAG="${{ steps.resolve-tag.outputs.tag }}"
           
           # Find the tag immediately preceding the current tag using version sorting
-          PREV_TAG=$(git tag --sort=v:refname | grep -B 1 "^${TAG}$" | head -n 1 || true)
+          PREV_TAG=$(git tag --sort=version:refname | grep -B 1 "^${TAG}$" | head -n 1 || true)
           if [ "$PREV_TAG" = "$TAG" ]; then
             PREV_TAG=""
           fi
@@ -99,7 +99,7 @@ jobs:
             fi
 
             # 5. Sandbox Host
-            if echo "$CHANGED_FILES" | grep -qE "^backend/Dockerfile\.sandbox-host"; then
+            if echo "$CHANGED_FILES" | grep -qE "^backend/Dockerfile\.sandbox-host|^backend/sandbox_nova/"; then
               echo "build_sandbox_host=true" >> "$GITHUB_OUTPUT"
             else
               echo "build_sandbox_host=false" >> "$GITHUB_OUTPUT"
@@ -238,74 +238,92 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ needs.detect-changes.outputs.tag }}
           fetch-depth: 0
 
       - name: Update deployment manifest image tags
         run: |
           TAG="${{ needs.detect-changes.outputs.tag }}"
           CLEAN_TAG="${TAG#v}"
-          echo "Updating deployment image tags to: ${TAG} (appVersion: ${CLEAN_TAG})"
+          echo "Updating deployment image tags for platform ${TAG}"
 
-          # 1. Update docker-compose.yml
-          COMPOSE_FILE="deployments/docker-compose/docker-compose.yml"
-          sed -i -E "s|(ghcr.io/${{ env.OWNER }}/backend):[a-zA-Z0-9._-]+|\1:${TAG}|g" "$COMPOSE_FILE"
-          sed -i -E "s|(ghcr.io/${{ env.OWNER }}/frontend):[a-zA-Z0-9._-]+|\1:${TAG}|g" "$COMPOSE_FILE"
+          python3 - <<PY
+          from pathlib import Path
+          path = Path("deployments/image-versions.yaml")
+          text = path.read_text(encoding="utf-8")
+          replacements = {
+              "platform": "${TAG}",
+              "backend": "${TAG}",
+              "frontend": "${TAG}",
+          }
+          if "${{ needs.detect-changes.outputs.build_eg }}" == "true":
+              replacements["enterprise-gateway"] = "${TAG}"
+          if "${{ needs.detect-changes.outputs.build_notebook_runner }}" == "true":
+              replacements["airflow-notebook-runner"] = "${TAG}"
+          if "${{ needs.detect-changes.outputs.build_duckdb }}" == "true":
+              replacements["compute-duckdb"] = "${TAG}"
+          if "${{ needs.detect-changes.outputs.build_jupyter_server }}" == "true":
+              replacements["jupyter-server"] = "${TAG}"
+          if "${{ needs.detect-changes.outputs.build_sandbox_host }}" == "true":
+              replacements["compassx-sandbox-host"] = "${TAG}"
+          lines = []
+          for raw in text.splitlines():
+              stripped = raw.split("#", 1)[0].rstrip()
+              key = stripped.split(":", 1)[0].strip() if ":" in stripped else ""
+              if key in replacements:
+                  indent = raw[: len(raw) - len(raw.lstrip(" "))]
+                  lines.append(f"{indent}{key}: {replacements[key]}")
+              else:
+                  lines.append(raw)
+          path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+          print(path.read_text(encoding="utf-8"))
+          PY
 
-          if [ "${{ needs.detect-changes.outputs.build_eg }}" = "true" ]; then
-            sed -i -E "s|(ghcr.io/${{ env.OWNER }}/enterprise-gateway):[a-zA-Z0-9._-]+|\1:${TAG}|g" "$COMPOSE_FILE"
-          fi
-          if [ "${{ needs.detect-changes.outputs.build_notebook_runner }}" = "true" ]; then
-            sed -i -E "s|(ghcr.io/${{ env.OWNER }}/airflow-notebook-runner):[a-zA-Z0-9._-]+|\1:${TAG}|g" "$COMPOSE_FILE"
-            sed -i -E "s|(ghcr.io/${{ env.OWNER }}/airflow-notebook-runner):[a-zA-Z0-9._-]+|\1:${TAG}|g" backend/compassx/runtime/spec_builders.py
-          fi
-          if [ "${{ needs.detect-changes.outputs.build_duckdb }}" = "true" ]; then
-            sed -i -E "s|(ghcr.io/${{ env.OWNER }}/compute-duckdb):[a-zA-Z0-9._-]+|\1:${TAG}|g" backend/app/compute/services/runtimes.py backend/compassx/runtime/spec_builders.py backend/app/sql_warehouse/warehouse/pod_orchestrator.py
-          fi
+          python3 scripts/apply_image_versions.py
 
-          # 2. Update Helm Chart.yaml and values.yaml
           CHART_FILE="deployments/helm/compassx/Chart.yaml"
-          VALUES_FILE="deployments/helm/compassx/values.yaml"
           if [ -f "$CHART_FILE" ]; then
             sed -i -E "s|^version:.*|version: ${CLEAN_TAG}|g" "$CHART_FILE"
             sed -i -E "s|^appVersion:.*|appVersion: \"${CLEAN_TAG}\"|g" "$CHART_FILE"
           fi
-          if [ -f "$VALUES_FILE" ]; then
-            python3 -c '
-          import re, sys
-          values_file, tag, owner, build_eg = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
-          with open(values_file, "r") as f:
-              c = f.read()
 
-          services = ["backend", "frontend"]
-          if build_eg == "true":
-              services.append("enterprise-gateway")
-
-          for svc in services:
-              pattern = rf"(repository:\s*ghcr\.io/{re.escape(owner)}/{svc}\s*\n\s*pullPolicy:[^\n]+\n\s*tag:\s*)(?:\\?\x22[^\x22]+\\?\x22)"
-              c = re.sub(pattern, f"\\g<1>\"{tag}\"", c)
-
-          with open(values_file, "w") as f:
-              f.write(c)
-          ' "$VALUES_FILE" "$TAG" "${{ env.OWNER }}" "${{ needs.detect-changes.outputs.build_eg }}"
-          fi
-
-          # 3. Update frontend package.json version
           if [ -f "frontend/package.json" ]; then
             sed -i -E "s|\"version\": \"[0-9.]+\"|\"version\": \"${CLEAN_TAG}\"|g" "frontend/package.json"
           fi
 
-          git diff deployments/ frontend/package.json backend/app/compute/services/runtimes.py backend/compassx/runtime/spec_builders.py
+          git diff deployments/ frontend/package.json backend/app/compute/services/runtimes.py backend/compassx/runtime/spec_builders.py backend/app/sql_warehouse/warehouse/pod_orchestrator.py backend/app/sandbox/drivers/k8s_driver.py backend/app/services/drivers/kubernetes_driver.py backend/app/apps/dev/prelude.py backend/app/agent_runtime/lifecycle/application/create_session.py
+
+      - name: Verify pinned image tags exist
+        run: |
+          python3 -m pip install --quiet pyyaml || true
+          python3 scripts/verify_image_versions.py
+
+      - name: Build starter pack
+        run: |
+          TAG="${{ needs.detect-changes.outputs.tag }}"
+          mkdir -p dist
+          python3 scripts/build_starter_pack.py --tag "${TAG}" --output-dir dist
+          python3 scripts/test_starter_pack.py
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          tag = "${{ needs.detect-changes.outputs.tag }}"
+          zip_path = Path("dist") / f"compassx-{tag}-quickstart.zip"
+          with zipfile.ZipFile(zip_path) as archive:
+              print("starter pack files:")
+              for name in archive.namelist():
+                  print(f"  {name}")
+          PY
 
       - name: Commit and push updated deployment manifests
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           
-          git add -A deployments/ frontend/package.json backend/app/compute/services/runtimes.py backend/compassx/runtime/spec_builders.py
+          git add -A deployments/ frontend/package.json backend/app/compute/services/runtimes.py backend/compassx/runtime/spec_builders.py backend/app/sql_warehouse/warehouse/pod_orchestrator.py backend/app/sandbox/drivers/k8s_driver.py backend/app/services/drivers/kubernetes_driver.py backend/app/apps/dev/prelude.py backend/app/agent_runtime/lifecycle/application/create_session.py
           if ! git diff --cached --quiet; then
             git commit -m "chore(release): update deployment manifests and versions to ${{ needs.detect-changes.outputs.tag }} [skip ci]"
-            git push origin main || echo "Branch push skipped (may have branch protection)"
+            git push origin HEAD:main
           else
             echo "Deployment manifests already up to date."
           fi
@@ -335,7 +353,10 @@ jobs:
           generate_release_notes: true
           draft: false
           prerelease: false
+          fail_on_unmatched_files: true
           files: |
-            deployments/docker-compose/docker-compose.yml
+            dist/compassx-${{ needs.detect-changes.outputs.tag }}-quickstart.zip
+            dist/install.ps1
+            dist/install.sh
             deployments/azure/values-managed.yaml
             dist/*.tgz

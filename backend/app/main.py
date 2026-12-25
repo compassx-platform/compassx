@@ -163,7 +163,34 @@ async def lifespan(app: FastAPI):
             logger.info("Platform services healthy: %s", ", ".join(required))
     except HealthCheckFailedError as exc:
         # Fail loud with root causes but keep serving so /health can report it.
-        logger.error("Platform not healthy at startup:\n%s", exc)
+            logger.error("Platform not healthy at startup:\n%s", exc)
+
+    # Create account schema before first boot. A clean database has no
+    # accounts table until create_all runs, and catalog embeddings need
+    # the vector_db schema.
+    try:
+        from app.database import account_engine, system_engine, AccountBase, SystemBase
+        from sqlalchemy import text as _schema_text
+        if account_engine is not None:
+            with account_engine.connect() as _conn:
+                _conn.execute(_schema_text('CREATE EXTENSION IF NOT EXISTS "uuid-ossp"'))
+                _conn.execute(_schema_text("CREATE EXTENSION IF NOT EXISTS pgcrypto"))
+                _conn.execute(_schema_text("CREATE EXTENSION IF NOT EXISTS vector"))
+                _conn.execute(_schema_text("CREATE SCHEMA IF NOT EXISTS vector_db"))
+                _conn.commit()
+            AccountBase.metadata.create_all(bind=account_engine, checkfirst=True)
+            logger.info("Account schema verified/created")
+        if system_engine is not None:
+            import compassx.runtime.db_models  # noqa: F401
+            with system_engine.connect() as _conn:
+                for _schema in ["query", "compute", "ai", "jobs"]:
+                    _conn.execute(_schema_text(f"CREATE SCHEMA IF NOT EXISTS {_schema}"))
+                _conn.commit()
+            SystemBase.metadata.create_all(bind=system_engine, checkfirst=True)
+            logger.info("System schema verified/created")
+    except Exception as _schema_err:
+        logger.exception("Schema bootstrap failed: %s", _schema_err)
+        raise
 
     # Auto-run workspace migrations then first boot setup
     from app.workspace.startup import run_workspace_startup
@@ -251,6 +278,7 @@ async def lifespan(app: FastAPI):
                     "DO $$ BEGIN CREATE TYPE um_invite_status AS ENUM ('pending','accepted','expired','revoked'); EXCEPTION WHEN duplicate_object THEN null; END $$;",
                 ]:
                     _conn.execute(_text(_enum_sql))
+                _conn.execute(_text("CREATE SCHEMA IF NOT EXISTS vector_db"))
                 _conn.commit()
             AccountBase.metadata.create_all(bind=account_engine, checkfirst=True)
             try:

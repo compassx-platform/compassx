@@ -1,6 +1,20 @@
 # Quickstart with Docker
 
-The fastest way to evaluate and test CompassX is using the pre-packaged Docker Compose stack. This launches the complete platform &mdash; frontend, backend, PostgreSQL with `pgvector`, RustFS object storage, Airflow orchestration, and the Enterprise Gateway &mdash; in isolated containers with zero manual configuration.
+The fastest way to evaluate and test CompassX is the release starter pack. Install Docker Desktop, then run one command. This launches the complete platform &mdash; frontend, backend, PostgreSQL with `pgvector`, RustFS object storage, Airflow orchestration, and the Enterprise Gateway &mdash; in isolated containers with zero manual configuration.
+
+**Windows PowerShell**
+```powershell
+irm https://github.com/compassx-platform/compassx/releases/download/v0.18.4/install.ps1 | iex
+```
+
+**macOS / Linux**
+```bash
+curl -fsSL https://github.com/compassx-platform/compassx/releases/download/v0.18.4/install.sh | bash
+```
+
+When the installer finishes, open http://localhost:5173.
+
+The clone-and-compose path below is for contributors who already have the repository.
 
 ---
 
