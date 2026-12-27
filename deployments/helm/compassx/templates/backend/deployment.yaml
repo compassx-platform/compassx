@@ -41,6 +41,8 @@ spec:
               value: {{ .Values.backend.env.COMPASSX_ENV | quote }}
             - name: COMPASSX_NAMESPACE
               value: {{ .Release.Namespace | quote }}
+            - name: COMPASSX_NOTEBOOK_JOB_IMAGE
+              value: {{ .Values.backend.env.COMPASSX_NOTEBOOK_JOB_IMAGE | default (printf "ghcr.io/compassx-platform/airflow-notebook-runner:%s" (((.Values.notebookJob | default dict).image | default dict).tag | default "v0.18.7")) | quote }}
             - name: PG_HOST
               value: {{ include "compassx.postgresHost" . | quote }}
             - name: PG_PORT
@@ -66,12 +68,21 @@ spec:
               value: {{ include "compassx.storageEndpoint" . | quote }}
             - name: RUSTFS_ENDPOINT
               value: {{ if .Values.rustfs.enabled }}{{ printf "%s:9000" (include "compassx.rustfsFullname" .) | quote }}{{ else }}{{ .Values.externalStorage.endpoint | quote }}{{ end }}
+            - name: RUSTFS_INTERNAL_ENDPOINT
+              value: {{ include "compassx.storageEndpoint" . | quote }}
+            - name: RUSTFS_ACCESS_KEY
+              value: {{ if .Values.rustfs.enabled }}{{ .Values.rustfs.auth.rootUser | quote }}{{ else }}{{ .Values.externalStorage.accessKey | quote }}{{ end }}
             - name: STORAGE_BUCKET
               value: {{ if .Values.rustfs.enabled }}"compassx"{{ else }}{{ .Values.externalStorage.bucket | quote }}{{ end }}
             - name: STORAGE_ACCESS_KEY
               value: {{ if .Values.rustfs.enabled }}{{ .Values.rustfs.auth.rootUser | quote }}{{ else }}{{ .Values.externalStorage.accessKey | quote }}{{ end }}
             {{- if or .Values.rustfs.enabled (ne (default "" .Values.externalStorage.backend) "local") }}
             - name: STORAGE_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "compassx.storageSecretName" . }}
+                  key: {{ include "compassx.storageSecretKey" . }}
+            - name: RUSTFS_SECRET_KEY
               valueFrom:
                 secretKeyRef:
                   name: {{ include "compassx.storageSecretName" . }}

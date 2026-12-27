@@ -5,11 +5,12 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import shlex
 from abc import ABC, abstractmethod
 from pathlib import PurePosixPath
 
-from app.database import SystemSessionLocal
+from app.database import AccountSessionLocal, SystemSessionLocal
 from app.jobs.models.run_trace import JobExecution
 from app.jobs.security import utcnow
 from services.storage.config import storage_settings
@@ -54,6 +55,28 @@ class TaskExecutorRegistry:
         return set(self._executors)
 
 
+def _notebook_output_name(notebook_path: str, execution_id: str) -> str:
+    safe_name = PurePosixPath(notebook_path).stem or "notebook"
+    return f"{execution_id}/{safe_name}-output.ipynb"
+
+
+def _saved_notebook_output_uri(execution_id: str, notebook_path: str, stdout: str | None) -> str | None:
+    from services.storage.fs import get_fs
+
+    key = storage_settings.outputs_object_name(_notebook_output_name(notebook_path, execution_id))
+    bucket = storage_settings.STORAGE_OUTPUTS_BUCKET
+    try:
+        if get_fs().exists(bucket, key):
+            if storage_settings.STORAGE_BACKEND.lower() == "azure":
+                account = storage_settings.AZURE_STORAGE_ACCOUNT_NAME or "storage"
+                return f"azure://{account}/{bucket}/{key}"
+            return f"s3://{bucket}/{key}"
+    except Exception:
+        logger.warning("Could not confirm notebook output object %s/%s", bucket, key, exc_info=True)
+    output_lines = [line.strip() for line in (stdout or "").splitlines() if line.strip()]
+    return next((line for line in reversed(output_lines) if line.startswith(("s3://", "azure://"))), None)
+
+
 def _notebook_command(notebook_path: str, parameters: dict, execution_id: str) -> list[str]:
     safe_name = PurePosixPath(notebook_path).stem or "notebook"
     input_path = f"/tmp/compassx/{execution_id}/{safe_name}.ipynb"
@@ -62,6 +85,7 @@ def _notebook_command(notebook_path: str, parameters: dict, execution_id: str) -
         f"-p {shlex.quote(str(key))} {shlex.quote(json.dumps(value) if not isinstance(value, str) else value)}"
         for key, value in parameters.items()
     )
+    output_name = f"{execution_id}/{PurePosixPath(output_path).name}"
     command = " && ".join(
         [
             f"mkdir -p {shlex.quote(str(PurePosixPath(input_path).parent))}",
@@ -73,14 +97,70 @@ def _notebook_command(notebook_path: str, parameters: dict, execution_id: str) -
                 f"papermill {shlex.quote(input_path)} {shlex.quote(output_path)} "
                 f"{parameter_args}".rstrip()
             ),
-            (
-                f"COMPASSX_OUTPUT_FILENAME={shlex.quote(PurePosixPath(output_path).name)} "
-                "python /opt/compassx/upload_notebook_output.py "
-                f"{shlex.quote(output_path)}"
-            ),
         ]
     )
+    # Keep the executed notebook even when papermill fails, so each run still
+    # has its own output snapshot.
+    command = (
+        f"{command}; status=$?; "
+        f"if [ -f {shlex.quote(output_path)} ]; then "
+        f"COMPASSX_OUTPUT_FILENAME={shlex.quote(output_name)} "
+        "python /opt/compassx/upload_notebook_output.py "
+        f"{shlex.quote(output_path)} || exit $?; "
+        "fi; "
+        "exit $status"
+    )
     return ["sh", "-c", command]
+
+
+def _notebook_job_cx_env(*, user_id: str, workspace_id: str) -> dict[str, str]:
+    """Give a job notebook the same cx:// session env interactive kernels get."""
+    if not user_id:
+        raise RuntimeError("Job notebook is missing a scoped user for volume access")
+
+    from app.compute.shared.support import _kernel_catalog_api_url
+    from app.user_manager.auth_utils import create_access_token
+    from app.user_manager.dependencies import get_effective_account_role
+    from app.user_manager.models.account_models import UmUser
+    from app.workspace.models import Workspace
+
+    db = AccountSessionLocal()
+    try:
+        user = db.query(UmUser).filter(UmUser.id == user_id, UmUser.status == "active").first()
+        if user is None:
+            raise RuntimeError(f"Job notebook user is not active: {user_id}")
+        role = get_effective_account_role(user.id, user.account_id, db)
+        session_token = create_access_token(
+            user.id,
+            user.account_id,
+            [role] if role else [],
+            ttl_minutes=60,
+        )
+        workspace_slug = ""
+        if workspace_id:
+            workspace = db.query(Workspace).filter(
+                (Workspace.id == workspace_id) | (Workspace.slug == workspace_id)
+            ).first()
+            if workspace is not None:
+                workspace_slug = workspace.slug or ""
+                workspace_id = str(workspace.id)
+    finally:
+        db.close()
+
+    catalog_url = _kernel_catalog_api_url()
+    env = {
+        "NOTEBOOK_SESSION_TOKEN": session_token,
+        "KERNEL_NOTEBOOK_SESSION_TOKEN": session_token,
+        "CATALOG_API_URL": catalog_url,
+        "KERNEL_CATALOG_API_URL": catalog_url,
+    }
+    if workspace_id:
+        env["WORKSPACE_ID"] = workspace_id
+        env["KERNEL_WORKSPACE_ID"] = workspace_id
+    if workspace_slug:
+        env["WORKSPACE_SLUG"] = workspace_slug
+        env["KERNEL_WORKSPACE_SLUG"] = workspace_slug
+    return env
 
 
 def _execute_notebook(
@@ -109,6 +189,29 @@ def _execute_notebook(
         db.commit()
 
         async def _run():
+            extra_env = {
+                "COMPASSX_ENV": "runtime",
+                "STORAGE_BACKEND": storage_settings.STORAGE_BACKEND,
+                "STORAGE_NOTEBOOKS_BUCKET": storage_settings.STORAGE_NOTEBOOKS_BUCKET,
+                "STORAGE_NOTEBOOKS_PREFIX": storage_settings.STORAGE_NOTEBOOKS_PREFIX,
+                "STORAGE_OUTPUTS_BUCKET": storage_settings.STORAGE_OUTPUTS_BUCKET,
+                "STORAGE_OUTPUTS_PREFIX": storage_settings.STORAGE_OUTPUTS_PREFIX,
+                "RUSTFS_INTERNAL_ENDPOINT": __import__(
+                    "compassx.lookup", fromlist=["try_resolve_url_container"]
+                ).try_resolve_url_container("rustfs", storage_settings.RUSTFS_INTERNAL_ENDPOINT),
+                "RUSTFS_ACCESS_KEY": os.environ.get("STORAGE_ACCESS_KEY")
+                or storage_settings.RUSTFS_ACCESS_KEY,
+                "RUSTFS_SECRET_KEY": os.environ.get("STORAGE_SECRET_KEY")
+                or storage_settings.RUSTFS_SECRET_KEY,
+                "COMPASSX_BACKEND_URL": __import__(
+                    "compassx.lookup", fromlist=["platform_backend_env"]
+                ).platform_backend_env(container=True)["COMPASSX_BACKEND_URL"],
+                "COMPASSX_PLATFORM_PROFILE": os.environ.get(
+                    "COMPASSX_PLATFORM_PROFILE", "local-dev"
+                ),
+                "COMPASSX_EXECUTION_TOKEN": access_token,
+            }
+            extra_env.update(_notebook_job_cx_env(user_id=user_id, workspace_id=workspace_id))
             await runtime_manager.create_runtime(
                 "notebook-job",
                 runtime_id=runtime_id,
@@ -118,21 +221,7 @@ def _execute_notebook(
                     "profile_id": "job",
                     "requests": {"cpu": "250m", "memory": "512Mi"},
                     "limits": {"cpu": "1", "memory": "1Gi"},
-                    "extra_env": {
-                        "COMPASSX_ENV": "runtime",
-                        "STORAGE_BACKEND": storage_settings.STORAGE_BACKEND,
-                        "STORAGE_NOTEBOOKS_BUCKET": storage_settings.STORAGE_NOTEBOOKS_BUCKET,
-                        "STORAGE_NOTEBOOKS_PREFIX": storage_settings.STORAGE_NOTEBOOKS_PREFIX,
-                        "STORAGE_OUTPUTS_BUCKET": storage_settings.STORAGE_OUTPUTS_BUCKET,
-                        "STORAGE_OUTPUTS_PREFIX": storage_settings.STORAGE_OUTPUTS_PREFIX,
-                        "RUSTFS_INTERNAL_ENDPOINT": storage_settings.RUSTFS_INTERNAL_ENDPOINT,
-                        "RUSTFS_ACCESS_KEY": storage_settings.RUSTFS_ACCESS_KEY,
-                        "RUSTFS_SECRET_KEY": storage_settings.RUSTFS_SECRET_KEY,
-                        "COMPASSX_BACKEND_URL": __import__(
-                            "compassx.lookup", fromlist=["try_resolve_url_container"]
-                        ).try_resolve_url_container("backend", "http://host.docker.internal:8000"),
-                        "COMPASSX_EXECUTION_TOKEN": access_token,
-                    },
+                    "extra_env": extra_env,
                 },
             )
             return await runtime_manager.exec(
@@ -141,11 +230,13 @@ def _execute_notebook(
             )
 
         result = asyncio.run(_run())
-        execution.logs = (result.stdout or "")[-100_000:]
+        combined_logs = "\n".join(
+            part for part in ((result.stdout or "").strip(), (result.stderr or "").strip()) if part
+        )
+        execution.logs = combined_logs[-100_000:]
+        execution.output_uri = _saved_notebook_output_uri(execution_id, notebook_path, result.stdout)
         if result.exit_code:
             raise RuntimeError(result.stderr or f"Notebook exited with code {result.exit_code}")
-        output_lines = [line.strip() for line in (result.stdout or "").splitlines() if line.strip()]
-        execution.output_uri = output_lines[-1] if output_lines else None
         execution.state = "success"
     except Exception as exc:
         logger.exception("Notebook job execution failed: %s", execution_id)

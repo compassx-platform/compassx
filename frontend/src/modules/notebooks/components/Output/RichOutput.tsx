@@ -116,19 +116,27 @@ export default function RichOutput({ data }: Props) {
   // 1. Prioritize structured dataresource+json if available
   const dataResource = data['application/vnd.dataresource+json'];
   if (dataResource) {
-    const parsed = typeof dataResource === 'string' ? JSON.parse(dataResource) : dataResource;
-    if (parsed.data && parsed.schema?.fields) {
-      const cols = parsed.schema.fields.map((f: any) => f.name);
-      return <DataFrameViewer data={parsed.data} columns={cols} />;
+    try {
+      const parsed = typeof dataResource === 'string' ? JSON.parse(dataResource) : dataResource;
+      if (parsed.data && parsed.schema?.fields) {
+        const cols = parsed.schema.fields.map((f: any) => f.name);
+        return <DataFrameViewer data={parsed.data} columns={cols} />;
+      }
+    } catch {
+      // Fall through to the next renderer if the JSON payload is not a dataframe.
     }
   }
 
   // 2. Check for standard application/json that looks like a dataset
   if (data['application/json']) {
-    const jsonData = typeof data['application/json'] === 'string' ? JSON.parse(data['application/json']) : data['application/json'];
-    if (Array.isArray(jsonData) && jsonData.length > 0 && typeof jsonData[0] === 'object') {
-      const cols = Object.keys(jsonData[0]);
-      return <DataFrameViewer data={jsonData} columns={cols} />;
+    try {
+      const jsonData = typeof data['application/json'] === 'string' ? JSON.parse(data['application/json']) : data['application/json'];
+      if (Array.isArray(jsonData) && jsonData.length > 0 && typeof jsonData[0] === 'object') {
+        const cols = Object.keys(jsonData[0]);
+        return <DataFrameViewer data={jsonData} columns={cols} />;
+      }
+    } catch {
+      // Fall through to the next renderer if the JSON payload is not a dataset.
     }
   }
 
@@ -145,7 +153,7 @@ export default function RichOutput({ data }: Props) {
 
   // 4. Handle HTML with potential Table View toggle
   if (data['text/html']) {
-    const html = data['text/html'];
+    const html = Array.isArray(data['text/html']) ? data['text/html'].join('') : String(data['text/html'] ?? '');
     const hasTable = html.includes('<table');
     
     if (hasTable && showTableView) {

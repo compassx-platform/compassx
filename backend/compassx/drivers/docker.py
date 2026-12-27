@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import io
 import logging
+import os
 import re
 import tarfile
 from datetime import datetime
@@ -78,6 +79,48 @@ class DockerDriver(ResourceDriver):
         self._project_name = project_name
 
     # ── helpers ──────────────────────────────────────────────────────────
+
+    def _local_image_candidates(self, image: str) -> list[str]:
+        raw_name = image.split("/")[-1].split(":")[0]
+        return [f"compassx-{raw_name}:latest", f"{raw_name}:latest", f"compassx-{raw_name}"]
+
+    def _image_exists(self, image: str) -> bool:
+        try:
+            self._client.images.get(image)
+            return True
+        except Exception:
+            return False
+
+    def _resolve_runtime_image(self, image: str) -> str:
+        """Prefer locally built CompassX images in local profiles.
+
+        Published GHCR tags can lag the working tree. Local-dev and docker
+        profiles build compassx-* :latest images that contain the current
+        notebook runner and DuckDB fixes.
+        """
+        profile = os.environ.get("COMPASSX_PLATFORM_PROFILE", "local-dev").strip().lower()
+        prefer_local = profile in {"local-dev", "docker"}
+        if prefer_local:
+            for candidate in self._local_image_candidates(image):
+                if candidate != image and self._image_exists(candidate):
+                    logger.info("Docker driver: mapped image %s -> local %s", image, candidate)
+                    return candidate
+        if self._image_exists(image):
+            return image
+        raw_name = image.split("/")[-1].split(":")[0]
+        for candidate in self._local_image_candidates(image):
+            if self._image_exists(candidate):
+                logger.info("Docker driver: mapped image %s -> local %s", image, candidate)
+                return candidate
+        try:
+            for img in self._client.images.list():
+                for tag in img.tags or []:
+                    if raw_name in tag:
+                        logger.info("Docker driver: mapped image %s -> local tag %s", image, tag)
+                        return tag
+        except Exception:
+            pass
+        return image
 
     def _find_container(self, runtime_id: str):
         containers = self._client.containers.list(
@@ -205,32 +248,7 @@ class DockerDriver(ResourceDriver):
                     "mode": "ro" if v.read_only else "rw",
                 }
 
-        # Resolve best available image tag if target GHCR tag is not cached locally
-        image_to_use = spec.container_image
-        try:
-            self._client.images.get(image_to_use)
-        except Exception:
-            raw_name = image_to_use.split("/")[-1].split(":")[0]
-            for candidate in [f"compassx-{raw_name}:latest", f"{raw_name}:latest", f"compassx-{raw_name}"]:
-                try:
-                    self._client.images.get(candidate)
-                    logger.info("Docker driver: mapped image %s -> local %s", spec.container_image, candidate)
-                    image_to_use = candidate
-                    break
-                except Exception:
-                    pass
-            else:
-                try:
-                    for img in self._client.images.list():
-                        for tag in img.tags or []:
-                            if raw_name in tag:
-                                logger.info("Docker driver: mapped image %s -> local tag %s", spec.container_image, tag)
-                                image_to_use = tag
-                                break
-                        if image_to_use != spec.container_image:
-                            break
-                except Exception:
-                    pass
+        image_to_use = self._resolve_runtime_image(spec.container_image)
 
         container_name = self._build_container_name(spec)
         run_kwargs: dict = {
@@ -251,6 +269,7 @@ class DockerDriver(ResourceDriver):
             run_kwargs["working_dir"] = spec.working_dir
         if self._network:
             run_kwargs["network"] = self._network
+        run_kwargs["extra_hosts"] = {"host.docker.internal": "host-gateway"}
         nano_cpus = self._to_nano_cpus(spec.resources.cpu_limit)
         if nano_cpus:
             run_kwargs["nano_cpus"] = nano_cpus

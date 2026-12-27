@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -22,7 +22,7 @@ export default function RunDetailPage() {
   const toast = useToast();
   const navigate = useScopedNavigate();
 
-  const [selectedTask, setSelectedTask] = useState<TaskRun | null>(null);
+  const [selectedTaskKey, setSelectedTaskKey] = useState<string | null>(null);
   const [view, setView] = useState<ViewMode>('graph');
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [confirmRerun, setConfirmRerun] = useState(false);
@@ -42,6 +42,26 @@ export default function RunDetailPage() {
     queryFn: () => jobsApi.getJob(jobId!),
     enabled: !!jobId,
   });
+
+  useEffect(() => {
+    setSelectedTaskKey(null);
+  }, [runId]);
+
+  useEffect(() => {
+    if (!selectedTaskKey && run?.task_runs?.length) {
+      setSelectedTaskKey(run.task_runs[0].task_key);
+    }
+  }, [run, selectedTaskKey]);
+
+  const notebookTaskKey = (job?.task_definitions ?? []).find((task) => task.task_type === 'notebook')?.task_key
+    ?? run?.task_runs[0]?.task_key
+    ?? null;
+
+  const openNotebookOutput = (taskKey?: string | null) => {
+    const key = taskKey || notebookTaskKey;
+    const suffix = key ? `?task=${encodeURIComponent(key)}` : '';
+    navigate(`/jobs/${jobId}/runs/${runId}/notebook${suffix}`);
+  };
 
   const cancelMut = useMutation({
     mutationFn: () => jobsApi.cancelRun(runId!),
@@ -133,6 +153,14 @@ export default function RunDetailPage() {
           </div>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
+          {notebookTaskKey && (
+            <button
+              className="btn btn-secondary"
+              onClick={() => openNotebookOutput()}
+            >
+              Open notebook output
+            </button>
+          )}
           {isTerminal && (
             <button
               className="btn btn-secondary"
@@ -174,6 +202,7 @@ export default function RunDetailPage() {
               tasks={taskDefs}
               taskRuns={run.task_runs}
               isEditor={false}
+              onTaskClick={(taskKey) => openNotebookOutput(taskKey)}
             />
           </div>
         ) : (
@@ -198,10 +227,14 @@ export default function RunDetailPage() {
                   {run.task_runs.map((tr) => (
                     <tr
                       key={tr.task_run_id}
+                      className="table-row-clickable"
+                      onClick={() => openNotebookOutput(tr.task_key)}
                       style={
-                        tr.state === 'running'
+                        tr.task_key === selectedTaskKey
                           ? { background: 'rgba(59,130,246,0.08)' }
-                          : undefined
+                          : tr.state === 'running'
+                            ? { background: 'rgba(59,130,246,0.08)' }
+                            : undefined
                       }
                     >
                       <td>
@@ -237,7 +270,10 @@ export default function RunDetailPage() {
                         {(tr.state === 'failed' || tr.state === 'upstream_failed') && (
                           <button
                             className="btn btn-sm btn-secondary"
-                            onClick={() => retryMut.mutate(tr.task_key)}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              retryMut.mutate(tr.task_key);
+                            }}
                             disabled={retryMut.isPending}
                           >
                             <RotateCcw size={11} /> Retry task

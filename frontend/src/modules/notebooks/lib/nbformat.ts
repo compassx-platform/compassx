@@ -29,6 +29,18 @@ function joinSource(src: string | string[]): string {
   return Array.isArray(src) ? src.join('') : src;
 }
 
+function normalizeMimeBundle(data: Record<string, unknown> | undefined): Record<string, any> {
+  const normalized: Record<string, any> = {};
+  for (const [mime, value] of Object.entries(data || {})) {
+    if (mime === 'application/json' || mime.endsWith('+json')) {
+      normalized[mime] = value;
+      continue;
+    }
+    normalized[mime] = Array.isArray(value) ? value.join('') : String(value ?? '');
+  }
+  return normalized;
+}
+
 function toNbOutput(out: CellOutput): NbOutput {
   if (out.type === 'stream') {
     return { output_type: 'stream', name: out.name, text: out.text };
@@ -61,14 +73,14 @@ function fromNbOutput(out: NbOutput): CellOutput | null {
     return {
       type: 'result',
       execution_count: (out.execution_count as number | null) ?? null,
-      data: (out.data as Record<string, string>) ?? {},
+      data: normalizeMimeBundle(out.data as Record<string, unknown> | undefined),
       metadata: (out.metadata as Record<string, unknown>) ?? {},
     };
   }
   if (out.output_type === 'display_data') {
     return {
       type: 'display',
-      data: (out.data as Record<string, string>) ?? {},
+      data: normalizeMimeBundle(out.data as Record<string, unknown> | undefined),
       metadata: (out.metadata as Record<string, unknown>) ?? {},
     };
   }

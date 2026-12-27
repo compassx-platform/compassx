@@ -24,9 +24,9 @@ export default function ConfirmActionModal({
   children,
 }: Props) {
   const colors = {
-    danger:  { icon: '#dc2626', btn: 'var(--color-danger, #dc2626)' },
-    warning: { icon: '#d97706', btn: '#d97706' },
-    info:    { icon: 'var(--color-primary)', btn: 'var(--color-primary)' },
+    danger:  { icon: '#dc2626', btnClass: 'btn btn-danger' },
+    warning: { icon: '#d97706', btnClass: 'btn btn-warning' },
+    info:    { icon: 'var(--color-primary)', btnClass: 'btn btn-primary' },
   }[variant];
 
   const Icon = variant === 'info' ? Info : AlertTriangle;
@@ -91,10 +91,9 @@ export default function ConfirmActionModal({
           </button>
           <button
             type="button"
-            className="btn"
+            className={colors.btnClass}
             onClick={onConfirm}
             disabled={isLoading}
-            style={{ background: colors.btn, color: '#fff' }}
           >
             {isLoading ? `${confirmLabel}…` : confirmLabel}
           </button>

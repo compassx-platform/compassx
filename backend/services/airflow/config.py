@@ -93,8 +93,9 @@ class AirflowSettings(BaseSettings):
     def backend_api_url(self) -> str:
         if self.AIRFLOW_BACKEND_API_URL:
             return self.AIRFLOW_BACKEND_API_URL.rstrip("/")
-        from compassx.lookup import try_resolve_url
-        return try_resolve_url("backend", "http://localhost:8000")
+        from compassx.lookup import try_resolve_url_container
+        from compassx.lookup import container_fallback_url
+        return try_resolve_url_container("backend", container_fallback_url("backend"))
 
     def notebook_runner_image_pull_policy(self) -> str:
         if self.AIRFLOW_NOTEBOOK_RUNNER_IMAGE_PULL_POLICY:

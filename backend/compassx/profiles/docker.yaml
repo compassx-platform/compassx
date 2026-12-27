@@ -25,6 +25,7 @@ compute:
 docker:
   compose_file: deployments/docker-compose/docker-compose.yml
   project_name: compassx
+  ensure_images: true
 
 kubernetes:
   namespace: compassx

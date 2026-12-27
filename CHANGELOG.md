@@ -5,6 +5,14 @@ All notable changes to the CompassX Platform will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.18.7] - 2026-12-27
+
+### Added
+- **Notebook Job `cx://` Volume Access & Task Run Output Viewer**: Added scoped `cx://` session credentials and `fsspec_cx` protocol support inside `airflow-notebook-runner` (`backend/Dockerfile.airflow-notebook`, `backend/requirements-airflow-notebook.txt`, `backend/services/fsspec_cx/cx_protocol.py`), profile-aware container URL resolution (`backend/compassx/lookup.py`, `backend/compassx/runtime/spec_builders.py`), job run task output API (`GET /api/v1/job-executions/...`, `get_task_output.py`), and frontend notebook output viewer (`RunNotebookOutput.tsx`, `RunNotebookOutputPage.tsx`).
+
+### Fixed
+- **Notebook Runner Image Release Automation**: Added `^backend/services/fsspec_cx/` to `.github/workflows/release.yml` `build_notebook_runner` triggers, updated `scripts/apply_image_versions.py` to propagate `airflow-notebook-runner` into `deployments/helm/compassx/values.yaml` (`COMPASSX_NOTEBOOK_JOB_IMAGE`), and hardened the Helm `backend/deployment.yaml` template fallback.
+
 ## [0.18.6] - 2026-12-25
 
 ### Fixed

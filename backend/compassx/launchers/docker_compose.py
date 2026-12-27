@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import subprocess
 from pathlib import Path
 
@@ -174,6 +175,20 @@ class DockerComposeLauncher(Launcher):
                     )
                 progress.update(task, completed=1, description=f"{tag} done")
 
+    def _compose_env(self) -> dict[str, str]:
+        """Inject lookup-resolved addresses that Compose containers need.
+
+        Airflow runs in Docker. In local-dev the backend runs on the host, so
+        the Compose default `http://backend:8000` does not resolve. Lookup
+        already knows the container-reachable backend URL for the active
+        profile.
+        """
+        from compassx.lookup import platform_backend_env
+
+        env = os.environ.copy()
+        env.update(platform_backend_env(container=True))
+        return env
+
     async def _run(self, args: list[str], *, check: bool = True) -> subprocess.CompletedProcess:
         for f in self._compose_files:
             if not f.exists():
@@ -184,7 +199,7 @@ class DockerComposeLauncher(Launcher):
         cmd = self._base_cmd() + args
         logger.info("compose: %s", " ".join(cmd))
         result = await asyncio.to_thread(
-            subprocess.run, cmd, capture_output=True, text=True
+            subprocess.run, cmd, capture_output=True, text=True, env=self._compose_env()
         )
         if check and result.returncode != 0:
             stderr = (result.stderr or "").strip()

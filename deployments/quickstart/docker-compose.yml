@@ -96,7 +96,7 @@ services:
     restart: "no"
 
   jobs-runner-image:
-    image: ghcr.io/compassx-platform/airflow-notebook-runner:v0.18.4
+    image: ghcr.io/compassx-platform/airflow-notebook-runner:v0.18.7
     command: ["python", "-c", "print('CompassX notebook runner image ready')"]
     restart: "no"
 
@@ -106,7 +106,7 @@ services:
     restart: "no"
 
   compute-duckdb-image:
-    image: ghcr.io/compassx-platform/compute-duckdb:v0.18.4
+    image: ghcr.io/compassx-platform/compute-duckdb:v0.18.7
     entrypoint: ["python", "-c", "print('CompassX compute-duckdb image ready')"]
     restart: "no"
 
@@ -130,7 +130,7 @@ services:
       AIRFLOW__API__AUTH_BACKENDS: airflow.api.auth.backend.basic_auth
       AIRFLOW__WEBSERVER__EXPOSE_CONFIG: "true"
       COMPASSX_SYSTEM_DB_URL: postgresql://postgres:postgres@postgres:5432/compassx_system
-      COMPASSX_BACKEND_URL: http://backend:8000
+      COMPASSX_BACKEND_URL: ${COMPASSX_BACKEND_URL:-http://backend:8000}
       COMPASSX_INTERNAL_SECRET: compassx-local-dev-secret
       COMPASSX_DAG_SHARD_COUNT: "1"
     entrypoint: /bin/bash
@@ -199,7 +199,7 @@ services:
       start_period: 30s
 
   backend:
-    image: ghcr.io/compassx-platform/backend:v0.18.6
+    image: ghcr.io/compassx-platform/backend:v0.18.7
     depends_on:
       postgres:
         condition: service_healthy
@@ -227,8 +227,8 @@ services:
       DOCKER_HOST: unix:///var/run/docker.sock
       COMPASSX_SANDBOX_NETWORK: compassx_default
       COMPASSX_GATEWAY_INTERNAL_URL: http://backend:8000/api/v1/ai-gateway/v1
-      COMPASSX_DUCKDB_IMAGE: ghcr.io/compassx-platform/compute-duckdb:v0.18.4
-      COMPASSX_NOTEBOOK_JOB_IMAGE: ghcr.io/compassx-platform/airflow-notebook-runner:v0.18.4
+      COMPASSX_DUCKDB_IMAGE: ghcr.io/compassx-platform/compute-duckdb:v0.18.7
+      COMPASSX_NOTEBOOK_JOB_IMAGE: ghcr.io/compassx-platform/airflow-notebook-runner:v0.18.7
       COMPASSX_SANDBOX_IMAGE: ghcr.io/compassx-platform/compassx-sandbox-host:v0.18.5
     ports:
       - "8000:8000"
@@ -242,7 +242,7 @@ services:
       start_period: 240s
 
   frontend:
-    image: ghcr.io/compassx-platform/frontend:v0.18.6
+    image: ghcr.io/compassx-platform/frontend:v0.18.7
     depends_on:
       backend:
         condition: service_started

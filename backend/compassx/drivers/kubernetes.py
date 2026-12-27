@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import re
 import threading
 from datetime import datetime, timezone
@@ -66,6 +67,32 @@ class KubernetesDriver(ResourceDriver):
         self._ApiException = ApiException
 
     # ── helpers ──────────────────────────────────────────────────────────
+
+    def _resolve_runtime_image(self, image: str) -> str:
+        """Use locally loaded runner images on kubernetes-local.
+
+        kubernetes-local builds and loads compassx-* :latest into minikube.
+        Job specs still default to the published GHCR tag, which would miss
+        those local fixes.
+        """
+        profile = os.environ.get("COMPASSX_PLATFORM_PROFILE", "").strip().lower()
+        compassx_env = os.environ.get("COMPASSX_ENV", "").strip().lower()
+        if profile != "kubernetes-local" and not (
+            compassx_env == "local" and profile != "kubernetes-cloud"
+        ):
+            return image
+        raw_name = image.split("/")[-1].split(":")[0]
+        local_images = {
+            "airflow-notebook-runner": "compassx-airflow-notebook-runner:latest",
+            "compute-duckdb": "compassx-compute-duckdb:latest",
+            "enterprise-gateway": "compassx-enterprise-gateway:latest",
+            "jupyter-server": "compassx-jupyter-server:latest",
+        }
+        local_tag = local_images.get(raw_name)
+        if local_tag and local_tag != image:
+            logger.info("Kubernetes driver: mapped image %s -> local %s", image, local_tag)
+            return local_tag
+        return image
 
     def _deployment_name(self, spec_or_id: RuntimeSpec | str) -> str:
         if isinstance(spec_or_id, str):
@@ -180,7 +207,7 @@ class KubernetesDriver(ResourceDriver):
 
         container = m.V1Container(
             name=spec.runtime_type or "runtime",
-            image=spec.container_image,
+            image=self._resolve_runtime_image(spec.container_image),
             command=list(spec.command) or None,
             args=list(spec.args) or None,
             env=env_vars,

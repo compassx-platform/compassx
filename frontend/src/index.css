@@ -3275,6 +3275,9 @@ button.app-sidebar-link.is-active {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .uc-panel .page-tabs {
@@ -3283,6 +3286,15 @@ button.app-sidebar-link.is-active {
 
 .uc-panel .uc-tab-content {
   padding: 12px 0;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.uc-panel .uc-tab-content:has(> .uc-sample) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 .uc-panel-hero {
@@ -3723,7 +3735,9 @@ button.app-sidebar-link.is-active {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  flex: 1;
   min-height: 0;
+  min-width: 0;
 }
 
 .uc-sample-meta {
@@ -3733,6 +3747,7 @@ button.app-sidebar-link.is-active {
   min-height: 24px;
   font-size: 12px;
   color: var(--color-text-muted);
+  flex-shrink: 0;
 }
 
 .uc-sample-meta-sep {
@@ -3745,16 +3760,19 @@ button.app-sidebar-link.is-active {
 
 .uc-sample-table-wrap {
   width: 100%;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
   overflow: auto;
-  max-height: calc(100vh - 280px);
   border: 1px solid var(--color-border);
   border-radius: 8px;
   background: var(--color-bg);
 }
 
 .uc-sample-table {
-  width: 100%;
-  table-layout: fixed;
+  width: max-content;
+  min-width: 100%;
+  table-layout: auto;
   border-collapse: collapse;
   font-size: 13px;
 }
@@ -3765,6 +3783,8 @@ button.app-sidebar-link.is-active {
   text-align: left;
   border-bottom: 1px solid var(--color-border);
   vertical-align: middle;
+  min-width: 112px;
+  max-width: 420px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3811,7 +3831,8 @@ button.app-sidebar-link.is-active {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
-.uc-sample-index {
+.uc-sample-table th.uc-sample-index,
+.uc-sample-table td.uc-sample-index {
   width: 44px;
   min-width: 44px;
   max-width: 44px;

@@ -1,4 +1,5 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef, useLayoutEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -164,7 +165,7 @@ export default function JobsListPage() {
             </button>
           </div>
         ) : (
-          <div className="admin-table-wrap">
+          <div className="admin-table-wrap jobs-list-table-wrap">
             <table className="admin-table">
               <thead>
                 <tr>
@@ -258,6 +259,24 @@ function JobRow({
   scopedPath: (path: string) => string;
   navigate: (to: string) => void;
 }) {
+  const moreBtnRef = useRef<HTMLButtonElement | null>(null);
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
+
+  useLayoutEffect(() => {
+    if (!overflowOpen || !moreBtnRef.current) {
+      setMenuPos(null);
+      return;
+    }
+    const rect = moreBtnRef.current.getBoundingClientRect();
+    const menuWidth = 160;
+    const menuHeight = 80;
+    const openUp = rect.bottom + menuHeight + 8 > window.innerHeight;
+    setMenuPos({
+      top: openUp ? Math.max(8, rect.top - menuHeight - 4) : rect.bottom + 4,
+      left: Math.max(8, rect.right - menuWidth),
+    });
+  }, [overflowOpen]);
+
   return (
     <tr
       className="table-row-clickable"
@@ -359,11 +378,15 @@ function JobRow({
           )}
           {/* Overflow */}
           <div style={{ position: 'relative' }}>
-            <button className="btn-icon" title="More actions" onClick={onOverflowToggle}>
+            <button ref={moreBtnRef} className="btn-icon" title="More actions" onClick={onOverflowToggle}>
               <MoreHorizontal size={15} />
             </button>
-            {overflowOpen && (
-              <div className="jd-dropdown" style={{ right: 0, minWidth: 160 }}>
+            {overflowOpen && menuPos && createPortal(
+              <div
+                className="jd-dropdown jd-dropdown-portal"
+                style={{ top: menuPos.top, left: menuPos.left, right: 'auto', minWidth: 160 }}
+                onClick={(e) => e.stopPropagation()}
+              >
                 <button className="jd-dropdown-item" onClick={onArchive}>
                   <Archive size={14} /> Archive
                 </button>
@@ -374,7 +397,8 @@ function JobRow({
                 >
                   <Trash2 size={14} /> Delete
                 </button>
-              </div>
+              </div>,
+              document.body,
             )}
           </div>
         </div>

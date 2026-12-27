@@ -1,5 +1,5 @@
-import { useState, useMemo } from 'react';
-import { ChevronLeft, ChevronRight, Calendar } from 'lucide-react';
+import { useState, useMemo, useRef, useEffect, useLayoutEffect } from 'react';
+import { ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Calendar } from 'lucide-react';
 import type { JobRun, TaskDefinition } from '../lib/jobsTypes';
 import { formatDuration } from '../lib/cronUtils';
 
@@ -20,13 +20,69 @@ const STATE_COLORS: Record<string, string> = {
   skipped: '#9ca3af',
 };
 
-const COLUMN_WIDTH = 32;
-const LABEL_COL_WIDTH = 190;
+const LABEL_COL_WIDTH = 168;
+const MAX_COLUMN_WIDTH = 28;
+const MAX_GAP = 6;
+const MAX_BAR_WIDTH = 16;
+const MIN_COLUMN_WIDTH = 7;
+const MIN_GAP = 2;
+const MIN_BAR_WIDTH = 5;
+const COLLAPSED_TASK_ROWS = 5;
+const EXPANDED_TASK_ROWS = 16;
+const CHART_HEIGHT = 92;
+
+const MAX_LAYOUT = {
+  columnWidth: MAX_COLUMN_WIDTH,
+  gap: MAX_GAP,
+  barWidth: MAX_BAR_WIDTH,
+  pillHeight: MAX_BAR_WIDTH,
+};
+
+function packedWidth(runCount: number, columnWidth: number, gap: number) {
+  return runCount * columnWidth + Math.max(0, runCount - 1) * gap;
+}
+
+function layoutForRuns(runCount: number, availableWidth: number) {
+  if (runCount <= 0 || availableWidth <= 0) return MAX_LAYOUT;
+  if (packedWidth(runCount, MAX_COLUMN_WIDTH, MAX_GAP) <= availableWidth) return MAX_LAYOUT;
+
+  const slot = availableWidth / runCount;
+  const gap = Math.max(MIN_GAP, Math.min(MAX_GAP, Math.round(slot * 0.22)));
+  const columnWidth = Math.max(
+    MIN_COLUMN_WIDTH,
+    Math.min(
+      MAX_COLUMN_WIDTH,
+      Math.floor((availableWidth - Math.max(0, runCount - 1) * gap) / runCount),
+    ),
+  );
+  const barWidth = Math.max(
+    MIN_BAR_WIDTH,
+    Math.min(MAX_BAR_WIDTH, columnWidth - (columnWidth >= 14 ? 4 : 2)),
+  );
+  return {
+    columnWidth,
+    gap,
+    barWidth,
+    pillHeight: barWidth,
+  };
+}
 
 export default function JobRunsTimelineChart({ runs, tasks = [], onRunClick }: Props) {
   const [dateFilter, setDateFilter] = useState<string>('');
   const [page, setPage] = useState<number>(0);
-  const pageSize = 30;
+  const [tasksExpanded, setTasksExpanded] = useState(false);
+  const chartAreaRef = useRef<HTMLDivElement | null>(null);
+  const [chartAreaWidth, setChartAreaWidth] = useState(0);
+
+  useLayoutEffect(() => {
+    const node = chartAreaRef.current;
+    if (!node) return;
+    const update = () => setChartAreaWidth(node.clientWidth);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [runs.length]);
 
   const getRunTime = (r: JobRun) => {
     if (r.started_at) return new Date(r.started_at).getTime();
@@ -34,7 +90,6 @@ export default function JobRunsTimelineChart({ runs, tasks = [], onRunClick }: P
     return Date.now();
   };
 
-  // Filter runs by date if set
   const filteredRuns = useMemo(() => {
     let list = [...runs];
     if (dateFilter) {
@@ -43,18 +98,29 @@ export default function JobRunsTimelineChart({ runs, tasks = [], onRunClick }: P
       const filterTime = endOfDay.getTime();
       list = list.filter((r) => getRunTime(r) <= filterTime);
     }
-    // Sort chronological (oldest to newest for timeline chart left to right)
     list.sort((a, b) => getRunTime(a) - getRunTime(b));
     return list;
   }, [runs, dateFilter]);
 
+  const plotWidth = Math.max(0, chartAreaWidth - LABEL_COL_WIDTH - 8);
+  const minSlot = MIN_COLUMN_WIDTH + MIN_GAP;
+  const pageSize = Math.max(
+    30,
+    plotWidth > 0 ? Math.floor((plotWidth + MIN_GAP) / minSlot) : 30,
+  );
   const totalPages = Math.ceil(filteredRuns.length / pageSize) || 1;
+
+  useEffect(() => {
+    if (page > totalPages - 1) setPage(Math.max(0, totalPages - 1));
+  }, [page, totalPages]);
   const visibleRuns = useMemo(() => {
     const start = page * pageSize;
     return filteredRuns.slice(start, start + pageSize);
-  }, [filteredRuns, page]);
+  }, [filteredRuns, page, pageSize]);
+  const layout = layoutForRuns(visibleRuns.length, plotWidth);
+  const taskRowHeight = Math.max(16, layout.pillHeight + 2);
+  const taskRowGap = 3;
 
-  // Determine all task keys to display in matrix
   const taskKeys = useMemo(() => {
     if (tasks.length > 0) return tasks.map((t) => ({ key: t.task_key, name: t.name || t.task_key }));
     const set = new Map<string, string>();
@@ -66,7 +132,12 @@ export default function JobRunsTimelineChart({ runs, tasks = [], onRunClick }: P
     return Array.from(set.entries()).map(([key, name]) => ({ key, name }));
   }, [tasks, runs]);
 
-  // Max duration for scaling bar chart
+  const canToggleTasks = taskKeys.length > COLLAPSED_TASK_ROWS;
+  const visibleTaskRows = tasksExpanded ? EXPANDED_TASK_ROWS : COLLAPSED_TASK_ROWS;
+  const taskViewportHeight = Math.min(taskKeys.length, visibleTaskRows) * taskRowHeight
+    + Math.max(0, Math.min(taskKeys.length, visibleTaskRows) - 1) * taskRowGap;
+  const taskListScrollable = canToggleTasks;
+
   const maxDuration = useMemo(() => {
     const max = Math.max(...visibleRuns.map((r) => r.duration_seconds ?? 0), 10);
     return Math.ceil(max);
@@ -75,26 +146,24 @@ export default function JobRunsTimelineChart({ runs, tasks = [], onRunClick }: P
   if (runs.length === 0) return null;
 
   return (
-    <div className="jd-chart-card" style={{ marginBottom: '1.25rem' }}>
-      {/* Header Controls */}
+    <div className="jd-chart-card jd-chart-card-compact" style={{ marginBottom: '1rem' }}>
       <div className="jd-chart-header">
-        <div className="jd-chart-title" style={{ fontSize: '1rem', fontWeight: 700 }}>Runs</div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
+        <div className="jd-chart-title">Runs</div>
+        <div className="jd-chart-header-controls">
+          <div className="jd-chart-date-filter">
             <span>Started before</span>
-            <div className="search-bar-wrapper" style={{ padding: '3px 8px', maxWidth: 160 }}>
+            <div className="search-bar-wrapper jd-chart-date-input">
               <Calendar size={13} className="search-icon" />
               <input
                 type="date"
                 className="search-input"
-                style={{ fontSize: '0.78rem' }}
                 value={dateFilter}
                 onChange={(e) => { setDateFilter(e.target.value); setPage(0); }}
               />
               {dateFilter && (
                 <button
                   type="button"
-                  style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, color: 'var(--color-text-subtle)', fontSize: '0.75rem' }}
+                  className="jd-chart-date-clear"
                   onClick={() => setDateFilter('')}
                   title="Clear filter"
                 >
@@ -105,10 +174,8 @@ export default function JobRunsTimelineChart({ runs, tasks = [], onRunClick }: P
           </div>
 
           {totalPages > 1 && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>
-                {page + 1} / {totalPages}
-              </span>
+            <div className="jd-chart-pager">
+              <span>{page + 1} / {totalPages}</span>
               <button
                 className="btn btn-secondary btn-sm"
                 disabled={page === 0}
@@ -128,33 +195,24 @@ export default function JobRunsTimelineChart({ runs, tasks = [], onRunClick }: P
         </div>
       </div>
 
-      {/* Main Timeline Chart Area */}
-      <div className="jd-run-chart-shell" style={{ paddingTop: '1rem' }}>
-        <div style={{ overflowX: 'auto', paddingBottom: 8 }}>
-          <div style={{ minWidth: visibleRuns.length * (COLUMN_WIDTH + 8) + LABEL_COL_WIDTH + 40 }}>
-            
-            {/* 1. Dates Header Row */}
-            <div style={{ display: 'flex', alignItems: 'center', marginBottom: 6 }}>
-              {/* Left Spacer */}
+      <div className="jd-run-chart-shell" ref={chartAreaRef}>
+        <div className="jd-run-chart-scroll-x">
+          <div style={{ minWidth: visibleRuns.length * layout.columnWidth + Math.max(0, visibleRuns.length - 1) * layout.gap + LABEL_COL_WIDTH }}>
+            <div className="jd-run-chart-dates">
               <div style={{ width: LABEL_COL_WIDTH, flexShrink: 0 }} />
-
-              {/* Date Columns */}
-              <div style={{ display: 'flex', gap: 8 }}>
+              <div style={{ display: 'flex', gap: layout.gap }}>
                 {visibleRuns.map((run, idx) => {
                   const d = run.started_at ? new Date(run.started_at) : null;
                   const dateStr = d ? d.toLocaleDateString('en-US', { month: 'short', day: '2-digit' }) : '';
-                  const showLabel = idx === 0 || idx % Math.ceil(visibleRuns.length / 6) === 0;
+                  const labelStep = Math.max(1, Math.ceil(52 / Math.max(1, layout.columnWidth + layout.gap)));
+                  const showLabel = idx === 0 || idx % Math.max(labelStep, Math.ceil(visibleRuns.length / 6)) === 0;
                   return (
                     <div
                       key={run.job_run_id}
+                      className="jd-run-chart-date"
                       style={{
-                        width: COLUMN_WIDTH,
-                        textAlign: 'center',
-                        fontSize: '0.72rem',
-                        color: 'var(--color-text-muted)',
-                        whiteSpace: 'nowrap',
+                        width: layout.columnWidth,
                         visibility: showLabel ? 'visible' : 'hidden',
-                        flexShrink: 0,
                       }}
                     >
                       {dateStr}
@@ -164,23 +222,22 @@ export default function JobRunsTimelineChart({ runs, tasks = [], onRunClick }: P
               </div>
             </div>
 
-            {/* 2. Run Total Duration Bar Chart Row */}
-            <div style={{ display: 'flex', alignItems: 'flex-end', marginBottom: 16 }}>
-              {/* Left Y-Axis Title + Duration Ticks */}
-              <div style={{ width: LABEL_COL_WIDTH, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, paddingRight: 12, height: 120 }}>
+            <div className="jd-run-chart-duration">
+              <div className="jd-run-chart-duration-axis" style={{ width: LABEL_COL_WIDTH, height: CHART_HEIGHT }}>
                 <div className="jd-run-chart-axis-title">Run total duration</div>
-                <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', height: '100%', fontSize: '0.72rem', color: 'var(--color-text-subtle)', textAlign: 'right' }}>
+                <div className="jd-run-chart-duration-ticks" style={{ height: CHART_HEIGHT }}>
                   <span>{formatDuration(maxDuration)}</span>
                   <span>{formatDuration(Math.round(maxDuration / 2))}</span>
                   <span>0s</span>
                 </div>
               </div>
 
-              {/* Duration Bars Container with Grid Line background */}
-              <div style={{ display: 'flex', gap: 8, height: 120, alignItems: 'flex-end', position: 'relative', borderLeft: '1px solid var(--color-border)', borderBottom: '1px solid var(--color-border)', paddingLeft: 0 }}>
-                {/* Horizontal Gridlines */}
-                <div style={{ position: 'absolute', left: 0, right: 0, top: 0, borderTop: '1px dashed var(--color-border)', opacity: 0.5, pointerEvents: 'none' }} />
-                <div style={{ position: 'absolute', left: 0, right: 0, top: 60, borderTop: '1px dashed var(--color-border)', opacity: 0.5, pointerEvents: 'none' }} />
+              <div
+                className="jd-run-chart-duration-plot"
+                style={{ display: 'flex', gap: layout.gap, height: CHART_HEIGHT }}
+              >
+                <div className="jd-run-chart-gridline" style={{ top: 0 }} />
+                <div className="jd-run-chart-gridline" style={{ top: CHART_HEIGHT / 2 }} />
 
                 {visibleRuns.map((run) => {
                   const dur = run.duration_seconds ?? 5;
@@ -189,18 +246,17 @@ export default function JobRunsTimelineChart({ runs, tasks = [], onRunClick }: P
                   return (
                     <div
                       key={run.job_run_id}
-                      style={{ width: COLUMN_WIDTH, height: '100%', display: 'flex', justifyContent: 'center', alignItems: 'flex-end', flexShrink: 0 }}
+                      onClick={() => onRunClick(run.job_run_id)}
+                      title={`Run ${run.job_run_id.slice(0, 8)} (${run.state}) - ${formatDuration(dur)}`}
+                      className="jd-run-chart-duration-col"
+                      style={{ width: layout.columnWidth }}
                     >
                       <div
-                        onClick={() => onRunClick(run.job_run_id)}
-                        title={`Run ${run.job_run_id.slice(0, 8)} (${run.state}) - ${formatDuration(dur)}`}
+                        className="jd-run-chart-duration-bar"
                         style={{
-                          width: 22,
+                          width: layout.barWidth,
                           height: `${heightPercent}%`,
-                          background: run.state === 'failed' ? 'repeating-linear-gradient(45deg, #ef4444, #ef4444 6px, #dc2626 6px, #dc2626 12px)' : barColor,
-                          borderRadius: '4px 4px 0 0',
-                          cursor: 'pointer',
-                          transition: 'opacity 0.15s ease, transform 0.15s ease',
+                          background: run.state === 'failed' ? 'repeating-linear-gradient(45deg, #ef4444, #ef4444 5px, #dc2626 5px, #dc2626 10px)' : barColor,
                         }}
                         onMouseEnter={(e) => { e.currentTarget.style.opacity = '0.82'; }}
                         onMouseLeave={(e) => { e.currentTarget.style.opacity = '1'; }}
@@ -211,69 +267,79 @@ export default function JobRunsTimelineChart({ runs, tasks = [], onRunClick }: P
               </div>
             </div>
 
-            {/* 3. Tasks Heatmap Matrix Section */}
             {taskKeys.length > 0 && (
-              <div style={{ display: 'flex', alignItems: 'flex-start', marginTop: 12 }}>
-                {/* Left Y-Axis Title "Tasks" */}
-                <div style={{ width: 28, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', height: taskKeys.length * 24 }}>
-                  <div className="jd-run-chart-task-axis-title">Tasks</div>
-                </div>
+              <>
+                <div className="jd-run-chart-tasks">
+                  <div className="jd-run-chart-task-axis" style={{ height: taskViewportHeight }}>
+                    <div className="jd-run-chart-task-axis-title">Tasks</div>
+                  </div>
 
-                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {taskKeys.map(({ key, name }) => (
-                    <div key={key} style={{ display: 'flex', alignItems: 'center' }}>
-                      {/* Left Task Name Label */}
+                  <div
+                    className={`jd-run-chart-task-list${taskListScrollable ? ' jd-run-chart-task-scroll' : ''}${taskListScrollable && !tasksExpanded ? ' is-collapsed' : ''}`}
+                    style={{
+                      gap: taskRowGap,
+                      maxHeight: taskListScrollable ? taskViewportHeight : undefined,
+                    }}
+                  >
+                    {taskKeys.map(({ key, name }) => (
                       <div
-                        title={name}
-                        style={{
-                          width: LABEL_COL_WIDTH - 28,
-                          flexShrink: 0,
-                          paddingRight: 12,
-                          fontSize: '0.75rem',
-                          color: 'var(--color-text-muted)',
-                          textOverflow: 'ellipsis',
-                          overflow: 'hidden',
-                          whiteSpace: 'nowrap',
-                          textAlign: 'right',
-                        }}
+                        key={key}
+                        className="jd-run-chart-task-row"
+                        style={{ minHeight: taskRowHeight }}
                       >
-                        {name}
-                      </div>
+                        <div
+                          title={name}
+                          className="jd-run-chart-task-name"
+                          style={{ width: LABEL_COL_WIDTH - 22 }}
+                        >
+                          {name}
+                        </div>
 
-                      {/* Task Status Pills row aligned perfectly with columns */}
-                      <div style={{ display: 'flex', gap: 8 }}>
-                        {visibleRuns.map((run) => {
-                          const tr = run.task_runs.find((t) => t.task_key === key);
-                          const pillColor = tr ? (STATE_COLORS[tr.state] ?? '#9ca3af') : 'rgba(156,163,175,0.25)';
-                          return (
-                            <div
-                              key={`${run.job_run_id}-${key}`}
-                              style={{ width: COLUMN_WIDTH, display: 'flex', justifyContent: 'center', flexShrink: 0 }}
-                            >
+                        <div style={{ display: 'flex', gap: layout.gap }}>
+                          {visibleRuns.map((run) => {
+                            const tr = run.task_runs.find((t) => t.task_key === key);
+                            const pillColor = tr ? (STATE_COLORS[tr.state] ?? '#9ca3af') : 'rgba(156,163,175,0.25)';
+                            return (
                               <div
-                                onClick={() => onRunClick(run.job_run_id)}
-                                title={`${name}: ${tr?.state ?? 'not run'}`}
-                                style={{
-                                  width: 22,
-                                  height: 14,
-                                  borderRadius: 4,
-                                  background: pillColor,
-                                  cursor: 'pointer',
-                                  transition: 'transform 0.15s ease',
-                                }}
-                                onMouseEnter={(e) => { e.currentTarget.style.transform = 'scale(1.15)'; }}
-                                onMouseLeave={(e) => { e.currentTarget.style.transform = 'scale(1)'; }}
-                              />
-                            </div>
-                          );
-                        })}
+                                key={`${run.job_run_id}-${key}`}
+                                className="jd-run-chart-task-cell-wrap"
+                                style={{ width: layout.columnWidth }}
+                              >
+                                <div
+                                  onClick={() => onRunClick(run.job_run_id)}
+                                  title={`${name}: ${tr?.state ?? 'not run'}`}
+                                  className="jd-run-chart-task-marker"
+                                  style={{
+                                    width: layout.barWidth,
+                                    height: layout.barWidth,
+                                    background: pillColor,
+                                  }}
+                                  onMouseEnter={(e) => { e.currentTarget.style.transform = 'scale(1.12)'; }}
+                                  onMouseLeave={(e) => { e.currentTarget.style.transform = 'scale(1)'; }}
+                                />
+                              </div>
+                            );
+                          })}
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    ))}
+                  </div>
                 </div>
-              </div>
+                {canToggleTasks && (
+                  <div className="jd-run-chart-task-toggle-wrap">
+                    <button
+                      type="button"
+                      className="jd-run-chart-task-toggle"
+                      onClick={() => setTasksExpanded((open) => !open)}
+                      title={tasksExpanded ? 'Collapse tasks' : 'Expand tasks'}
+                      aria-expanded={tasksExpanded}
+                    >
+                      {tasksExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                    </button>
+                  </div>
+                )}
+              </>
             )}
-
           </div>
         </div>
       </div>

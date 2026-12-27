@@ -96,7 +96,7 @@ services:
     restart: "no"
 
   jobs-runner-image:
-    image: ghcr.io/compassx-platform/airflow-notebook-runner:v0.18.4
+    image: ghcr.io/compassx-platform/airflow-notebook-runner:v0.18.7
     command: ["python", "-c", "print('CompassX notebook runner image ready')"]
     restart: "no"
 
@@ -115,9 +115,11 @@ services:
       AIRFLOW__API__AUTH_BACKENDS: airflow.api.auth.backend.basic_auth
       AIRFLOW__WEBSERVER__EXPOSE_CONFIG: "true"
       COMPASSX_SYSTEM_DB_URL: postgresql://postgres:postgres@postgres:5432/compassx_system
-      COMPASSX_BACKEND_URL: http://backend:8000
+      COMPASSX_BACKEND_URL: ${COMPASSX_BACKEND_URL:-http://backend:8000}
       COMPASSX_INTERNAL_SECRET: compassx-local-dev-secret
       COMPASSX_DAG_SHARD_COUNT: "1"
+    extra_hosts: &airflow-extra-hosts
+      - "host.docker.internal:host-gateway"
     entrypoint: /bin/bash
     command:
       - -c
@@ -136,6 +138,7 @@ services:
       airflow-init:
         condition: service_completed_successfully
     environment: *airflow-env
+    extra_hosts: *airflow-extra-hosts
     ports:
       - "8080:8080"
     volumes:
@@ -155,6 +158,7 @@ services:
       airflow-init:
         condition: service_completed_successfully
     environment: *airflow-env
+    extra_hosts: *airflow-extra-hosts
     volumes:
       - ../../backend/shared/airflow/dags:/opt/airflow/dags:ro
       - ../../data/airflow/logs:/opt/airflow/logs
@@ -177,7 +181,7 @@ services:
       start_period: 30s
 
   backend:
-    image: ghcr.io/compassx-platform/backend:v0.18.6
+    image: ghcr.io/compassx-platform/backend:v0.18.7
     depends_on:
       postgres:
         condition: service_healthy
@@ -202,6 +206,7 @@ services:
       STORAGE_REGION: us-east-1
       REDIS_URL: redis://redis:6379/0
       COMPASSX_ENV: local
+      COMPASSX_NOTEBOOK_JOB_IMAGE: compassx-airflow-notebook-runner:latest
       DOCKER_HOST: unix:///var/run/docker.sock
       COMPASSX_EXTRA_CA_DIR: /usr/local/share/ca-certificates/extra
       COMPASSX_SANDBOX_NETWORK: compassx_default
@@ -225,7 +230,7 @@ services:
       start_period: 240s
 
   metrics:
-    image: ghcr.io/compassx-platform/backend:v0.18.6
+    image: ghcr.io/compassx-platform/backend:v0.18.7
     command: ["python", "-m", "app.metrics"]
     depends_on:
       postgres:
@@ -259,7 +264,7 @@ services:
       - cube-store-data:/cube/data
 
   frontend:
-    image: ghcr.io/compassx-platform/frontend:v0.18.6
+    image: ghcr.io/compassx-platform/frontend:v0.18.7
     depends_on:
       backend:
         condition: service_started

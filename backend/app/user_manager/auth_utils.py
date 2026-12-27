@@ -35,6 +35,7 @@ def create_access_token(
     user_id: str,
     account_id: str,
     account_roles: list[str],
+    ttl_minutes: int | None = None,
 ) -> str:
     now = datetime.now(timezone.utc)
     payload = {
@@ -42,7 +43,7 @@ def create_access_token(
         "account_id": account_id,
         "account_roles": account_roles,
         "iat": now,
-        "exp": now + timedelta(minutes=settings.ACCESS_TOKEN_TTL_MINUTES),
+        "exp": now + timedelta(minutes=ttl_minutes or settings.ACCESS_TOKEN_TTL_MINUTES),
         "type": "access",
     }
     return jwt.encode(payload, settings.JWT_SECRET, algorithm=settings.JWT_ALGORITHM)

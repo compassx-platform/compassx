@@ -1,15 +1,17 @@
 /**
  * Job Detail Page — /jobs/:jobId
- * Tabs: Tasks (graph editor), Runs (history), Schedule, Permissions
+ * Tabs: Tasks (graph editor), Runs (history), Schedule
  */
 import { useState, useCallback, useEffect, useMemo } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   ChevronRight, Play, Pause, RotateCcw, Archive, Trash2,
-  Plus, Save, Upload, MoreVertical, AlertCircle, Pencil,
+  Plus, Save, Upload, MoreVertical, AlertCircle, Pencil, Shield, X,
 } from 'lucide-react';
 import { useScopedNavigate } from '@/lib/appNavigation';
+import { useWorkspaceContext } from '@/lib/workspaceContext';
+import { PermissionsPanel } from '@/modules/governance';
 import { useToast } from '@/lib/toast';
 import { extractApiError } from '@/lib/toast';
 import * as jobsApi from '../lib/jobsApi';
@@ -23,7 +25,7 @@ import ScheduleBuilder from '../components/ScheduleBuilder';
 import ConfirmActionModal from '../components/ConfirmActionModal';
 import JobRunsTimelineChart from '../components/JobRunsTimelineChart';
 
-type Tab = 'runs' | 'tasks' | 'schedule' | 'permissions';
+type Tab = 'runs' | 'tasks' | 'schedule';
 
 export default function JobDetailPage() {
   const { jobId } = useParams<{ jobId: string }>();
@@ -33,7 +35,9 @@ export default function JobDetailPage() {
   const navigate = useScopedNavigate();
 
   const rawTab = searchParams.get('tab');
-  const activeTab: Tab = (rawTab === 'tasks' || rawTab === 'schedule' || rawTab === 'permissions') ? rawTab : 'runs';
+  const activeTab: Tab = (rawTab === 'tasks' || rawTab === 'schedule') ? rawTab : 'runs';
+  const workspace = useWorkspaceContext();
+  const isWorkspaceAdmin = workspace.is_account_admin || workspace.current_user_role === 'workspace_admin';
 
   const handleTabChange = useCallback((id: Tab) => {
     setSearchParams((prev) => {
@@ -51,6 +55,26 @@ export default function JobDetailPage() {
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmRun, setConfirmRun] = useState(false);
+  const [permissionsOpen, setPermissionsOpen] = useState(false);
+
+  useEffect(() => {
+    if (rawTab !== 'permissions') return;
+    setPermissionsOpen(true);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.delete('tab');
+      return next;
+    }, { replace: true });
+  }, [rawTab, setSearchParams]);
+
+  useEffect(() => {
+    if (!permissionsOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPermissionsOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [permissionsOpen]);
 
   // Task editor state
   const [editingTaskKey, setEditingTaskKey] = useState<string | null>(null);
@@ -283,7 +307,7 @@ export default function JobDetailPage() {
           {/* Run now */}
           {job.status !== 'archived' && (
             <button
-              className="btn btn-primary"
+              className="btn btn-primary jd-run-now-btn"
               onClick={() => setConfirmRun(true)}
               disabled={!job.current_version || !schedulerActive}
               title={!job.current_version
@@ -292,14 +316,23 @@ export default function JobDetailPage() {
                   ? 'Waiting for scheduler registration'
                   : 'Run now'}
             >
-              <Play size={14} /> Run now
+              <Play size={12} /> Run now
             </button>
           )}
 
+          <button
+            type="button"
+            className="btn btn-secondary jd-permission-btn"
+            onClick={() => setPermissionsOpen(true)}
+            title="Who can view and run this job"
+          >
+            <Shield size={12} /> Permission
+          </button>
+
           {/* Vertical Three Dots Menu */}
           <div style={{ position: 'relative' }} onClick={(e) => e.stopPropagation()}>
-            <button className="btn-icon" title="More options" onClick={(e) => { e.stopPropagation(); setOverflowOpen(!overflowOpen); }}>
-              <MoreVertical size={16} />
+            <button className="btn-icon jd-run-now-more" title="More options" onClick={(e) => { e.stopPropagation(); setOverflowOpen(!overflowOpen); }}>
+              <MoreVertical size={15} />
             </button>
             {overflowOpen && (
               <div className="jd-dropdown" style={{ right: 0, minWidth: 170 }}>
@@ -376,7 +409,6 @@ export default function JobDetailPage() {
           ['runs',        'Runs'],
           ['tasks',       'Tasks'],
           ['schedule',    'Schedule'],
-          ['permissions', 'Permissions'],
         ] as [Tab, string][]).map(([id, label]) => (
           <button
             key={id}
@@ -551,29 +583,38 @@ export default function JobDetailPage() {
           </div>
         )}
 
-        {/* ── Permissions tab ───────────────────────────────────────────── */}
-        {activeTab === 'permissions' && (
-          <div style={{ flex: 1, overflow: 'auto', padding: '1.25rem 1.5rem', maxWidth: 800 }}>
-            <div style={{
-              background: 'var(--color-surface)', border: '1px solid var(--color-border)',
-              borderRadius: 8, padding: '1.25rem',
-            }}>
-              <div style={{ fontWeight: 600, fontSize: '0.9rem', marginBottom: 6 }}>Job owner</div>
-              <div style={{ fontSize: '0.8125rem', color: 'var(--color-text-muted)', marginBottom: 12 }}>
-                {job.owner_user_id ?? 'Not assigned'}
-              </div>
-              <div style={{
-                padding: '0.75rem', borderRadius: 6,
-                background: 'rgba(245,158,11,0.06)', border: '1px solid rgba(245,158,11,0.2)',
-                fontSize: '0.8rem', color: '#92400e',
-              }}>
-                Fine-grained job permissions (per-user, per-group) will be available in a future release.
-                Currently the job is accessible to all members of the workspace.
-              </div>
-            </div>
-          </div>
-        )}
       </div>
+
+      {permissionsOpen && jobId && (
+        <div className="uc-modal-overlay dbx-perm-overlay" onClick={() => setPermissionsOpen(false)}>
+          <div
+            className="uc-modal gov-permission-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="job-permission-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="uc-modal-header">
+              <h3 id="job-permission-title">Permission Settings</h3>
+              <button
+                type="button"
+                className="uc-icon-btn"
+                aria-label="Close"
+                onClick={() => setPermissionsOpen(false)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <PermissionsPanel
+              securableType="job"
+              name={jobId}
+              label={job?.name || 'Job'}
+              isWorkspaceAdmin={isWorkspaceAdmin}
+              onClose={() => setPermissionsOpen(false)}
+            />
+          </div>
+        </div>
+      )}
 
       {/* ── Modals ──────────────────────────────────────────────────────── */}
 

@@ -11,7 +11,9 @@ COPY requirements-airflow-notebook.txt .
 RUN pip install --no-cache-dir -r requirements-airflow-notebook.txt
 
 RUN mkdir -p /ms-home/notebooks
+COPY services/__init__.py /opt/compassx/services/__init__.py
 COPY services/storage /opt/compassx/services/storage
+COPY services/fsspec_cx /opt/compassx/services/fsspec_cx
 COPY services/compassx_sql /opt/compassx/services/compassx_sql
 COPY scripts/upload_notebook_output.py /opt/compassx/upload_notebook_output.py
 COPY scripts/download_notebook.py /opt/compassx/download_notebook.py
@@ -19,7 +21,13 @@ COPY scripts/download_notebook.py /opt/compassx/download_notebook.py
 ENV PYTHONPATH=/opt/compassx
 ENV IPYTHONDIR=/opt/compassx/.ipython
 RUN mkdir -p /opt/compassx/.ipython/profile_default/startup && \
-    echo "import services.compassx_sql as cx" > /opt/compassx/.ipython/profile_default/startup/00-compassx.py && \
-    echo "try:\n    get_ipython().run_line_magic('load_ext', 'services.compassx_sql')\nexcept:\n    pass" >> /opt/compassx/.ipython/profile_default/startup/00-compassx.py
+    printf '%s\n' \
+      "import services.fsspec_cx" \
+      "import services.compassx_sql as cx" \
+      "try:" \
+      "    get_ipython().run_line_magic('load_ext', 'services.compassx_sql')" \
+      "except Exception:" \
+      "    pass" \
+      > /opt/compassx/.ipython/profile_default/startup/00-compassx.py
 
 CMD ["python", "-c", "print('CompassX notebook runner image ready')"]

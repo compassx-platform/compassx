@@ -192,6 +192,10 @@ class PlatformContainer:
             self.profile, perspective="container"
         )
         rustfs = runtime_registry.get_service("rustfs")
+        from compassx.lookup import try_resolve_url_container
+
+        rustfs_url = try_resolve_url_container("rustfs", f"http://{rustfs.address}")
+        rustfs_endpoint = rustfs_url.split("://", 1)[-1]
         resource_manager = DefaultResourceManager(
             self.driver_registry,
             repository,
@@ -200,9 +204,11 @@ class PlatformContainer:
         return DefaultRuntimeManager(
             resource_manager,
             default_spec_builders(
-                rustfs_endpoint=rustfs.address,
-                rustfs_access_key=os.environ.get("RUSTFS_ACCESS_KEY", "rustfsadmin"),
-                rustfs_secret_key=os.environ.get("RUSTFS_SECRET_KEY", "rustfsadmin"),
+                rustfs_endpoint=rustfs_endpoint,
+                rustfs_access_key=os.environ.get("STORAGE_ACCESS_KEY")
+                or os.environ.get("RUSTFS_ACCESS_KEY", "rustfsadmin"),
+                rustfs_secret_key=os.environ.get("STORAGE_SECRET_KEY")
+                or os.environ.get("RUSTFS_SECRET_KEY", "rustfsadmin"),
                 registry_prefix=os.environ.get("COMPUTE_REGISTRY_PREFIX", ""),
             ),
             repository,

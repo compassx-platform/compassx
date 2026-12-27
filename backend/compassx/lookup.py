@@ -51,13 +51,72 @@ def try_resolve_url(name: str, fallback: str, *, protocol: str | None = None) ->
         return fallback
 
 
+_CONTAINER_FALLBACKS = {
+    "local-dev": {
+        "backend": "http://host.docker.internal:8000",
+        "rustfs": "http://rustfs:9000",
+    },
+    "docker": {
+        "backend": "http://backend:8000",
+        "rustfs": "http://rustfs:9000",
+    },
+    "kubernetes-local": {
+        "backend": "http://compassx-backend.compassx.svc.cluster.local:8000",
+        "rustfs": "http://rustfs.compassx.svc.cluster.local:9000",
+    },
+    "kubernetes-cloud": {
+        "backend": "http://compassx-backend.compassx.svc.cluster.local:8000",
+        "rustfs": "http://rustfs.compassx.svc.cluster.local:9000",
+    },
+}
+
+
+def container_fallback_url(name: str, fallback: str | None = None) -> str:
+    """Return a container-reachable URL when the registry cannot resolve *name*."""
+    profile = os.environ.get("COMPASSX_PLATFORM_PROFILE", "local-dev")
+    mapped = _CONTAINER_FALLBACKS.get(profile, {}).get(name)
+    if mapped:
+        return mapped
+    if fallback:
+        return fallback
+    if name == "backend":
+        return "http://host.docker.internal:8000"
+    return fallback or ""
+
+
+def _container_reachable_env_url(name: str) -> str | None:
+    """Prefer deployment env URLs that containers can already reach."""
+    raw = ""
+    if name == "backend":
+        raw = os.environ.get("COMPASSX_BACKEND_URL", "")
+    elif name == "rustfs":
+        raw = (
+            os.environ.get("STORAGE_ENDPOINT")
+            or os.environ.get("RUSTFS_INTERNAL_ENDPOINT")
+            or os.environ.get("RUSTFS_ENDPOINT")
+            or ""
+        )
+    raw = raw.strip()
+    if not raw:
+        return None
+    url = raw if raw.startswith(("http://", "https://")) else f"http://{raw}"
+    host = url.split("://", 1)[1].split("/", 1)[0].split(":")[0]
+    if host in {"localhost", "127.0.0.1"}:
+        return None
+    return url.rstrip("/")
+
+
 def try_resolve_url_container(name: str, fallback: str) -> str:
     """Resolve from container perspective — for URLs injected into pods/kernels.
 
     In kubernetes mode this returns the cluster-internal DNS URL.
     In docker mode this returns the docker-network hostname.
-    Falls back to *fallback* if the registry is not configured.
+    Falls back to a profile-aware container URL if the registry is not configured.
     """
+    env_url = _container_reachable_env_url(name)
+    if env_url:
+        return env_url
+    resolved_fallback = container_fallback_url(name, fallback)
     try:
         from compassx.registry import YamlServiceRegistry, load_profile
 
@@ -72,7 +131,7 @@ def try_resolve_url_container(name: str, fallback: str) -> str:
             return endpoint.base_url.replace(endpoint.host, host_gateway, 1)
         return endpoint.base_url
     except (ServiceNotFoundError, Exception):  # noqa: BLE001
-        return fallback
+        return resolved_fallback
 
 
 def platform_backend_env(*, container: bool) -> dict[str, str]:
@@ -83,7 +142,7 @@ def platform_backend_env(*, container: bool) -> dict[str, str]:
     callers get the address a process on this machine can use.
     """
     if container:
-        url = try_resolve_url_container("backend", "http://host.docker.internal:8000")
+        url = try_resolve_url_container("backend", container_fallback_url("backend"))
     else:
         url = try_resolve_url("backend", "http://localhost:8000")
     return {"COMPASSX_BACKEND_URL": url}

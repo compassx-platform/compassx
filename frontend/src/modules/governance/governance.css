@@ -402,6 +402,7 @@
 
 .gov-permission-dialog.uc-modal {
   width: min(680px, 94vw);
+  min-height: 320px;
   max-height: 86vh;
   padding: 0;
   gap: 0;
@@ -410,6 +411,22 @@
   overflow: auto;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
   background: #ffffff;
+}
+
+.gov-permission-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 240px;
+  padding: 32px 20px;
+  color: #5c5c5c;
+  font-size: 13px;
+}
+
+.gov-permission-loading .spin {
+  color: #2272b4;
 }
 
 .gov-permission-dialog .uc-modal-header {

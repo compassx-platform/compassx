@@ -35,6 +35,7 @@ from app.jobs.interfaces import SchedulerGateway
 from app.jobs.run.application.airflow_task_state import airflow_task_state as airflow_task_state_action
 from app.jobs.run.application.cancel_run import cancel_run as cancel_run_action
 from app.jobs.run.application.get_run import get_run as get_run_action
+from app.jobs.run.application.get_task_output import get_task_output as get_task_output_action
 from app.jobs.run.application.list_runs import list_runs as list_runs_action
 from app.jobs.run.application.rerun import rerun as rerun_action
 from app.jobs.run.application.retry_task import retry_task as retry_task_action
@@ -224,6 +225,16 @@ def get_run(
     guard: Guard = Depends(get_guard),
 ):
     return get_run_action(run_id, db, guard)
+
+
+@run_router.get("/{run_id}/tasks/{task_key}/output")
+def get_task_output(
+    run_id: str,
+    task_key: str,
+    db: Session = Depends(get_system_db),
+    guard: Guard = Depends(get_guard),
+):
+    return get_task_output_action(run_id, task_key, db, guard)
 
 
 @run_router.post("/{run_id}/cancel", response_model=JobRunOut)

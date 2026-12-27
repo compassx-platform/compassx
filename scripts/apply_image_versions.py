@@ -97,6 +97,7 @@ def main() -> None:
     values_text = values.read_text(encoding="utf-8")
     for image in ("backend", "frontend", "enterprise-gateway"):
         values_text = replace_helm_tag(values_text, image, versions[image])
+    values_text = replace_image(values_text, "airflow-notebook-runner", versions["airflow-notebook-runner"])
     write_if_changed(values, values_text)
 
     replacements = {

@@ -78,7 +78,7 @@ jobs:
             fi
 
             # 2. Notebook Runner
-            if echo "$CHANGED_FILES" | grep -qE "^backend/Dockerfile\.airflow-notebook|^backend/requirements-airflow-notebook\.txt|^backend/services/storage/|^backend/services/compassx_sql/|^backend/scripts/upload_notebook_output\.py|^backend/scripts/download_notebook\.py"; then
+            if echo "$CHANGED_FILES" | grep -qE "^backend/Dockerfile\.airflow-notebook|^backend/requirements-airflow-notebook\.txt|^backend/services/storage/|^backend/services/fsspec_cx/|^backend/services/compassx_sql/|^backend/scripts/upload_notebook_output\.py|^backend/scripts/download_notebook\.py"; then
               echo "build_notebook_runner=true" >> "$GITHUB_OUTPUT"
             else
               echo "build_notebook_runner=false" >> "$GITHUB_OUTPUT"

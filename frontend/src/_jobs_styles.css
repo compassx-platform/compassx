@@ -27,7 +27,27 @@
 .btn.btn-danger { background: var(--color-danger); color: #fff; }
 .btn.btn-danger:hover:not(:disabled) { opacity: 0.88; }
 
+.btn.btn-warning { background: #d97706; color: #fff; }
+.btn.btn-warning:hover:not(:disabled) { opacity: 0.88; }
+
 .btn.btn-sm { padding: 0.25rem 0.6rem; font-size: 0.75rem; }
+
+.btn.btn-primary.jd-run-now-btn {
+  height: 26px;
+  min-height: 26px;
+  padding: 0 10px;
+  font-size: 0.75rem;
+  border-radius: 4px;
+  gap: 4px;
+}
+.btn.btn-secondary.jd-permission-btn {
+  height: 26px;
+  min-height: 26px;
+  padding: 0 10px;
+  font-size: 0.75rem;
+  border-radius: 4px;
+  gap: 4px;
+}
 
 /* Icon-only button */
 .btn-icon {
@@ -40,6 +60,10 @@
 }
 .btn-icon:hover { background: var(--color-surface-hover); border-color: var(--color-border); color: var(--color-text); }
 .btn-icon:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-icon.jd-run-now-more {
+  width: 26px;
+  height: 26px;
+}
 .btn-icon.btn-icon-muted { color: var(--color-text-subtle); }
 .btn-icon.btn-icon-danger:hover { color: var(--color-danger); border-color: var(--color-danger-bg); background: var(--color-danger-bg); }
 
@@ -68,6 +92,9 @@
 .admin-table-wrap {
   background: var(--color-surface); border: 1px solid var(--color-border);
   border-radius: var(--radius-lg); overflow: hidden;
+}
+.jobs-list-table-wrap {
+  overflow: visible;
 }
 .admin-table { width: 100%; border-collapse: collapse; font-size: 0.8125rem; }
 .admin-table th {
@@ -257,6 +284,10 @@ textarea.form-input { resize: vertical; min-height: 72px; }
   min-width: 160px; overflow: hidden;
   animation: fadeIn 0.12s ease-out;
 }
+.jd-dropdown.jd-dropdown-portal {
+  position: fixed;
+  z-index: 80;
+}
 .jd-dropdown-item {
   display: flex; align-items: center; gap: 8px;
   padding: 0.5rem 0.875rem; font-size: 0.8125rem; font-family: var(--font-family);
@@ -357,11 +388,51 @@ textarea.form-input { resize: vertical; min-height: 72px; }
   background: var(--color-surface); border: 1px solid var(--color-border);
   border-radius: var(--radius-lg); padding: 1rem 1.25rem;
 }
+.jd-chart-card-compact {
+  padding: 0.75rem 1rem 0.7rem;
+}
 .jd-chart-header {
   display: flex; align-items: center; justify-content: space-between;
   margin-bottom: 0.75rem;
 }
+.jd-chart-card-compact .jd-chart-header {
+  margin-bottom: 0.4rem;
+}
 .jd-chart-title { font-size: 0.8125rem; font-weight: 600; color: var(--color-text); }
+.jd-chart-card-compact .jd-chart-title {
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+.jd-chart-header-controls,
+.jd-chart-date-filter,
+.jd-chart-pager {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.jd-chart-header-controls { gap: 10px; }
+.jd-chart-date-filter {
+  gap: 6px;
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+.jd-chart-date-input {
+  padding: 2px 8px;
+  max-width: 150px;
+}
+.jd-chart-date-input .search-input { font-size: 0.75rem; }
+.jd-chart-date-clear {
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+  color: var(--color-text-subtle);
+  font-size: 0.75rem;
+}
+.jd-chart-pager span {
+  font-size: 0.72rem;
+  color: var(--color-text-muted);
+}
 .jd-chart-legend { display: flex; align-items: center; gap: 12px; }
 .jd-legend-item { display: flex; align-items: center; gap: 4px; font-size: 0.72rem; color: var(--color-text-muted); }
 .jd-legend-dot { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; }
@@ -379,7 +450,112 @@ textarea.form-input { resize: vertical; min-height: 72px; }
 
 .jd-run-chart-shell {
   overflow-x: auto;
-  padding-top: 2.25rem;
+  padding-top: 0.35rem;
+}
+.jd-run-chart-scroll-x {
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+.jd-run-chart-dates {
+  display: flex;
+  align-items: center;
+  margin-bottom: 4px;
+}
+.jd-run-chart-date {
+  text-align: center;
+  font-size: 0.68rem;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.jd-run-chart-duration {
+  display: flex;
+  align-items: flex-end;
+  margin-bottom: 8px;
+}
+.jd-run-chart-duration-axis {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-right: 10px;
+}
+.jd-run-chart-duration-ticks {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  font-size: 0.68rem;
+  color: var(--color-text-subtle);
+  text-align: right;
+}
+.jd-run-chart-duration-plot {
+  align-items: flex-end;
+  position: relative;
+  border-left: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
+}
+.jd-run-chart-gridline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px solid var(--color-border);
+  opacity: 0.55;
+  pointer-events: none;
+}
+.jd-run-chart-duration-col {
+  height: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.jd-run-chart-duration-bar {
+  border-radius: 3px 3px 0 0;
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+.jd-run-chart-tasks {
+  display: flex;
+  align-items: flex-start;
+  margin-top: 6px;
+}
+.jd-run-chart-task-axis {
+  width: 22px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.jd-run-chart-task-list {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.jd-run-chart-task-row {
+  display: flex;
+  align-items: center;
+}
+.jd-run-chart-task-name {
+  flex-shrink: 0;
+  padding-right: 10px;
+  font-size: 0.72rem;
+  color: var(--color-text-muted);
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  text-align: left;
+}
+.jd-run-chart-task-cell-wrap {
+  display: flex;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.jd-run-chart-task-marker {
+  border-radius: 2px;
+  cursor: pointer;
+  transition: transform 0.15s ease;
 }
 
 .jd-run-chart-body {
@@ -473,6 +649,74 @@ textarea.form-input { resize: vertical; min-height: 72px; }
   top: 3px;
   height: 18px;
   border-radius: 4px;
+}
+
+.jd-run-chart-task-axis-title {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-size: 0.82rem;
+  color: var(--color-text-muted);
+  letter-spacing: 0.01em;
+}
+
+.jd-run-chart-task-scroll {
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 2px;
+  scrollbar-width: none;
+  scrollbar-color: transparent transparent;
+}
+.jd-run-chart-task-scroll::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+.jd-run-chart-task-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.jd-run-chart-task-scroll::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 4px;
+}
+.jd-run-chart-task-scroll:hover {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+.jd-run-chart-task-scroll:hover::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.jd-run-chart-task-scroll:hover::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+}
+.jd-run-chart-task-scroll::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+.jd-run-chart-task-scroll.is-collapsed {
+  mask-image: linear-gradient(to bottom, #000 0%, #000 calc(100% - 14px), transparent 100%);
+}
+
+.jd-run-chart-task-toggle-wrap {
+  display: flex;
+  justify-content: center;
+  margin-top: 6px;
+}
+
+.jd-run-chart-task-toggle {
+  width: 28px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.jd-run-chart-task-toggle:hover {
+  color: var(--color-text);
+  border-color: var(--color-text-subtle);
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════

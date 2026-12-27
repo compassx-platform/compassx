@@ -11,6 +11,35 @@ from .credential_cache import CredentialCache
 logger = logging.getLogger(__name__)
 
 
+def _is_localhost_url(url: str) -> bool:
+    return url.startswith(
+        ("http://localhost", "https://localhost", "http://127.0.0.1", "https://127.0.0.1")
+    )
+
+
+def _rewrite_localhost_url(url: str, injected: str | None) -> str:
+    """Rewrite a host-local URL so a container or pod can reach the service."""
+    if not url or not _is_localhost_url(url):
+        return url
+    if injected:
+        rewritten = injected if injected.startswith(("http://", "https://")) else f"http://{injected}"
+        if not _is_localhost_url(rewritten):
+            return rewritten
+    try:
+        from compassx.lookup import try_resolve_url_container
+        service = "backend" if ":8000" in url else "rustfs"
+        resolved = try_resolve_url_container(service, url)
+        if resolved and not _is_localhost_url(resolved):
+            return resolved
+    except Exception:
+        pass
+    profile = os.environ.get("COMPASSX_PLATFORM_PROFILE", "local-dev")
+    if profile in {"kubernetes-local", "kubernetes-cloud"}:
+        return url
+    host_gateway = os.environ.get("COMPASSX_HOST_GATEWAY", "host.docker.internal")
+    return url.replace("localhost", host_gateway).replace("127.0.0.1", host_gateway)
+
+
 def _fsspec_mode_to_cx_mode(mode: str) -> str:
     """Map fsspec mode string to cx mode for credential resolution.
 
@@ -96,9 +125,11 @@ class CXFileSystem(AbstractFileSystem):
             or os.environ.get("JUPYTER_TOKEN")
         )
         catalog_url = os.environ.get("KERNEL_CATALOG_API_URL") or os.environ.get("CATALOG_API_URL")
-        if catalog_url and catalog_url.startswith(("http://localhost", "https://localhost", "http://127.0.0.1", "https://127.0.0.1")):
-            from compassx.lookup import try_resolve_url_container
-            catalog_url = try_resolve_url_container("backend", "http://localhost:8000") + "/api/v1/catalog"
+        if catalog_url and _is_localhost_url(catalog_url):
+            backend_url = os.environ.get("COMPASSX_BACKEND_URL")
+            catalog_url = _rewrite_localhost_url(catalog_url, backend_url)
+            if catalog_url and not catalog_url.rstrip("/").endswith("/api/v1/catalog"):
+                catalog_url = catalog_url.rstrip("/") + "/api/v1/catalog"
 
         if not session_token or not catalog_url:
             logger.warning(
@@ -160,15 +191,11 @@ class CXFileSystem(AbstractFileSystem):
 
             cred = credential["scoped_credential"]
             endpoint_url = cred.get("endpoint_url")
-            if endpoint_url and endpoint_url.startswith(("http://localhost", "https://localhost", "http://127.0.0.1", "https://127.0.0.1")):
-                try:
-                    from compassx.lookup import try_resolve_url_container
-                    endpoint_url = try_resolve_url_container("rustfs", endpoint_url)
-                except Exception:
-                    pass
-                if endpoint_url.startswith(("http://localhost", "https://localhost", "http://127.0.0.1", "https://127.0.0.1")):
-                    host_gateway = os.environ.get("COMPASSX_HOST_GATEWAY", "host.docker.internal")
-                    endpoint_url = endpoint_url.replace("localhost", host_gateway).replace("127.0.0.1", host_gateway)
+            if endpoint_url:
+                endpoint_url = _rewrite_localhost_url(
+                    endpoint_url,
+                    os.environ.get("RUSTFS_INTERNAL_ENDPOINT") or os.environ.get("STORAGE_ENDPOINT"),
+                )
 
             return s3fs.S3FileSystem(
                 anon=False,

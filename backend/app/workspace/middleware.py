@@ -326,11 +326,14 @@ def _product_api_requires_workspace(path: str) -> bool:
     """Product APIs under /api/v1 require the workspace gate.
 
     Login, setup, invites, and the signed Airflow callback stay open because
-    they authenticate with their own credential.
+    they authenticate with their own credential. Job execution routes do the
+    same with a one-time execution token, which is not a workspace session.
     """
     if not path.startswith("/api/v1/"):
         return False
     if path.startswith("/api/v1/webhooks/") or path.startswith("/api/v1/internal/"):
+        return False
+    if path.startswith("/api/v1/job-executions/"):
         return False
     # The portal sign-in screen reads the company logo before a session exists.
     if path.startswith("/api/v1/portal/branding/"):

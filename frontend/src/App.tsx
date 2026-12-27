@@ -51,6 +51,7 @@ import DashboardEditorPage from '@/modules/dashboards/pages/DashboardEditorPage'
 import JobsListPage from '@/modules/jobs/pages/JobsListPage';
 import JobDetailPage from '@/modules/jobs/pages/JobDetailPage';
 import RunDetailPage from '@/modules/jobs/pages/RunDetailPage';
+import RunNotebookOutputPage from '@/modules/jobs/pages/RunNotebookOutputPage';
 import IngestionConnectionsPage from '@/modules/ingestion/pages/ConnectionsPage';
 import IngestionConnectionDetailPage from '@/modules/ingestion/pages/ConnectionDetailPage';
 import IngestionJobConfigsPage from '@/modules/ingestion/pages/JobConfigsPage';
@@ -379,6 +380,7 @@ export default function App() {
                   <Route path="jobs" element={<JobsListPage />} />
                   <Route path="jobs/:jobId" element={<JobDetailPage />} />
                   <Route path="jobs/:jobId/runs/:runId" element={<RunDetailPage />} />
+                  <Route path="jobs/:jobId/runs/:runId/notebook" element={<RunNotebookOutputPage />} />
                   {/* API Ingestion */}
                   <Route path="ingestion/connections" element={<IngestionConnectionsPage />} />
                   <Route path="ingestion/connections/:connectionId" element={<IngestionConnectionDetailPage />} />

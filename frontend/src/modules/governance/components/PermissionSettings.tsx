@@ -7,7 +7,7 @@
  */
 import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Bot, User as UserIcon, Users } from 'lucide-react';
+import { Bot, Loader2, User as UserIcon, Users } from 'lucide-react';
 
 import { useToast } from '@/lib/toast';
 
@@ -148,7 +148,12 @@ export default function PermissionSettings({
   };
 
   if (isLoadingAccess || vocabulary.isLoading || (canManage && grants.isLoading)) {
-    return <p className="gov-quiet">Loading permissions…</p>;
+    return (
+      <div className="gov-permission-loading" role="status" aria-live="polite">
+        <Loader2 size={22} className="spin" />
+        <span>Loading permissions…</span>
+      </div>
+    );
   }
 
   if (levels.length === 0) {

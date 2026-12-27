@@ -35,10 +35,26 @@ import os
 SPARK_IMAGE = "apache/spark:3.5.0"
 FLINK_IMAGE = "flink:1.18-scala_2.12"
 RAY_IMAGE = "rayproject/ray:2.9.0"
-DUCKDB_IMAGE = os.environ.get("COMPASSX_DUCKDB_IMAGE", "ghcr.io/compassx-platform/compute-duckdb:v0.18.4")
-NOTEBOOK_JOB_IMAGE = os.environ.get("COMPASSX_NOTEBOOK_JOB_IMAGE", "ghcr.io/compassx-platform/airflow-notebook-runner:v0.18.4")
+DUCKDB_IMAGE = os.environ.get("COMPASSX_DUCKDB_IMAGE", "ghcr.io/compassx-platform/compute-duckdb:v0.18.7")
+NOTEBOOK_JOB_IMAGE = os.environ.get("COMPASSX_NOTEBOOK_JOB_IMAGE", "ghcr.io/compassx-platform/airflow-notebook-runner:v0.18.7")
 
 DUCKDB_VALID_PROFILES = {"local", "cloud-xs", "cloud-s"}
+
+
+def _backend_runs_on_host() -> bool:
+    """Host-path service mounts only work when the backend process is on the host."""
+    try:
+        from compassx.models import ServiceMode
+        from compassx.registry import load_profile
+
+        backend = load_profile().services.get("backend")
+        return bool(backend and backend.mode == ServiceMode.LOCAL)
+    except Exception:
+        profile = os.environ.get("COMPASSX_PLATFORM_PROFILE", "").strip().lower()
+        runtime = os.environ.get("COMPASSX_BACKEND_RUNTIME", "").strip().lower()
+        if profile in {"docker", "kubernetes-local", "kubernetes-cloud"} or runtime == "pod":
+            return False
+        return profile in {"", "local-dev"}
 
 
 class BaseSpecBuilder(ABC):
@@ -156,7 +172,7 @@ class BaseSpecBuilder(ABC):
 
         profile_id = options.get("profile_id", "")
         volumes = []
-        if env == "local":
+        if _backend_runs_on_host():
             backend_services = Path(__file__).resolve().parents[2] / "services"
             if not backend_services.is_dir():
                 backend_services = Path(__file__).resolve().parents[1] / "services"

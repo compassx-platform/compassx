@@ -110,3 +110,22 @@ export async function retryTask(runId: string, taskKey: string): Promise<JobRun>
   const res = await api.post(`${RUN_BASE}/${runId}/tasks/${encodeURIComponent(taskKey)}/retry`);
   return res.data;
 }
+
+export interface TaskRunOutput {
+  task_key: string;
+  try_number: number;
+  state: string;
+  execution_ref?: string | null;
+  output_uri?: string | null;
+  logs?: string | null;
+  error?: string | null;
+  notebook?: {
+    cells?: Array<Record<string, unknown>>;
+    [key: string]: unknown;
+  } | null;
+}
+
+export async function getTaskOutput(runId: string, taskKey: string): Promise<TaskRunOutput> {
+  const res = await api.get(`${RUN_BASE}/${runId}/tasks/${encodeURIComponent(taskKey)}/output`);
+  return res.data;
+}

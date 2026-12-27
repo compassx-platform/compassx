@@ -46,7 +46,7 @@ function TaskNode({ data, selected }: NodeProps) {
   return (
     <div
       className={`db-node ${isEditor ? 'db-node-editor' : ''} ${selected ? 'db-node-selected' : ''}`}
-      style={{ borderTop: `3px solid ${stateColor}`, cursor: isEditor ? 'pointer' : 'default' }}
+      style={{ borderTop: `3px solid ${stateColor}`, cursor: 'pointer' }}
     >
       <Handle type="target" position={Position.Left} className="db-handle db-handle-target" />
 
@@ -208,8 +208,8 @@ export default function TaskGraphCanvas({
   }, [tasksKey, taskRunsKey]);
 
   const onNodeClick = useCallback((_: React.MouseEvent, node: Node) => {
-    if (isEditor && onClickRef.current) onClickRef.current(node.id);
-  }, [isEditor]);
+    if (onClickRef.current) onClickRef.current(node.id);
+  }, []);
 
   if (tasks.length === 0) {
     return (
@@ -252,7 +252,7 @@ export default function TaskGraphCanvas({
         fitViewOptions={{ padding: 1.4, maxZoom: 0.75 }}
         nodesDraggable={isEditor}
         nodesConnectable={false}
-        elementsSelectable={isEditor}
+        elementsSelectable={isEditor || !!onTaskClick}
         panOnDrag
         zoomOnScroll
         minZoom={0.2}
