@@ -182,6 +182,12 @@
         { "title": "Test cases", "slug": "portal/test-cases" }
       ]
     },
+    { "title": "AgentX", "items": [
+        { "title": "Overview", "slug": "agentx" },
+        { "title": "Screen", "slug": "agentx/screen" },
+        { "title": "Test cases", "slug": "agentx/test-cases" }
+      ]
+    },
     { "title": "AI Gateway", "items": [
         { "title": "Overview", "slug": "ai-gateway" },
         { "title": "Providers", "slug": "ai-gateway/providers" },

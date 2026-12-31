@@ -4,7 +4,7 @@ The portal screen is `PortalPage` in `frontend/src/modules/portal`. The shell si
 
 ## Who sees Portal
 
-`AppShell` shows the app switcher from the current role. An account admin, a workspace admin, or a workspace developer sees Platform, Apps, and Portal. Any other member sees only Portal.
+`AppShell` shows the app switcher from the current role. An account admin, a workspace admin, or a workspace developer sees Platform, Apps, Portal, and AgentX. Any other member sees only Portal.
 
 A workspace admin is an account admin, or a workspace role `workspace_admin` or `admin`. Account admin is `account_role` `account_admin`, `is_account_admin`, or `workspaceCtx.is_account_admin`.
 

@@ -63,11 +63,19 @@ import AppsHomePage from '@/modules/apps/pages/AppsHomePage';
 import AppDetailPage from '@/modules/apps/pages/AppDetailPage';
 import PortalPage from '@/modules/portal/pages/PortalPage';
 import PortalSettingsPage from '@/modules/portal/pages/PortalSettingsPage';
+import AgentXHomePage from '@/modules/agentx/pages/AgentXHomePage';
+import AgentXChannelsPage from '@/modules/agentx/pages/AgentXChannelsPage';
+import AgentXTasksPage from '@/modules/agentx/pages/AgentXTasksPage';
+import AgentXBriefsPage from '@/modules/agentx/pages/AgentXBriefsPage';
+import AgentXRoutinesPage from '@/modules/agentx/pages/AgentXRoutinesPage';
+import AgentXSettingsPage from '@/modules/agentx/pages/AgentXSettingsPage';
 import WorkspaceSettingsPage from '@/pages/workspace/WorkspaceSettingsPage';
 import PreviewsPage from '@/pages/workspace/PreviewsPage';
 import AIGatewayPage from '@/modules/ai_gateway/pages/AIGatewayPage';
-import { DEFAULT_APP_ID, isAppId, normalizeAppId, stripAppScope, getDefaultPathForApp, useCurrentAppId } from '@/lib/appNavigation';
+import { DEFAULT_APP_ID, isAppId, normalizeAppId, stripAppScope, getDefaultPathForApp, useCurrentAppId, isPathAllowedForApp, isAgentXOnlyPath, canAccessAgentX } from '@/lib/appNavigation';
 import { useMyWorkspaces } from '@/lib/workspaceApi';
+import { useWorkspaceContext } from '@/lib/workspaceContext';
+import { useMe } from '@/lib/userManagerApi';
 
 // ── Heavy chart-heavy modules (lazy loaded to optimize federation bundle) ─────
 const SqlWarehousePage = lazy(() => import('@/modules/sql_warehouse/SqlWarehousePage'));
@@ -216,7 +224,27 @@ function WorkspaceHomePage() {
   if (appId === 'portal') {
     return <PortalPage />;
   }
+  if (appId === 'agentx') {
+    return <AgentXHomePage />;
+  }
   return <LandingPage />;
+}
+
+function AppSettingsPage() {
+  const appId = useCurrentAppId();
+  if (appId === 'agentx') {
+    return <AgentXSettingsPage />;
+  }
+  return <WorkspaceSettingsPage />;
+}
+
+function AgentXScreen({ children }: React.PropsWithChildren) {
+  const appId = useCurrentAppId();
+  const { workspaceSlug } = useParams<{ workspaceSlug: string }>();
+  if (appId !== 'agentx') {
+    return <Navigate to={`/w/${workspaceSlug}/${appId}${getDefaultPathForApp(appId)}`} replace />;
+  }
+  return <>{children}</>;
 }
 
 function LegacyAgentsRedirect() {
@@ -247,15 +275,39 @@ function AppHomeRedirect() {
 function AppScopeGuard() {
   const location = useLocation();
   const { workspaceSlug, appId } = useParams<{ workspaceSlug: string; appId: string }>();
+  const workspaceCtx = useWorkspaceContext();
+  const { data: me, isLoading: meLoading } = useMe();
 
-  if (isAppId(appId)) return <AppShell />;
-
-  const normalizedAppId = normalizeAppId(appId);
-  if (normalizedAppId) {
-    const scopedPath = stripAppScope(location.pathname);
-    return <Navigate to={`/w/${workspaceSlug}/${normalizedAppId}${scopedPath}${location.search}${location.hash}`} replace />;
+  if (!isAppId(appId)) {
+    const normalizedAppId = normalizeAppId(appId);
+    if (normalizedAppId) {
+      const scopedPath = stripAppScope(location.pathname);
+      return <Navigate to={`/w/${workspaceSlug}/${normalizedAppId}${scopedPath}${location.search}${location.hash}`} replace />;
+    }
+    return <Navigate to={`/w/${workspaceSlug}/${DEFAULT_APP_ID}`} replace />;
   }
-  return <Navigate to={`/w/${workspaceSlug}/${DEFAULT_APP_ID}`} replace />;
+
+  const scopedPath = stripAppScope(location.pathname);
+
+  if (appId === 'agentx') {
+    if (!canAccessAgentX(null, workspaceCtx) && meLoading) {
+      return (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', background: 'var(--color-bg)' }}>
+          <Loader2 size={24} className="spin" style={{ color: 'var(--color-text-muted)' }} />
+        </div>
+      );
+    }
+    if (!canAccessAgentX(me, workspaceCtx)) {
+      return <Navigate to={`/w/${workspaceSlug}/portal${getDefaultPathForApp('portal')}`} replace />;
+    }
+    if (scopedPath !== '/' && !isPathAllowedForApp('agentx', scopedPath)) {
+      return <Navigate to={`/w/${workspaceSlug}/agentx${getDefaultPathForApp('agentx')}`} replace />;
+    }
+  } else if (isAgentXOnlyPath(scopedPath)) {
+    return <Navigate to={`/w/${workspaceSlug}/${appId}${getDefaultPathForApp(appId)}`} replace />;
+  }
+
+  return <AppShell />;
 }
 
 function AutoTokenRefresh() {
@@ -312,6 +364,10 @@ export default function App() {
                 <Route path=":appId" element={<AppScopeGuard />}>
                   <Route index element={<AppHomeRedirect />} />
                   <Route path="home" element={<WorkspaceHomePage />} />
+                  <Route path="channels" element={<AgentXScreen><AgentXChannelsPage /></AgentXScreen>} />
+                  <Route path="tasks" element={<AgentXScreen><AgentXTasksPage /></AgentXScreen>} />
+                  <Route path="briefs" element={<AgentXScreen><AgentXBriefsPage /></AgentXScreen>} />
+                  <Route path="routines" element={<AgentXScreen><AgentXRoutinesPage /></AgentXScreen>} />
                   <Route path="portal/settings" element={<PortalSettingsPage />} />
                   <Route path="portal" element={<PortalPage />} />
                   <Route path="portal/app/:portalAppId" element={<PortalPage />} />
@@ -395,7 +451,7 @@ export default function App() {
                   {/* CompassX Centralized Design System Showcase */}
                   <Route path="design-system" element={<DesignSystemShowcasePage />} />
                   {/* Workspace Settings */}
-                  <Route path="settings" element={<WorkspaceSettingsPage />} />
+                  <Route path="settings" element={<AppSettingsPage />} />
                   <Route path="workspace-settings" element={<WorkspaceSettingsPage />} />
                   <Route path="previews" element={<PreviewsPage />} />
                   <Route path="account-settings" element={<Navigate to="/account?tab=settings" replace />} />

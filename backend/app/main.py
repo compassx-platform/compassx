@@ -53,6 +53,7 @@ from app.catalog import models as unified_catalog_models  # noqa: E402, F401
 from app.agents.models import agents as agents_models  # noqa: E402, F401
 from app.ask import models as ask_models  # noqa: E402, F401
 from app.voice import models as voice_models  # noqa: E402, F401
+from app.agentx import models as agentx_models  # noqa: E402, F401
 from app.compute.models import compute_resources  # noqa: E402, F401
 from app.dashboards.models import dashboard  # noqa: E402, F401
 from app.jobs.models import job as jobs_job_models  # noqa: E402, F401
@@ -183,7 +184,7 @@ async def lifespan(app: FastAPI):
         if system_engine is not None:
             import compassx.runtime.db_models  # noqa: F401
             with system_engine.connect() as _conn:
-                for _schema in ["query", "compute", "ai", "jobs"]:
+                for _schema in ["query", "compute", "ai", "jobs", "agentx"]:
                     _conn.execute(_schema_text(f"CREATE SCHEMA IF NOT EXISTS {_schema}"))
                 _conn.commit()
             SystemBase.metadata.create_all(bind=system_engine, checkfirst=True)
@@ -438,7 +439,7 @@ async def lifespan(app: FastAPI):
 
         if system_engine is not None:
             with system_engine.connect() as _conn:
-                for _schema in ["query", "compute", "ai", "jobs"]:
+                for _schema in ["query", "compute", "ai", "jobs", "agentx"]:
                     _conn.execute(_text(f"CREATE SCHEMA IF NOT EXISTS {_schema};"))
                 _conn.execute(_text(
                     "DO $$ BEGIN CREATE TYPE um_principal_type_sys AS ENUM ('user','group'); EXCEPTION WHEN duplicate_object THEN null; END $$;"
@@ -648,11 +649,23 @@ async def lifespan(app: FastAPI):
             "Airflow reconciliation skipped; airflow is not in mode '%s'",
             container.deployment_mode.name,
         )
+
+    try:
+        from app.agentx.worker import start_worker
+        start_worker(app)
+    except Exception as _agentx_worker_err:
+        logger.warning("Could not start AgentX worker: %s", _agentx_worker_err)
+
     try:
         yield
     except (asyncio.CancelledError, KeyboardInterrupt):
         pass
     finally:
+        try:
+            from app.agentx.worker import stop_worker
+            await stop_worker(app)
+        except Exception:
+            pass
         try:
             await sandbox_reaper_service.shutdown()
         except Exception:
@@ -846,6 +859,9 @@ app.include_router(agent_runtime_router, prefix="/api/v1")
 
 from app.voice.routes import router as voice_router  # noqa: E402
 app.include_router(voice_router)
+
+from app.agentx.routes import router as agentx_router  # noqa: E402
+app.include_router(agentx_router)
 
 
 

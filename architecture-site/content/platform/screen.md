@@ -4,7 +4,7 @@ Platform has two surfaces a person actually uses. Operators use the `compassx` c
 
 The shell is the app id `platform` in `frontend/src/lib/appNavigation.ts`. It is the default app. A workspace URL is `/w/{slug}/platform/...`. Legacy paths `/platform` and the aliases `business` and `business_center` are the same app. The home page title is `Home`.
 
-The app switcher shows Platform, Apps, and Portal to an account admin or a workspace developer. A member or a viewer sees Portal only.
+The app switcher shows Platform, Apps, Portal, and AgentX to an account admin, a workspace admin, or a workspace developer. A member or a viewer sees Portal only.
 
 The sidebar groups are:
 

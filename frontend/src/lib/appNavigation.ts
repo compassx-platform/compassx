@@ -1,8 +1,8 @@
 import { useCallback, type ElementType } from 'react';
 import { useLocation, useNavigate, useParams, type NavigateOptions, type To } from 'react-router-dom';
-import { Activity, BookOpen, BookMarked, BrainCircuit, Briefcase, Cable, Compass, Database, History, Home, LayoutDashboard, LayoutGrid, Network, NotebookPen, TerminalSquare, Warehouse, Zap } from 'lucide-react';
+import { Activity, BookOpen, BookMarked, BrainCircuit, Briefcase, Cable, CheckSquare, Compass, Database, Hash, History, Home, LayoutDashboard, LayoutGrid, MessageSquare, Network, Newspaper, NotebookPen, Repeat, Settings, TerminalSquare, Warehouse, Zap } from 'lucide-react';
 
-export const APP_IDS = ['platform', 'apps', 'portal'] as const;
+export const APP_IDS = ['platform', 'apps', 'portal', 'agentx'] as const;
 export type AppId = (typeof APP_IDS)[number];
 
 export const DEFAULT_APP_ID: AppId = 'platform';
@@ -87,6 +87,19 @@ const PORTAL_NAV_GROUPS: NavGroup[] = [
   },
 ];
 
+const AGENTX_NAV_GROUPS: NavGroup[] = [
+  {
+    items: [
+      { to: '/home', icon: MessageSquare, label: 'Thread', end: true },
+      { to: '/channels', icon: Hash, label: 'Channels', end: false },
+      { to: '/tasks', icon: CheckSquare, label: 'Tasks', end: false },
+      { to: '/briefs', icon: Newspaper, label: 'Briefs', end: false },
+      { to: '/routines', icon: Repeat, label: 'Routines', end: false },
+      { to: '/settings', icon: Settings, label: 'Settings', end: false },
+    ],
+  },
+];
+
 export const APP_DEFINITIONS: Record<AppId, AppDefinition> = {
   platform: {
     id: 'platform',
@@ -159,6 +172,27 @@ export const APP_DEFINITIONS: Record<AppId, AppDefinition> = {
       '/previews',
     ],
   },
+  agentx: {
+    id: 'agentx',
+    label: 'AgentX',
+    defaultPath: '/home',
+    navGroups: AGENTX_NAV_GROUPS,
+    navItems: AGENTX_NAV_GROUPS.flatMap((g) => g.items),
+    allowedPrefixes: [
+      '/home',
+      '/channels',
+      '/tasks',
+      '/briefs',
+      '/routines',
+      '/settings',
+      '/icons',
+      '/logo',
+      '/brand-logo',
+      '/design-system',
+      '/workspace-settings',
+      '/previews',
+    ],
+  },
 };
 
 export function isAppId(value: string | undefined | null): value is AppId {
@@ -191,7 +225,7 @@ export function stripAppScope(pathname: string): string {
     return rest ? `/${rest}` : '/';
   }
   // Strip /:appId prefix (legacy)
-  if (segments[0] === 'platform' || segments[0] in LEGACY_APP_ID_ALIASES) {
+  if (segments[0] === 'platform' || segments[0] === 'agentx' || segments[0] in LEGACY_APP_ID_ALIASES) {
     const rest = segments.slice(1).join('/');
     return rest ? `/${rest}` : '/';
   }
@@ -203,6 +237,31 @@ export function isPathAllowedForApp(appId: AppId, pathname: string): boolean {
   if (normalized === '/') return false;
   return APP_DEFINITIONS[appId].allowedPrefixes.some(
     (prefix) => normalized === prefix || normalized.startsWith(`${prefix}/`) || normalized.startsWith(`${prefix}?`),
+  );
+}
+
+const AGENTX_ONLY_PREFIXES = ['/channels', '/tasks', '/briefs', '/routines'];
+
+export function isAgentXOnlyPath(pathname: string): boolean {
+  const normalized = stripAppScope(pathname);
+  return AGENTX_ONLY_PREFIXES.some(
+    (prefix) => normalized === prefix || normalized.startsWith(`${prefix}/`),
+  );
+}
+
+export function canAccessAgentX(
+  me: { account_role?: string | null; is_account_admin?: boolean } | null | undefined,
+  workspace: { is_account_admin?: boolean; current_user_role?: string } | null | undefined,
+): boolean {
+  const isAccountAdmin = Boolean(
+    me?.account_role === 'account_admin' || me?.is_account_admin || workspace?.is_account_admin,
+  );
+  const role = workspace?.current_user_role;
+  return Boolean(
+    isAccountAdmin
+    || role === 'workspace_admin'
+    || role === 'admin'
+    || role === 'workspace_developer',
   );
 }
 

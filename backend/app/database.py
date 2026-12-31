@@ -155,6 +155,7 @@ try:
             conn.execute(text("SELECT 1"))
             try:
                 conn.execute(text("CREATE SCHEMA IF NOT EXISTS apps;"))
+                conn.execute(text("CREATE SCHEMA IF NOT EXISTS agentx;"))
                 conn.commit()
             except Exception:
                 pass

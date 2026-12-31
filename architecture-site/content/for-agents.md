@@ -1,6 +1,6 @@
 # For agents and developers
 
-Catalog, Ontology, Monitoring, Ingestion, Jobs, Dashboards, SQL warehouse, Storage, Notebooks, Compute, Sandbox, Apps, Portal, AI Gateway, Agents, Nova, Agent runtime, Identity, Workspace, Governance, Platform, Legacy data catalog, and Shared libraries are written. Write a new page from the code, then update the matching Markdown in the same change. Do not describe a behavior the code does not implement.
+Catalog, Ontology, Monitoring, Ingestion, Jobs, Dashboards, SQL warehouse, Storage, Notebooks, Compute, Sandbox, Apps, Portal, AgentX, AI Gateway, Agents, Nova, Agent runtime, Identity, Workspace, Governance, Platform, Legacy data catalog, and Shared libraries are written. Write a new page from the code, then update the matching Markdown in the same change. Do not describe a behavior the code does not implement.
 
 ## Where a page lives
 

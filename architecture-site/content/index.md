@@ -4,7 +4,7 @@ The internal guide for CompassX. Developers and agents read these same Markdown 
 
 The current code is the source of truth. A page describes what the code does today. When a module is restructured, its page is updated in the same change.
 
-Catalog, Ontology, Monitoring, Ingestion, Jobs, Dashboards, SQL warehouse, Storage, Notebooks, Compute, Sandbox, Apps, Portal, AI Gateway, Agents, Nova, Agent runtime, Identity, Workspace, Governance, Platform, Legacy data catalog, and Shared libraries are written. The restructuring guideline and the module status stay on the [restructure status](restructure-status.md) page.
+Catalog, Ontology, Monitoring, Ingestion, Jobs, Dashboards, SQL warehouse, Storage, Notebooks, Compute, Sandbox, Apps, Portal, AgentX, AI Gateway, Agents, Nova, Agent runtime, Identity, Workspace, Governance, Platform, Legacy data catalog, and Shared libraries are written. The restructuring guideline and the module status stay on the [restructure status](restructure-status.md) page.
 
 ## How the pages are organized
 

@@ -113,7 +113,7 @@ export default function AppShell() {
   const activeAppId: AppId = isAppId(appId) ? appId : DEFAULT_APP_ID;
 
   // Role-based visible modules in top switcher:
-  // Standard members/viewers only see 'portal'. Admins & Developers see Platform, Apps, Portal.
+  // Standard members/viewers only see 'portal'. Admins & Developers see Platform, Apps, Portal, AgentX.
   const candidateAppIds = useMemo(() => {
     if (!isAccountAdmin && !isWorkspaceDeveloper) {
       return ['portal'] as AppId[];
@@ -133,6 +133,14 @@ export default function AppShell() {
   const pageTitle = useMemo(() => {
     if (activeAppId === 'portal' && scopedPathname.startsWith('/portal/settings')) return 'Portal settings';
     if (activeAppId === 'portal') return portalScreen?.title || workspaceCtx?.name || '';
+    if (activeAppId === 'agentx') {
+      if (scopedPathname.startsWith('/home')) return 'Thread';
+      if (scopedPathname.startsWith('/channels')) return 'Channels';
+      if (scopedPathname.startsWith('/tasks')) return 'Tasks';
+      if (scopedPathname.startsWith('/briefs')) return 'Briefs';
+      if (scopedPathname.startsWith('/routines')) return 'Routines';
+      if (scopedPathname.startsWith('/settings')) return 'Settings';
+    }
     if (scopedPathname.startsWith('/home')) return activeAppId === 'apps' ? 'Apps' : 'Home';
     if (scopedPathname.startsWith('/apps')) return 'Apps';
     if (scopedPathname.startsWith('/notebooks/open')) return 'Notebook';
@@ -592,7 +600,7 @@ export default function AppShell() {
                     type="button"
                     onClick={() => {
                       setProfileMenuOpen(false);
-                      navigate('/settings');
+                      navigate(activeAppId === 'agentx' ? '/workspace-settings' : '/settings');
                     }}
                     style={{
                       width: '100%',

@@ -98,7 +98,7 @@ The resource list should include a platform row named `CompassX (local-dev)`. It
 
 Sign in as a workspace admin and open `/w/{slug}/platform`.
 
-The app switcher should offer Platform, Apps, and Portal. The sidebar should show Home, Notebooks, Jobs, Dashboards, Data Catalog, SQL Editor, SQL Warehouses, Query History, Agents, Agent Runtime, AI Gateway, Ontology, Connections, Compute, and Monitoring. The home title should be `Home`.
+The app switcher should offer Platform, Apps, Portal, and AgentX. The sidebar should show Home, Notebooks, Jobs, Dashboards, Data Catalog, SQL Editor, SQL Warehouses, Query History, Agents, Agent Runtime, AI Gateway, Ontology, Connections, Compute, and Monitoring. The home title should be `Home`.
 
 Sign in as a workspace viewer.
 

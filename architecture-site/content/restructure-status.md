@@ -2,7 +2,7 @@
 
 Keep this page. Do not remove it.
 
-Catalog, Ontology, Monitoring, Ingestion, Jobs, Dashboards, SQL warehouse, Storage, Notebooks, Compute, Sandbox, Apps, Portal, AI Gateway, Agents, Nova, Agent runtime, Identity, Workspace, Governance, Platform, Legacy data catalog, and Shared libraries are restructured. Their documents are written from the code.
+Catalog, Ontology, Monitoring, Ingestion, Jobs, Dashboards, SQL warehouse, Storage, Notebooks, Compute, Sandbox, Apps, Portal, AgentX, AI Gateway, Agents, Nova, Agent runtime, Identity, Workspace, Governance, Platform, Legacy data catalog, and Shared libraries are restructured. Their documents are written from the code.
 
 Update this page in the same change that restructures a module. Set that row to **In progress** while the split is open, and **Done** when the public behavior is unchanged and the module page is updated.
 
@@ -31,7 +31,7 @@ Rules that apply while the code is restructured:
 8. A topic page stays **Not traced** until the sequence is read from the code. Put that page in the module it belongs to. Do not create a separate runtime or decisions section.
 9. Document every tool the module exposes, on that module's Tools page. Catalog is the example. A module that exposes no tool does not get an empty Tools page.
 
-Order of work: Catalog, then Ontology, Monitoring, Ingestion, Jobs, Dashboards, SQL warehouse, Storage, Notebooks, Compute, Sandbox, Apps, Portal, AI Gateway, then Agents with Nova and Agent runtime. The shared kernel waits until product modules call it through a port.
+Order of work: Catalog, then Ontology, Monitoring, Ingestion, Jobs, Dashboards, SQL warehouse, Storage, Notebooks, Compute, Sandbox, Apps, Portal, AgentX, AI Gateway, then Agents with Nova and Agent runtime. The shared kernel waits until product modules call it through a port.
 
 ## Reference file structure
 
@@ -119,6 +119,7 @@ Each row is one future service. Code listed on the module page stays inside that
 | Sandbox | `backend/app/sandbox` |
 | Apps | App routes, Omnigent, and `frontend/src/modules/apps` |
 | Portal | Portal routes and `frontend/src/modules/portal` |
+| AgentX | `backend/app/agentx` and `frontend/src/modules/agentx` |
 | AI Gateway | `backend/app/ai_gateway` |
 | Agents | `backend/app/agents`, with Nova and Agent runtime until their tools are ports |
 
@@ -148,6 +149,7 @@ Ontology and Monitoring have the fewest inbound imports, so they are the easiest
 | Sandbox | Done | [Written](sandbox/index.md) |
 | Apps | Done | [Written](apps/index.md) |
 | Portal | Done | [Written](portal/index.md) |
+| AgentX | Done | [Written](agentx/index.md) |
 | AI Gateway | Done | [Written](ai-gateway/index.md) |
 | Agents | Done | [Written](agents/index.md) |
 | Nova | Done | [Written](nova/index.md) |
@@ -156,7 +158,7 @@ Ontology and Monitoring have the fewest inbound imports, so they are the easiest
 
 ## Document status
 
-Catalog, Ontology, Monitoring, Ingestion, Jobs, Dashboards, SQL warehouse, Storage, Notebooks, Compute, Sandbox, Apps, Portal, AI Gateway, Agents, Nova, Agent runtime, Identity, Workspace, Governance, Platform, Legacy data catalog, and Shared libraries have overviews, topics, and test cases written from the code. Set a row to **Written** in the same change that adds or changes the pages, and register them in `content/nav.json`.
+Catalog, Ontology, Monitoring, Ingestion, Jobs, Dashboards, SQL warehouse, Storage, Notebooks, Compute, Sandbox, Apps, Portal, AgentX, AI Gateway, Agents, Nova, Agent runtime, Identity, Workspace, Governance, Platform, Legacy data catalog, and Shared libraries have overviews, topics, and test cases written from the code. Set a row to **Written** in the same change that adds or changes the pages, and register them in `content/nav.json`.
 
 | Document | Status |
 | --- | --- |
@@ -181,6 +183,7 @@ Catalog, Ontology, Monitoring, Ingestion, Jobs, Dashboards, SQL warehouse, Stora
 | Sandbox | [Written](sandbox/index.md) |
 | Apps | [Written](apps/index.md) |
 | Portal | [Written](portal/index.md) |
+| AgentX | [Written](agentx/index.md) |
 | AI Gateway | [Written](ai-gateway/index.md) |
 | Agents | [Written](agents/index.md) |
 | Nova | [Written](nova/index.md) |

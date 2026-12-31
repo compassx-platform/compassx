@@ -853,6 +853,15 @@ def _get_volume_manager(db: Session, volume_id: str):
     return open_volume_manager(db, volume_id)
 
 
+def _volume_file_uploaded_by(user: dict) -> str:
+    """Identity stored on volume files. Prefer principal id; empty email must not win."""
+    principal = str(user.get("id") or user.get("sub") or "").strip()
+    if principal:
+        return principal
+    email = str(user.get("email") or "").strip()
+    return email or "unknown"
+
+
 
 @router.post("/volumes/{volume_id}/files", response_model=FileInfo, status_code=201)
 async def upload_volume_file(
@@ -868,7 +877,7 @@ async def upload_volume_file(
     try:
         manager = _get_volume_manager(db, volume_id)
         data = await file.read()
-        actor = user.get("email", user.get("id", "unknown"))
+        actor = _volume_file_uploaded_by(user)
         return await manager.upload_file(
             db=db, volume_id=volume_id, file_name=file.filename,
             data=data, sub_path=sub_path, uploaded_by=actor,
@@ -890,7 +899,7 @@ async def create_volume_directory(
     guard.require(Privilege.MODIFY, _volume_securable(db, volume_id))
     try:
         manager = _get_volume_manager(db, volume_id)
-        actor = user.get("email", user.get("id", "unknown"))
+        actor = _volume_file_uploaded_by(user)
         return await manager.create_directory(
             db=db, volume_id=volume_id, dir_name=dir_name, sub_path=sub_path, uploaded_by=actor
         )
