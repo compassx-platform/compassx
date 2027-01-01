@@ -4,6 +4,7 @@ POST /api/um/auth/login    { email, password } → { access_token, refresh_token
 POST /api/um/auth/refresh  { refresh_token }   → { access_token }
 POST /api/um/auth/logout   revokes refresh token
 GET  /api/um/auth/me       → current user info + effective account role
+PUT  /api/um/auth/me/photo { photo }           → set or clear your own photo
 GET  /api/um/auth/workspaces → user's workspace memberships
 """
 
@@ -30,7 +31,7 @@ from app.user_manager.auth_utils import (
 
 from app.user_manager.dependencies import get_current_um_user, get_effective_account_role
 
-from app.user_manager.models.account_models import UmUser, UmRefreshToken, UmAccountRoleAssignment
+from app.user_manager.models.account_models import UmUser, UmRefreshToken, UmAccountRoleAssignment, UmUserPhoto
 
 from app.user_manager.models.system_models import UmWorkspaceRoleAssignment
 
@@ -68,6 +69,13 @@ class UserOut(BaseModel):
     account_role: str | None
     last_login_at: datetime | None
     created_at: datetime
+    photo: str | None = None
+
+class PhotoIn(BaseModel):
+    photo: str | None
+
+class PhotoOut(BaseModel):
+    photo: str | None
 
 class WorkspaceMembershipOut(BaseModel):
     workspace_id: str
@@ -123,6 +131,7 @@ from app.user_manager.http.auth.application.login import login as login_action
 from app.user_manager.http.auth.application.refresh_token import refresh_token as refresh_token_action
 from app.user_manager.http.auth.application.logout import logout as logout_action
 from app.user_manager.http.auth.application.me import me as me_action
+from app.user_manager.http.auth.application.update_my_photo import update_my_photo as update_my_photo_action
 from app.user_manager.http.auth.application.my_workspaces import my_workspaces as my_workspaces_action
 from app.user_manager.http.auth.application.authenticate_service_principal import authenticate_service_principal as authenticate_service_principal_action
 from app.user_manager.http.auth.application.get_my_groups import get_my_groups as get_my_groups_action
@@ -151,6 +160,15 @@ def me(
     account_db: Session = Depends(get_account_db),
 ):
     return me_action(user=user, account_db=account_db)
+
+
+@router.put("/me/photo", response_model=PhotoOut)
+def update_my_photo(
+    body: PhotoIn,
+    user: UmUser = Depends(get_current_um_user),
+    account_db: Session = Depends(get_account_db),
+):
+    return update_my_photo_action(body=body, user=user, account_db=account_db)
 
 
 @router.get("/workspaces", response_model=list[WorkspaceMembershipOut])

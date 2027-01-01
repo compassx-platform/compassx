@@ -4,6 +4,7 @@ POST /api/um/auth/login    { email, password } → { access_token, refresh_token
 POST /api/um/auth/refresh  { refresh_token }   → { access_token }
 POST /api/um/auth/logout   revokes refresh token
 GET  /api/um/auth/me       → current user info + effective account role
+PUT  /api/um/auth/me/photo { photo }           → set or clear your own photo
 GET  /api/um/auth/workspaces → user's workspace memberships
 """
 
@@ -30,7 +31,7 @@ from app.user_manager.auth_utils import (
 
 from app.user_manager.dependencies import get_current_um_user, get_effective_account_role
 
-from app.user_manager.models.account_models import UmUser, UmRefreshToken, UmAccountRoleAssignment
+from app.user_manager.models.account_models import UmUser, UmRefreshToken, UmAccountRoleAssignment, UmUserPhoto
 
 from app.user_manager.models.system_models import UmWorkspaceRoleAssignment
 
@@ -68,6 +69,13 @@ class UserOut(BaseModel):
     account_role: str | None
     last_login_at: datetime | None
     created_at: datetime
+    photo: str | None = None
+
+class PhotoIn(BaseModel):
+    photo: str | None
+
+class PhotoOut(BaseModel):
+    photo: str | None
 
 class WorkspaceMembershipOut(BaseModel):
     workspace_id: str

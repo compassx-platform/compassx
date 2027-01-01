@@ -96,6 +96,19 @@ class UmUser(AccountBase):
 
 
 # ─────────────────────────────────────────────────────────────────
+# user_photos
+# ─────────────────────────────────────────────────────────────────
+
+class UmUserPhoto(AccountBase):
+    """Profile photo, kept apart from um_users so auth lookups never load it."""
+    __tablename__ = "um_user_photos"
+
+    user_id:    Mapped[str]      = mapped_column(UUID(as_uuid=False), ForeignKey("um_users.id", ondelete="CASCADE"), primary_key=True)
+    data_url:   Mapped[str]      = mapped_column(Text, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+
+# ─────────────────────────────────────────────────────────────────
 # refresh_tokens
 # ─────────────────────────────────────────────────────────────────
 
