@@ -10,6 +10,10 @@ Open `/setup` on an instance with no users. Submit an account name, admin email,
 
 Open `/login`. Enter a wrong password. You should see `Invalid email or password. Please try again.` Enter the admin password. You should leave the login page on the entry-point route. Call `GET /api/um/auth/me`. You should see the admin email and account role `account_admin`. Call logout with the refresh token, then call refresh with that same token. Refresh should say `Invalid or expired refresh token`.
 
+## Profile photo
+
+Open the profile menu at the top right and click the picture beside your name. Pick an image. The photo should replace the initial in the header and in the menu, and should still be there after a refresh. Click the picture again and choose `Remove photo`. That should bring the initial back. Picking a file that is not an image should say `Choose an image file.`
+
 ## Suspended user
 
 On Account Console, Users, create a user with a password of at least 8 characters. Sign in as that user, then sign back in as admin and suspend the user. The next login for that user should say `Account is suspended`. Reactivate the user. The user should be able to sign in again.

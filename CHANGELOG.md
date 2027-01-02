@@ -5,6 +5,11 @@ All notable changes to the CompassX Platform will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **Profile photo**: Users can add, change, or remove their own photo by clicking their picture in the profile menu at the top right. The photo replaces the initial in the header and the menu (`PUT /api/um/auth/me/photo`, migration `0015_user_photos`).
+
 ## [0.18.7] - 2026-12-27
 
 ### Added

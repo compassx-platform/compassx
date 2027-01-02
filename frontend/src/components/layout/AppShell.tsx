@@ -43,6 +43,7 @@ import {
 } from '@/lib/appNavigation';
 import { useWorkspaceContext } from '@/lib/workspaceContext';
 import { useMe, useMyWorkspaces, setDefaultWorkspace } from '@/lib/userManagerApi';
+import { ProfilePhotoHeader } from './ProfilePhotoHeader';
 import { RoleSwitcherDropdown } from './RoleSwitcherDropdown';
 import { AssumedContextBanner } from './AssumedContextBanner';
 import VoiceCompanion from '@/modules/voice/VoiceCompanion';
@@ -430,7 +431,13 @@ export default function AppShell() {
                   border: me ? "none" : "none",
                 }}
               >
-                {me ? (me.display_name || me.email || 'U')[0].toUpperCase() : <CircleUserRound size={18} />}
+                {me?.photo ? (
+                  <img
+                    src={me.photo}
+                    alt=""
+                    style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }}
+                  />
+                ) : me ? (me.display_name || me.email || 'U')[0].toUpperCase() : <CircleUserRound size={18} />}
               </button>
               {profileMenuOpen && (
                 <div
@@ -458,24 +465,10 @@ export default function AppShell() {
                       borderRadius: '10px',
                     }}
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      <div
-                        style={{
-                          width: '36px',
-                          height: '36px',
-                          borderRadius: '50%',
-                          background: 'var(--color-primary)',
-                          color: '#fff',
-                          fontWeight: 700,
-                          fontSize: '14px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          flexShrink: 0,
-                        }}
-                      >
-                        {(me?.display_name || me?.email || 'U')[0].toUpperCase()}
-                      </div>
+                    <ProfilePhotoHeader
+                      photo={me?.photo}
+                      initial={(me?.display_name || me?.email || 'U')[0].toUpperCase()}
+                    >
                       <div style={{ overflow: 'hidden', minWidth: 0 }}>
                         <div
                           style={{
@@ -501,7 +494,7 @@ export default function AppShell() {
                           {me?.email || ''}
                         </div>
                       </div>
-                    </div>
+                    </ProfilePhotoHeader>
                     <div style={{ marginTop: '10px', display: 'flex', gap: '6px' }}>
                       {isAccountAdmin ? (
                         <span

@@ -18,7 +18,9 @@ A successful login sets `last_login_at`, stores a hashed refresh token, and retu
 
 ## Current user and memberships
 
-`GET /api/um/auth/me` returns the signed-in user plus `account_role` from `get_effective_account_role`.
+`GET /api/um/auth/me` returns the signed-in user plus `account_role` from `get_effective_account_role`. `photo` is the user's profile photo as a data URL, or null.
+
+`PUT /api/um/auth/me/photo` takes `photo` and changes only the caller's own photo. Null removes it. The value must be a JPEG, PNG, or WebP data URL whose bytes match its type, otherwise the response is HTTP 400. Over 200 KB is HTTP 413. A service principal gets HTTP 403. Photos are stored in `um_user_photos`.
 
 `GET /api/um/auth/workspaces` returns direct user memberships and memberships inherited through groups. A workspace id that is a UUID is matched on `Workspace.id`. Anything else is matched on `Workspace.slug`. The response uses the workspace id, name, and slug when the row exists. Duplicate workspace ids are skipped.
 

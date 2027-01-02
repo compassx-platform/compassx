@@ -14,6 +14,7 @@ def me(
     account_db: Session = Depends(get_account_db),
 ):
     account_role = get_effective_account_role(user.id, user.account_id, account_db)
+    photo = account_db.get(UmUserPhoto, user.id)
     return UserOut(
         id=user.id,
         email=user.email,
@@ -23,4 +24,5 @@ def me(
         account_role=account_role,
         last_login_at=user.last_login_at,
         created_at=user.created_at,
+        photo=photo.data_url if photo else None,
     )

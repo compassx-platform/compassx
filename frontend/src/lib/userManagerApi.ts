@@ -73,6 +73,7 @@ export interface UserOut {
   account_id: string; status: string; account_role: string | null;
   is_account_admin?: boolean;
   last_login_at: string | null; created_at: string;
+  photo?: string | null;
 }
 
 export interface WorkspaceMembershipOut {
@@ -197,6 +198,9 @@ export const logout = async (refreshToken: string): Promise<void> => {
 };
 
 export const fetchMe = async (): Promise<UserOut> => (await api.get("/api/um/auth/me")).data;
+
+export const updateMyPhoto = async (photo: string | null): Promise<{ photo: string | null }> =>
+  (await api.put("/api/um/auth/me/photo", { photo })).data;
 
 export const fetchMyWorkspaces = async (): Promise<WorkspaceMembershipOut[]> =>
   (await api.get("/api/um/auth/workspaces")).data;
@@ -348,6 +352,18 @@ export const useSetupStatus = () =>
 
 export const useMe = () =>
   useQuery({ queryKey: ["um-me"], queryFn: fetchMe, retry: false, enabled: !!getToken() });
+
+export const useUpdateMyPhoto = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: updateMyPhoto,
+    onSuccess: async ({ photo }) => {
+      // Drop any profile request already in flight, so it cannot restore the old photo.
+      await queryClient.cancelQueries({ queryKey: ["um-me"] });
+      queryClient.setQueryData<UserOut>(["um-me"], (me) => (me ? { ...me, photo } : me));
+    },
+  });
+};
 
 export const useMyWorkspaces = () =>
   useQuery({ queryKey: ["um-my-workspaces"], queryFn: fetchMyWorkspaces, staleTime: 30_000, retry: false, enabled: !!getToken() });
